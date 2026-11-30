@@ -10,11 +10,11 @@ import {
 } from '@dnd-kit/core'
 import { useAppStore } from '@/store/index'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { useSidebarResize } from '@/hooks/useSidebarResize'
+import { useSidebarHeaderFitResize } from './use-sidebar-header-fit-resize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
-import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
+import { SetupPromptAndLeaderboard } from './teamclaude-leaderboard/SetupPromptAndLeaderboard'
 import WorktreeList from './worktree-list/listing/WorktreeList'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
@@ -32,14 +32,12 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
-import { SidebarBotsSection } from '@/components/bots/SidebarBotsSection'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragOverlay } from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
-import { TeamClaudeLeaderboardSection } from './teamclaude-leaderboard/TeamClaudeLeaderboardSection'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
   selectRailPageHidesWorkspaceList,
@@ -52,6 +50,11 @@ import { WorktreeCardsUpdateNotice } from './workspace-card/template/WorktreeCar
 
 // Load the shared Activity badge/list pipeline after the sidebar shell.
 const SidebarAgentsList = lazyWithRetry(() => import('../activity/sidebar/SidebarAgentsList'))
+const SidebarBotsSection = lazyWithRetry(() =>
+  import('@/components/bots/SidebarBotsSection').then((module) => ({
+    default: module.SidebarBotsSection
+  }))
+)
 
 const WorktreeMetaDialog = lazyWithRetry(
   () => import('./workspace-card/metadata/WorktreeMetaDialog')
@@ -102,14 +105,11 @@ export const WORKTREE_SIDEBAR_RESIZE_HANDLE_LINE_CLASS_NAME =
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
   worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
-  /** Width the titlebar header above the sidebar needs for its non-shrinking controls. */
-  headerMinWidth?: number
 }
 
 function Sidebar({
   worktreeScrollOffsetRef,
-  worktreeScrollAnchorRef,
-  headerMinWidth = 0
+  worktreeScrollAnchorRef
 }: SidebarProps): React.JSX.Element {
   // Whether the list shows: collapsed on a rail page (rail on) while the saved choice stays.
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
@@ -201,12 +201,10 @@ function Sidebar({
     }
   }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
 
-  // Why: zooming out widens the traffic-light pad past MIN_WIDTH; render at least that wide without rewriting the stored width.
-  const minWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, headerMinWidth))
-  const { containerRef, onResizeStart, isResizing } = useSidebarResize<HTMLDivElement>({
+  const { containerRef, onResizeStart, isResizing } = useSidebarHeaderFitResize<HTMLDivElement>({
     isOpen: sidebarOpen,
-    width: Math.max(sidebarWidth, minWidth),
-    minWidth,
+    width: sidebarWidth,
+    minWidth: MIN_WIDTH,
     maxWidth: MAX_WIDTH,
     deltaSign: 1,
     setWidth: setSidebarWidth,
@@ -243,7 +241,9 @@ function Sidebar({
       projectsCollapsed={projectsCollapsed}
       projectsFirst={projectsFirst}
     >
-      <SidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
+      <React.Suspense fallback={null}>
+        <SidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
+      </React.Suspense>
     </SidebarBotsSplit>
   ) : null
   const projectsSection = (
@@ -340,8 +340,7 @@ function Sidebar({
 
               {/* mt-auto keeps the toolbar at the bottom when both sections are folded and nothing grows. */}
               <div className="relative mt-auto shrink-0">
-                <SetupScriptPromptCard />
-                <TeamClaudeLeaderboardSection />
+                <SetupPromptAndLeaderboard />
 
                 <SidebarToolbar
                   workspaceBoardOpen={workspaceBoardOpen}
