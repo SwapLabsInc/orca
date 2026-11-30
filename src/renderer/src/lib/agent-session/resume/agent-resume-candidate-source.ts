@@ -114,10 +114,15 @@ export type AgentResumeCandidateScan =
       reason: 'cancelled' | 'scan-issues' | 'no-contact' | 'scan-truncated'
     }
 
+type AgentResumeCandidateAnswer = Pick<
+  AiVaultListResult,
+  'sessions' | 'issues' | 'cancelled' | 'appliedSessionDepth' | 'hiddenRowCount'
+>
+
 /** True only for an answer that covered the scope. `cancelled` is an empty body by construction,
  *  and any non-notice issue means some path or host the scan needed went unread. */
 function scanIncompleteReason(
-  result: Pick<AiVaultListResult, 'sessions' | 'issues' | 'cancelled' | 'appliedSessionDepth'>
+  result: AgentResumeCandidateAnswer
 ): 'cancelled' | 'scan-issues' | 'scan-truncated' | null {
   if (result.cancelled === true) {
     return 'cancelled'
@@ -151,7 +156,7 @@ function scanIncompleteReason(
  * because the rest were cut — forking a transcript unrecoverably.
  */
 function truncatedScanReason(
-  result: Pick<AiVaultListResult, 'sessions' | 'appliedSessionDepth'>
+  result: Pick<AiVaultListResult, 'sessions' | 'appliedSessionDepth' | 'hiddenRowCount'>
 ): 'scan-truncated' | null {
   const depth = result.appliedSessionDepth
   if (depth === undefined) {
@@ -160,7 +165,9 @@ function truncatedScanReason(
   if (depth === 'unlimited') {
     return null
   }
-  return (result.sessions ?? []).length >= depth ? 'scan-truncated' : null
+  // Rows the listing hid after the scan still spent its depth.
+  const scanned = (result.sessions ?? []).length + (result.hiddenRowCount ?? 0)
+  return scanned >= depth ? 'scan-truncated' : null
 }
 
 /**
@@ -178,7 +185,7 @@ export async function fetchAgentResumeCandidates(args: {
     request: Pick<AiVaultListArgs, 'scopePaths' | 'unlimited'> & {
       executionHostScope?: ExecutionHostId
     }
-  ) => Promise<Pick<AiVaultListResult, 'sessions' | 'issues' | 'cancelled' | 'appliedSessionDepth'>>
+  ) => Promise<AgentResumeCandidateAnswer>
 }): Promise<AgentResumeCandidateScan> {
   if (args.worktreePath.length === 0) {
     return { kind: 'complete', candidates: [] }

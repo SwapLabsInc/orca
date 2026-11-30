@@ -288,6 +288,20 @@ describe('scan completeness', () => {
     expect(scan).toEqual({ kind: 'unverifiable', reason: 'scan-truncated' })
   })
 
+  it('counts rows the listing hid toward the depth its host applied', async () => {
+    const scan = await fetchAgentResumeCandidates({
+      worktreePath: '/srv/wt',
+      executionHostId: null,
+      listSessions: vi.fn().mockResolvedValue({
+        sessions: [session()],
+        hiddenRowCount: 1,
+        issues: [],
+        appliedSessionDepth: 2
+      })
+    })
+    expect(scan).toEqual({ kind: 'unverifiable', reason: 'scan-truncated' })
+  })
+
   it('accepts an answer that did not fill the depth its host applied', async () => {
     const scan = await fetchAgentResumeCandidates({
       worktreePath: '/srv/wt',
