@@ -145,41 +145,45 @@ export async function prepareDaemonReplacement(
           getAppEnvironment().getVersion()
         ))
       if (identity === 'mismatch' || stalePackagedBundle) {
-        // Code freshness must not cost live PTYs.
+        // Code freshness must not cost live PTYs; release our own adoption probe connection first
+        // so the incumbent sees only cleanupDaemonForProtocol's client during shutdownIfIdle.
+        releaseAdoptionClient()
         const replacementLabel = stalePackagedBundle
           ? 'launched before the current app bundle was installed'
           : 'launched from a different app path'
-        if (
-          await shouldPreserveDaemonWithLiveSessions(
-            socketPath,
-            tokenPath,
-            recoveryDeadlineMs,
-            replacementLabel
-          )
-        ) {
+        const { cleaned } = await cleanupDaemonForProtocol(
+          runtimeDir,
+          PROTOCOL_VERSION,
+          undefined,
+          {
+            idleOnly: true
+          }
+        )
+        if (!cleaned) {
           // Why only a stale bundle: a different app path alone does not show a different build,
           // and each drain leaves one more daemon running until its sessions end.
           if (stalePackagedBundle && drainStaleDaemon && (await drainStaleDaemon())) {
-            releaseAdoptionClient()
             console.warn(
               '[daemon] Draining daemon launched before the current app bundle was installed: its live sessions stay on it, and new terminals start on a fresh daemon'
             )
             // Nothing to kill: the fresh daemon's launch completes the hand-over.
             return null
           }
+          console.warn(
+            `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
+          )
           return preserveDaemon()
         }
         console.warn(
           stalePackagedBundle
-            ? '[daemon] Replacing daemon launched before the current app bundle was installed'
-            : '[daemon] Replacing daemon launched from a different app path'
+            ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
+            : '[daemon] Replaced idle daemon launched from a different app path'
         )
         pendingReplacement = {
           reason: stalePackagedBundle ? 'stale_bundle' : 'different_app_path',
           liveSessionCount: 0
         }
-        confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
-          .cleaned
+        confirmedReplacement = true
       } else {
         const attributionHealth = await getMacDaemonTccAttributionHealth(
           runtimeDir,
@@ -288,26 +292,4 @@ export async function prepareDaemonReplacement(
     trackDaemonReplaced(pendingReplacement.reason, pendingReplacement.liveSessionCount)
   }
   return null
-}
-
-async function shouldPreserveDaemonWithLiveSessions(
-  socketPath: string,
-  tokenPath: string,
-  recoveryDeadlineMs: number,
-  replacementLabel: string
-): Promise<boolean> {
-  const liveSessionCount = await getAliveDaemonSessionCount(
-    socketPath,
-    tokenPath,
-    recoveryDeadlineMs
-  )
-  if (liveSessionCount === 0) {
-    return false
-  }
-  console.warn(
-    liveSessionCount === null
-      ? `[daemon] Preserving daemon ${replacementLabel} because live session state could not be verified`
-      : `[daemon] Preserving daemon ${replacementLabel} because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
-  )
-  return true
 }

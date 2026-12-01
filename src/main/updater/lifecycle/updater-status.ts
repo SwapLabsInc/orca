@@ -9,12 +9,53 @@ import {
   isMultiSourceBuild,
   type ReleaseSourceId
 } from '../../../shared/updater/release-sources'
+import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
 import { UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 
 type ErrorUpdateStatus = Extract<UpdateStatus, { state: 'error' }>
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
+  protected isTeamUpdatesDisabled(): boolean {
+    return isTeamUpdatesDisabled(this.getTeamUpdatePolicy?.(), app.getVersion())
+  }
+
+  protected getEffectiveAutomaticUpdateMode(): AutomaticUpdateMode {
+    const team = this.getTeamUpdatePolicy?.()
+    const currentVersion = app.getVersion()
+    if (isTeamUpdatesDisabled(team, currentVersion)) {
+      return 'off'
+    }
+    const localMode =
+      this.getAutomaticUpdateMode?.() ?? (this.getAutomaticUpdates?.() ? 'auto' : 'notify')
+    if (
+      localMode === 'off' &&
+      (team?.forceUpdates === true || requiredMinimumVersion(team, currentVersion) !== undefined)
+    ) {
+      return 'notify'
+    }
+    return localMode
+  }
+
+  protected areBackgroundUpdateChecksEnabled(): boolean {
+    return this.getEffectiveAutomaticUpdateMode() !== 'off'
+  }
+
+  protected isAutomaticDownloadAndInstallEnabled(): boolean {
+    return this.getEffectiveAutomaticUpdateMode() === 'auto'
+  }
+
+  protected clearAutomaticUpdateTimers(): void {
+    if (this.autoUpdateCheckTimer) {
+      clearTimeout(this.autoUpdateCheckTimer)
+      this.autoUpdateCheckTimer = null
+    }
+    if (this.nudgeCheckTimer) {
+      clearTimeout(this.nudgeCheckTimer)
+      this.nudgeCheckTimer = null
+    }
+  }
   protected getAutoUpdater(): UpdateEngine {
     if (!this.autoUpdater) {
       // Why decided once: the conditions are fixed for the process, and the handlers bind to one engine.

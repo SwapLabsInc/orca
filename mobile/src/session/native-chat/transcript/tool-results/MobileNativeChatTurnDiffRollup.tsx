@@ -9,11 +9,13 @@ import {
 import { MobileNativeChatDiffCard } from './MobileNativeChatDiffCard'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { colors, pressedStyle, spacing } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { TOOL_ROW_HEIGHT, toolType } from './mobile-native-chat-tool-styles'
+import { turnLineHit } from '../messages/mobile-native-chat-message-styles'
 import { nativeChatEditFileBaseName } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
+import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 
 function FileRow({
   file,
@@ -22,6 +24,8 @@ function FileRow({
   file: NativeChatTurnDiffFile
   fontScale: number
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const [open, setOpen] = useMobileNativeChatDisclosure(
     `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`,
     false
@@ -79,13 +83,16 @@ export function MobileNativeChatTurnDiffRollup({
   diff: NativeChatTurnDiff
   fontScale: number
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const turnKey = diff.files[0]?.edits[0]?.target.messageId
   const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, false)
   const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
-  const files = showAll ? diff.files : diff.files.slice(0, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
-  const remaining = diff.files.length - files.length
+  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
+    diff.files,
+    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
+  )
   const type = toolType(fontScale)
   return (
     <View style={styles.rollup}>
@@ -136,7 +143,7 @@ export function MobileNativeChatTurnDiffRollup({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   rollup: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -144,11 +151,14 @@ const styles = themedStyleSheet(() => ({
     marginBottom: spacing.md,
     marginHorizontal: spacing.lg
   },
+  // The 44 pt target reaches down only: a turn's status line can sit right above it.
   summary: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: TOOL_ROW_HEIGHT
+    gap: spacing.xsm,
+    minHeight: turnLineHit.minHeight - spacing.xsm,
+    marginBottom: turnLineHit.marginVertical,
+    paddingBottom: turnLineHit.paddingVertical
   },
   caret: { marginLeft: 'auto' },
   file: {
@@ -159,8 +169,8 @@ const styles = themedStyleSheet(() => ({
   },
   path: { maxWidth: '65%', flexShrink: 1, color: colors.textPrimary },
   directory: { flex: 1, color: colors.textMuted },
-  label: { flexShrink: 1, color: colors.textSecondary },
-  added: { color: colors.gitDecorationAdded },
-  removed: { color: colors.gitDecorationDeleted },
+  label: { flexShrink: 1, color: colors.textMuted },
+  added: { color: colors.gitDecorationAdded, fontVariant: ['tabular-nums'] },
+  removed: { color: colors.gitDecorationDeleted, fontVariant: ['tabular-nums'] },
   open: { transform: [{ rotate: '90deg' }] }
 }))

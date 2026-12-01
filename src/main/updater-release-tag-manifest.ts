@@ -82,6 +82,7 @@ type JudgedCandidate = {
   tag: string
   version: string
   readiness: Exclude<ReleaseTagManifestVerdict['kind'], 'mismatch'>
+  daemonProtocolVersion: number | null
 }
 
 /** Probes each candidate's manifest in its source; a candidate whose manifest names another build is dropped. */
@@ -108,6 +109,7 @@ export async function judgeCandidateManifests(
       )
       return []
     }
-    return [{ tag, version, readiness: verdict.kind }]
+    const { daemonProtocolVersion } = probe
+    return [{ tag, version, readiness: verdict.kind, daemonProtocolVersion }]
   })
 }

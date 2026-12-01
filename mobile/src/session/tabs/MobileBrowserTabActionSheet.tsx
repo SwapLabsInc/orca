@@ -44,21 +44,21 @@ export function MobileBrowserTabActionSheet(props: {
   } = props
   const url = target && !isBlankBrowserUrl(target.url) ? target.url : null
   const externalUrl = url ? phoneOpenableBrowserUrl(url) : null
-  const header = mobileSessionTabMenuHeader(target, [])
+  const header = mobileSessionTabMenuHeader(target, t)
   return (
     <ActionSheetModal
       visible={target != null}
       {...header}
       // The profile reads under the title ("Browser · Work"); it can't be changed from here.
-      message={
-        header.message && profileLabel !== null
-          ? `${header.message} · ${profileLabel}`
-          : header.message
+      subtitle={
+        header.subtitle && profileLabel !== null
+          ? `${header.subtitle} · ${profileLabel}`
+          : header.subtitle
       }
       groupDestructive
       title={
         target
-          ? getMobileSessionTabTitle(target)
+          ? getMobileSessionTabTitle(target, t)
           : t('session.browserTabActionSheet.title', 'Browser')
       }
       actions={[

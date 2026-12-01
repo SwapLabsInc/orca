@@ -89,18 +89,23 @@ const HAND_OVER = {
 
 type Launcher = (socketPath: string, tokenPath: string) => Promise<{ shutdown(): Promise<void> }>
 
-function mockStaleDaemonWithLiveSessions(): void {
+// Only the severed-AppImage path counts sessions; a stale bundle is asked to retire if idle.
+function mockStaleDaemonWithLiveSessions(countsSessions = false): void {
   mockConnectedAdoptionClientOnce()
-  daemonClientMock.mockImplementationOnce(function MockDaemonClient() {
-    return {
-      ensureConnected: vi.fn(async () => {}),
-      ensureConnectedWithin: vi.fn(async () => {}),
-      request: vi.fn(async (method: string) =>
-        method === 'listSessions' ? { sessions: [{ sessionId: 'wt-1@@live', isAlive: true }] } : {}
-      ),
-      disconnect: vi.fn()
-    }
-  })
+  if (countsSessions) {
+    daemonClientMock.mockImplementationOnce(function MockDaemonClient() {
+      return {
+        ensureConnected: vi.fn(async () => {}),
+        ensureConnectedWithin: vi.fn(async () => {}),
+        request: vi.fn(async (method: string) =>
+          method === 'listSessions'
+            ? { sessions: [{ sessionId: 'wt-1@@live', isAlive: true }] }
+            : {}
+        ),
+        disconnect: vi.fn()
+      }
+    })
+  }
   isPackagedMock.mockReturnValue(true)
   isDaemonStaleForCurrentBundleMock.mockReturnValueOnce(true)
 }
@@ -172,7 +177,7 @@ describe('daemon-init: draining a stale daemon with live sessions', () => {
 
   it('drains a stale daemon whose AppImage files are gone instead of falling back locally', async () => {
     const launcher = await firstLauncher()
-    mockStaleDaemonWithLiveSessions()
+    mockStaleDaemonWithLiveSessions(true)
     hostImage.verdict = 'severed'
     drainMocks.prepareDaemonDrain.mockResolvedValueOnce(HAND_OVER)
     forkMock.mockImplementationOnce(readyChild)

@@ -4,14 +4,14 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RemoteServerUpdateSupport } from '../../../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RemoteServerUpdateEntry } from '@/runtime/hosts/updates/remote-server-update-coordinator'
+import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { useAppStore } from '@/store'
 import { TooltipProvider } from '../../../ui/tooltip'
 import { RuntimeServerRow } from './runtime-server-row'
 
 const HELP_URL = 'https://example.com/runbooks/orca-update'
 const SERVICE_MANAGER_HELP =
-  'Update Orca on the server host — through its system package manager if it was installed from a .deb or .rpm, otherwise through the service manager that starts it.'
+  'Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.'
 const initialState = useAppStore.getInitialState()
 
 const environment: PublicKnownRuntimeEnvironment = {
@@ -61,7 +61,6 @@ function renderRow(support: RemoteServerUpdateSupport): void {
         disconnecting={false}
         removing={false}
         isBusy={false}
-        onOpenUpdate={vi.fn()}
         onDisconnect={vi.fn()}
         onConnect={vi.fn()}
         onRemove={vi.fn()}

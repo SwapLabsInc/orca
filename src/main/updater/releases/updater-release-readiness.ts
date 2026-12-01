@@ -12,6 +12,7 @@ import {
   getMacSelfUpdateZipName
 } from '../../../shared/updater/mac-self-update-assets'
 import { getUpdateManifestName } from '../../../shared/updater/release-channel'
+import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { PRIMARY_RELEASE_SOURCE, type ReleaseSource } from '../../../shared/updater/release-sources'
 import { isValidVersion } from './updater-fallback'
 import {
@@ -40,8 +41,7 @@ export class AssetProbeBudget {
   }
 }
 
-export type ReleaseManifestProbe = {
-  readiness: ReleaseReadiness
+export type ReleaseManifestProbe = PlatformManifestStatus & {
   /** The version the manifest declares, when it could be read; what electron-updater will install. */
   version: string | null
 }
@@ -86,6 +86,11 @@ function getManifestVersion(parsed: ParsedManifest | null): string | null {
 }
 
 type ReleaseReadiness = 'ready' | 'not-ready' | 'unavailable'
+
+export type PlatformManifestStatus = {
+  readiness: ReleaseReadiness
+  daemonProtocolVersion: number | null
+}
 
 type ReleaseHeadResponse = { statusCode: number; redirectUrl?: string }
 
@@ -175,6 +180,11 @@ export async function probeReleaseManifest(
   assetProbes: AssetProbeBudget = new AssetProbeBudget(),
   macSelfUpdateSource: ReleaseSource | null = null
 ): Promise<ReleaseManifestProbe> {
+  const status = (
+    readiness: ReleaseReadiness,
+    version: string | null = null,
+    daemonProtocolVersion: number | null = null
+  ): ReleaseManifestProbe => ({ readiness, version, daemonProtocolVersion })
   try {
     const manifestName = macSelfUpdateSource
       ? getMacSelfUpdateManifestName(macSelfUpdateSource, process.arch)
@@ -182,10 +192,10 @@ export async function probeReleaseManifest(
     const manifestUrl = `${getReleaseDownloadUrlForRepo(repo, tag)}/${manifestName}`
     const res = await net.fetch(manifestUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
     if (res.status === 404) {
-      return { readiness: 'not-ready', version: null }
+      return status('not-ready')
     }
     if (!res.ok) {
-      return { readiness: 'unavailable', version: null }
+      return status('unavailable')
     }
     let manifestText: string
     try {
@@ -194,7 +204,7 @@ export async function probeReleaseManifest(
       manifestText = await readFetchResponseTextWithinLimit(res, MAC_SELF_UPDATE_MAX_MANIFEST_BYTES)
     } catch (error) {
       if (error instanceof FetchResponseBodyTooLargeError) {
-        return { readiness: 'not-ready', version: null }
+        return status('not-ready')
       }
       throw error
     }
@@ -202,19 +212,19 @@ export async function probeReleaseManifest(
     try {
       parsed = parse(manifestText)
     } catch {
-      return { readiness: 'not-ready', version: null }
+      return status('not-ready')
     }
     const version = getManifestVersion(parsed)
     const assetNames = getManifestAssetNames(parsed)
     if (assetNames.length === 0) {
-      return { readiness: 'not-ready', version }
+      return status('not-ready', version)
     }
     if (macSelfUpdateSource) {
       // Why only the fixed names: nothing in this manifest is verified yet, so the probe requests
       // the slice's own zip and signature under the release and nothing the manifest points at;
       // a manifest naming any other file is a publishing error the installer refuses.
       if (assetNames.length !== 1 || assetNames[0] !== getMacSelfUpdateZipName(process.arch)) {
-        return { readiness: 'not-ready', version }
+        return status('not-ready', version)
       }
       assetNames.push(getMacSelfUpdateSignatureName(manifestName))
     }
@@ -228,8 +238,9 @@ export async function probeReleaseManifest(
       : assetResults.includes('unavailable')
         ? 'unavailable'
         : 'ready'
-    return { readiness, version }
+    const daemonProtocolVersion = readManifestDaemonProtocolVersion(parsed)
+    return status(readiness, version, daemonProtocolVersion)
   } catch {
-    return { readiness: 'unavailable', version: null }
+    return status('unavailable')
   }
 }

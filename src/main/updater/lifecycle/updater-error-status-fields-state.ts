@@ -40,6 +40,14 @@ export abstract class UpdaterErrorStatusFieldsState extends UpdaterCheckState {
     super.sendErrorStatus({ ...coded, ...this.errorFields }, userInitiated)
   }
 
+  /** Only Squirrel stages a macOS update on download; a staged-bundle engine has nothing to defer. */
+  protected squirrelStagesMacUpdates(): boolean {
+    return (
+      process.platform === 'darwin' &&
+      this.autoUpdater?.installerReadinessSource !== 'staged-bundle'
+    )
+  }
+
   protected repeatsErrorFields(current: ErrorUpdateStatus): boolean {
     return repeatsErrorStatusFields(current, this.errorFields)
   }

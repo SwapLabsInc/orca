@@ -9,6 +9,10 @@ import {
   normalizeGrokPromptId
 } from '../../../shared/agent-hook-listener/listener-limits'
 import {
+  readAgentProcessPresence,
+  type AgentProcessPresence
+} from '../../../shared/agent-status/process/agent-process-presence'
+import {
   isAgentHookSource,
   type AgentHookSource
 } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
@@ -75,6 +79,7 @@ export type RemoteEnvelopeFields = {
   teammateName?: string
   toolAgentType?: string
   providerSession?: NonNullable<ReturnType<typeof normalizeAgentProviderSession>>
+  agentPresence?: AgentProcessPresence
 }
 
 export function normalizeRemoteEnvelopeFields(envelope: {
@@ -95,6 +100,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   teammateName?: string
   toolAgentType?: string
   providerSession?: unknown
+  agentPresence?: unknown
 }): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
   return {
@@ -160,6 +166,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
       typeof envelope.toolAgentType === 'string' && envelope.toolAgentType.trim().length > 0
         ? envelope.toolAgentType.trim()
         : undefined,
-    providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined
+    providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined,
+    agentPresence: readAgentProcessPresence(envelope.agentPresence)
   }
 }
