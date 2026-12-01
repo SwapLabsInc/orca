@@ -60,7 +60,7 @@ vi.mock('../updater-service', () => ({
   listReleaseSources: listReleaseSourcesMock
 }))
 
-import { registerUpdaterHandlers } from './main-window-updater'
+import { registerUpdaterHandlers } from './updater-ipc-handlers'
 
 const SOURCE_ROWS: ReleaseSourceStatus[] = [
   {

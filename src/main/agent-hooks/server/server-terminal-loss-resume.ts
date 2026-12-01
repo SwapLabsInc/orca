@@ -121,6 +121,23 @@ export abstract class AgentHookServerTerminalLossResume extends AgentHookServerM
     return normalized
   }
 
+  // Why redeclared: the state contract's signature carries no replay flag.
+  protected abstract override normalizeLocalHookPayload(
+    source: AgentHookSource,
+    body: unknown,
+    isReplay?: boolean
+  ): NormalizedLocalHook
+
+  /** Normalizes a replayed (spooled) hook, first retiring the session its user ended. */
+  protected normalizeReplayedLocalHookPayload(
+    source: AgentHookSource,
+    body: unknown
+  ): NormalizedLocalHook {
+    const normalized = this.normalizeLocalHookPayload(source, body, true)
+    this.retireUserEndedSession(normalized.userEndedSession, true)
+    return normalized
+  }
+
   /** The agent reported that the user ended its session: the pane keeps the identity for a manual
    *  resume, but a later loss of its terminal must not bring the agent back. */
   protected retireUserEndedSession(

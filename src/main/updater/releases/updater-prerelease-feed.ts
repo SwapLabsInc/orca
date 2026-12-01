@@ -1,12 +1,8 @@
 import { PRIMARY_RELEASE_SOURCE, type ReleaseSource } from '../../../shared/updater/release-sources'
-import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
-import {
-  AssetProbeBudget,
-  probeReleaseManifest,
-  requestReleaseHead,
-  type ReleaseManifestProbe
-} from './updater-release-readiness'
-import { getLatestReleasePageUrl, getReleaseTagPathPattern } from '../../updater-release-urls'
+import { compareVersions, isPrereleaseVersion } from './updater-fallback'
+import { AssetProbeBudget, type ReleaseManifestProbe } from './updater-release-readiness'
+import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
+import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { judgeCandidateManifests, type ReleaseProbeScope } from '../../updater-release-tag-manifest'
 import {
   fetchReleaseFeedEntries,
@@ -56,32 +52,6 @@ export function isPerfPrereleaseTag(tag: string): boolean {
   )
 }
 
-export async function fetchLatestStableReleaseTag(
-  source: ReleaseSource = PRIMARY_RELEASE_SOURCE
-): Promise<string | null> {
-  try {
-    // Resolve only the release-page redirect; installer redirects continue on to signed storage URLs.
-    const latestUrl = getLatestReleasePageUrl(source)
-    const response = await requestReleaseHead(latestUrl)
-    if (!response?.redirectUrl || response.statusCode < 300 || response.statusCode >= 400) {
-      return null
-    }
-    const target = new URL(response.redirectUrl, latestUrl)
-    const match = target.pathname.match(getReleaseTagPathPattern(source))
-    if (target.origin !== 'https://github.com' || !match) {
-      return null
-    }
-    const tag = decodeURIComponent(match[1])
-    const version = normalizeTagToVersion(tag)
-    if (!isValidVersion(version) || isPrereleaseVersion(version)) {
-      return null
-    }
-    return (await probeReleaseManifest(tag, source.repo)).readiness === 'ready' ? tag : null
-  } catch {
-    return null
-  }
-}
-
 // Concrete tags keep manifests and downloaded assets on the same release.
 type FetchNewerReleaseTagOptions = {
   includePrerelease?: boolean
@@ -92,11 +62,13 @@ type FetchNewerReleaseTagOptions = {
   minReleaseAgeMs?: number
   minimumVersion?: string
   now?: number
+  /** Defaults to the running build's protocol; candidates below it are never offered. */
+  runningDaemonProtocolVersion?: number
 }
 
 type FetchNewerReleaseTagsBaseResult =
   | { tags: string[]; state: 'ready' }
-  | { tags: string[]; state: 'no-newer' }
+  | { tags: string[]; state: 'no-newer'; daemonProtocolHeldTag?: string }
   | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
   | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
 
@@ -128,6 +100,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
   const isPrimarySource = source.prereleaseIdentifier === null
   // Why: a non-primary source publishes every build as a prerelease, so a stable-only check would find nothing.
   const includePrerelease = isPrimarySource ? (options.includePrerelease ?? true) : true
+  const runningProtocol = options.runningDaemonProtocolVersion ?? PROTOCOL_VERSION
   if (maxTags <= 0) {
     return { tags: [], state: 'no-newer' }
   }
@@ -160,7 +133,13 @@ export async function fetchNewerReleaseTagsWithReadiness(
   if (!options.minReleaseAgeMs || options.minReleaseAgeMs <= 0) {
     // LOCAL: the REST list is the primary repo's, so only the primary source reads it.
     if (channelCandidates.length || !minimum || !isPrimarySource) {
-      return resolveNewerReleaseTags(channelCandidates, currentVersion, maxTags, scope)
+      return resolveNewerReleaseTags(
+        channelCandidates,
+        currentVersion,
+        maxTags,
+        scope,
+        runningProtocol
+      )
     }
     const older = await fetchOlderReleaseTags(
       (list) => candidates(list).length > 0,
@@ -170,7 +149,8 @@ export async function fetchNewerReleaseTagsWithReadiness(
       candidates(mergeReleaseTags(tags, older ?? [])),
       currentVersion,
       maxTags,
-      scope
+      scope,
+      runningProtocol
     )
   }
   const now = options.now ?? Date.now()
@@ -206,7 +186,8 @@ export async function fetchNewerReleaseTagsWithReadiness(
     bypassDelayForMinimum ? allCandidates.toReversed() : eligible,
     currentVersion,
     bypassDelayForMinimum ? 1 : maxTags,
-    scope
+    scope,
+    runningProtocol
   )
   return { ...result, releaseDelay }
 }
@@ -277,7 +258,8 @@ async function resolveNewerReleaseTags(
   candidates: ReleaseFeedTag[],
   currentVersion: string,
   maxTags: number,
-  scope: ReleaseProbeScope
+  scope: ReleaseProbeScope,
+  runningProtocol: number
 ): Promise<FetchNewerReleaseTagsBaseResult> {
   const newestNewerIndex = candidates.findIndex(
     ({ version }) => compareVersions(version, currentVersion) > 0
@@ -291,7 +273,19 @@ async function resolveNewerReleaseTags(
     newestNewerIndex,
     newestNewerIndex + MAX_MANIFEST_PROBE_CANDIDATES
   )
-  const manifestResults = await judgeCandidateManifests(probeCandidates, scope)
+  const probed = (await judgeCandidateManifests(probeCandidates, scope)).map((candidate) => ({
+    ...candidate,
+    held: isHeldForDaemonProtocol(currentVersion, runningProtocol, candidate.version, candidate)
+  }))
+  // Held releases are skipped outright so they never become the offer, fallback, or last-good feed.
+  const manifestResults = probed.filter(({ held }) => !held)
+  const daemonProtocolHeldTag = probed.find(({ held }) => held)?.tag
+  if (
+    daemonProtocolHeldTag &&
+    !manifestResults.some(({ version }) => compareVersions(version, currentVersion) > 0)
+  ) {
+    return { tags: [], state: 'no-newer', daemonProtocolHeldTag }
+  }
   // Why not-ready rather than no-newer: the primary source answers no-newer by pinning the tag
   // GitHub's /releases/latest names, which is the very release skipped above. A verified
   // last-good tag gives electron-updater a real result instead, and the publishing-window retry

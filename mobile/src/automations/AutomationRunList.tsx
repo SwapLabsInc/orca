@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { History, SlidersHorizontal } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
@@ -16,17 +17,24 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { SettingsEmptyRow, SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { useNow } from '../hooks/use-now'
 import { mobileUsageLimitClock } from '../bots/mobile-usage-limit-copy'
-import { colors, spacing } from '../theme/mobile-theme'
+import { spacing } from '../theme/mobile-theme'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
 
-function AutomationRunRow(props: { run: MobileAutomationRun; now: number; onPress: () => void }) {
+// On an automation's page its name would repeat on every row, so the status leads there.
+function AutomationRunRow(props: {
+  run: MobileAutomationRun
+  now: number
+  ownPage?: boolean
+  onPress: () => void
+}) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { run } = props
-  const status = automationRunStatusLabel(run.status)
-  const time = mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, props.now)
+  const status = automationRunStatusLabel(run.status, t)
+  const time = mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, props.now, intlLocale)
   const trigger =
     run.trigger === 'manual'
       ? t('automations.mobile.runNow', 'Run now')
@@ -35,8 +43,8 @@ function AutomationRunRow(props: { run: MobileAutomationRun; now: number; onPres
         : t('automations.mobile.scheduled', 'Scheduled')
   return (
     <ListRow
-      title={run.title}
-      subtitle={`${status} · ${trigger}`}
+      title={props.ownPage ? status : run.title}
+      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
       subtitleLines={1}
       value={time}
       navigates
@@ -54,11 +62,13 @@ function AutomationRunRow(props: { run: MobileAutomationRun; now: number; onPres
 export function AutomationRecentRuns(props: {
   history: AutomationRunObservation
   connected: boolean
+  /** False while a page covers it, so its clock stops. */
+  live: boolean
   onSelect: (run: MobileAutomationRun) => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  useMobileColorScheme()
-  const now = useNow(60_000)
+  const now = useNow(60_000, props.live)
   const { history } = props
   const recent = history.runs.slice(0, 3)
   return (
@@ -83,7 +93,13 @@ export function AutomationRecentRuns(props: {
           </SettingsEmptyRow>
         ) : null}
         {recent.map((run) => (
-          <AutomationRunRow key={run.id} run={run} now={now} onPress={() => props.onSelect(run)} />
+          <AutomationRunRow
+            key={run.id}
+            run={run}
+            now={now}
+            ownPage
+            onPress={() => props.onSelect(run)}
+          />
         ))}
       </ListGroup>
     </>
@@ -96,11 +112,12 @@ export function AutomationRunsView(props: {
   outcome: string
   history: AutomationRunObservation
   connected: boolean
+  /** False while a page covers it, so its clock stops. */
+  live: boolean
   onSelect: (run: MobileAutomationRun) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
-  const now = useNow(60_000)
+  const now = useNow(60_000, props.live)
   const { history } = props
   const query = props.query.trim().toLocaleLowerCase()
   const visible = history.runs.filter(
@@ -202,6 +219,7 @@ export function AutomationRunsBar(props: {
   return (
     <>
       <BottomSearchBar
+        grouped
         value={filters.query}
         onChangeText={filters.setQuery}
         placeholder={t('automations.mobile.searchRuns', 'Search runs')}
@@ -236,7 +254,6 @@ function AutomationRunsFilterSheet(props: {
 }) {
   const { filters } = props
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const outcomes = [
     { value: 'all', label: t('automations.mobile.allOutcomes', 'All outcomes') },
     { value: 'active', label: t('automations.mobile.inProgress', 'In progress') },

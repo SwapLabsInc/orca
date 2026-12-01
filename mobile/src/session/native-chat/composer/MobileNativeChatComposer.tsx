@@ -3,15 +3,14 @@ import { getNativeChatAgentProfile } from '../../../../../src/shared/native-chat
 import { recordMobileNativeChatSkillPick } from './drafts/mobile-native-chat-draft-store'
 import { useMobileNativeChatComposerDictation } from './dictation/use-mobile-native-chat-composer-dictation'
 import {
-  focusMobileNativeChatTextDestination,
-  pruneMobileNativeChatDraftSkills
+  pruneMobileNativeChatDraftSkills,
+  useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
-import { colors } from '../../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
 import { MobileNativeChatComposerField } from './field/MobileNativeChatComposerField'
@@ -25,8 +24,8 @@ import { mobileNativeChatComposerPasteHandler } from './attachments/mobile-nativ
 import { useMobileNativeChatComposerMenu } from './menus/use-mobile-native-chat-composer-menu'
 import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-mention-bots'
 import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-display'
-import { mobileNativeChatComposerStyles as styles } from './field/mobile-native-chat-composer-styles'
-import { composerInputStyles as inputStyles } from '../../../components/composer-input/composer-input-styles'
+import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
+import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
 import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
@@ -48,6 +47,7 @@ import type { MobileNativeChatComposerProps } from './mobile-native-chat-compose
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatQuoteTab } from './quotes/MobileNativeChatQuoteTab'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
@@ -101,14 +101,16 @@ export function MobileNativeChatComposer({
   sendFollowUp = null,
   steerHead
 }: Props): React.JSX.Element {
-  useMobileColorScheme()
+  const inputStyles = useThemedStyles(inputStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
   const groupRef = useRef<HostInstance>(null)
   // This composer's ✕, which its own held mic may be released over.
   const cancelRef = useRef<HostInstance>(null)
-  const [focused, setFocused] = useState(false)
+  const { focused, fieldFocusProps } = useMobileComposerFocus(draftScopeKey)
   const pickerState = useMobileNativeChatPickerPresentation(
     sessionOptions?.controller.optionPickerRequest
   )
@@ -187,6 +189,7 @@ export function MobileNativeChatComposer({
   const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
   const filesUploading = files.some((file) => file.path === null)
   const attachmentCount = attachments.length + files.length
+  const micLive = micActive || micStarting === true || micProcessing === true
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
   const canSend =
     (value.trim().length > 0 || attachmentCount > 0) &&
@@ -195,6 +198,7 @@ export function MobileNativeChatComposer({
     !sending &&
     !isAttaching &&
     !filesUploading &&
+    !micLive &&
     !sessionOptionDispatching
 
   const handleSend = async (
@@ -241,11 +245,11 @@ export function MobileNativeChatComposer({
     <MobileNativeChatComposerMic
       {...{ onMicPress, micActive, micStarting, micProcessing, dictationMode }}
       {...{ onMicPressIn, onMicPressOut, cancelRef }}
+      targetScope={draftScopeKey}
       disabled={disabled || offline}
       filled
     />
   ) : null
-  const micLive = micActive || micStarting === true || micProcessing === true
   const dictationFailed = useMobileNativeChatDictationFailed()
   // Idle and empty, the composer is one pill; focus, a draft, an attachment, an open picker or a context warning keeps it whole.
   const collapsed =
@@ -305,13 +309,7 @@ export function MobileNativeChatComposer({
                     headChord?.run(followUp?.action === 'queue' && followUp.offersChoice)
                   }
                 }}
-                onFocus={() => {
-                  setFocused(true)
-                  if (draftScopeKey) {
-                    focusMobileNativeChatTextDestination(draftScopeKey)
-                  }
-                }}
-                onBlur={() => setFocused(false)}
+                {...fieldFocusProps}
                 onWebPaste={onWebPaste}
                 // Controlled only transiently right after an autocomplete insert.
                 selection={menu.pendingSelection ?? undefined}
@@ -393,7 +391,7 @@ export function MobileNativeChatComposer({
                   steerHead={headChord}
                   pickerOpen={menu.rows.length > 0}
                   sendDisabled={sendDisabled}
-                  attaching={isAttaching || filesUploading || micActive}
+                  attaching={isAttaching || filesUploading || micLive}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
                   onWidth={collapse.onSlotWidth}
                 />

@@ -29,5 +29,5 @@ export function hasInstallableArtifact(
   if (platform === 'darwin' && source.prereleaseIdentifier !== null) {
     return findInstallerAssetName(platform, assetNames, arch) !== null
   }
-  return hasInstallableArtifactForPlatform(platform, assetNames)
+  return hasInstallableArtifactForPlatform(platform, assetNames, arch)
 }

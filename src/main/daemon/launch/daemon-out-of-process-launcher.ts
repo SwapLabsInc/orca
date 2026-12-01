@@ -12,14 +12,11 @@ import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startu
 import {
   DAEMON_CHILD_STARTUP_TIMEOUT_MS,
   DaemonEndpointUnavailableError,
-  launchDaemonChild,
   terminateLaunchedDaemonChild
 } from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
-import {
-  materializeRelocatedDaemonHost,
-  pruneDaemonHostStaging
-} from '../executable-host/windows/daemon-host-relocation'
+import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
+import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
 import {
   appImageDaemonIdentityPath,
   resolveAppImageDaemonLaunch
@@ -42,15 +39,9 @@ import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-end
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
-import {
-  isDaemonDrainEnabledForLaunch,
-  prepareDaemonDrain,
-  recoverUncommittedDaemonDrains,
-  type DaemonDrainHandOver
-} from './daemon-drain'
-import { abandonUnfinishedDrain } from './daemon-drain-abandon'
-import { formatDaemonSocketIdentity } from '../endpoint/publication/daemon-endpoint-ownership'
-import { readVerifiedDaemonPid } from '../endpoint/identity/daemon-pid-identity'
+import { resolveRustDaemonBinary, tryLaunchRustDaemon } from './rust-daemon-launch'
+import { tryLiveHandoverToRustDaemon } from './rust-daemon-handover'
+import { createDaemonDrainLaunches } from './daemon-drain-launch'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -103,26 +94,16 @@ export function createOutOfProcessLauncher(
   runtimeDir: string,
   { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission }: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
-  // Why the first launch only: that is the one daemon init follows with discovery of drained
-  // daemons (createLegacyDaemonAdapters). A respawn keeps its router, which would never learn of a
-  // daemon drained under it, stranding every session left there.
-  let drainOnThisLaunch = isDaemonDrainEnabledForLaunch(macosLoginSessionWatch)
+  const drainLaunches = createDaemonDrainLaunches(macosLoginSessionWatch)
   return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
-    const drainAllowed = drainOnThisLaunch
-    drainOnThisLaunch = false
-    // A holder, not a `let`: set inside the preflight's callback, which narrowing cannot see.
-    const drain: { handOver: DaemonDrainHandOver | null } = { handOver: null }
     const entryPath = getDaemonEntryPath()
     // Adoption and preflight share one absolute recovery budget.
     const launchStartedAtMs = Date.now()
     const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
     const pidPath = suppliedPidPath ?? getDaemonPidPath(runtimeDir)
     const launchNonce = suppliedLaunchNonce ?? randomUUID()
-    // Whether or not draining is on now: a drain a killed launch left half done is undone first,
-    // before the adoption and the preflight read the incumbent's PID record.
-    if (recoverUncommittedDaemonDrains(runtimeDir, socketPath, pidPath, PROTOCOL_VERSION) > 0) {
-      console.warn('[daemon] Undid a drain an interrupted launch left unfinished')
-    }
+    // SwapLabs #25: before the adoption and the preflight read the incumbent's PID record.
+    const drain = drainLaunches.begin(runtimeDir, socketPath, tokenPath, pidPath)
     // Consume before any await; the respawn closure must write this slot without yielding to another launch.
     const attributedReason = attributedReplaceReason
     attributedReplaceReason = null
@@ -168,12 +149,42 @@ export function createOutOfProcessLauncher(
         resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
       let generation = resolveGeneration()
       const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
+      const rustBinPath = await resolveRustDaemonBinary()
+      const userDataPath = environment.getPath('userData')
+      const rustParams = {
+        entryPath: rustBinPath ?? entryPath,
+        userDataPath,
+        socketPath,
+        tokenPath,
+        pidPath,
+        launchNonce,
+        macosLoginSessionWatch,
+        ...(spawnAdmission ? { spawnAdmission } : {})
+      }
+      if (rustBinPath && process.platform !== 'win32') {
+        const handedOver = await tryLiveHandoverToRustDaemon(
+          rustParams,
+          rustBinPath,
+          releaseAdoptionClient
+        )
+        if (handedOver) {
+          adoptionClient = handedOver.client
+          return await preserveDaemon().catch(async (error) => {
+            if (!handedOver.ownsTransferredSessions) {
+              await terminateLaunchedDaemonChild(handedOver.child)
+            }
+            throw error
+          })
+        }
+      }
       const preservedHandle = await prepareDaemonReplacement({
         runtimeDir,
         socketPath,
         tokenPath,
-        // Match the identity recorded by surviving AppImage daemons.
+        // Match the identity recorded by surviving AppImage daemons, or the Rust host binary when
+        // opted in so an idle Node daemon automatically migrates to orca-terminal-host.
         entryPath:
+          rustBinPath ??
           extractedGeneration?.identityPath ??
           (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
         recoveryDeadlineMs,
@@ -181,25 +192,7 @@ export function createOutOfProcessLauncher(
         releaseAdoptionClient,
         preserveDaemon,
         launchNonce,
-        ...(drainAllowed
-          ? {
-              drainStaleDaemon: async () => {
-                const incumbent = await readVerifiedDaemonPid(runtimeDir, socketPath, tokenPath)
-                drain.handOver = incumbent
-                  ? await prepareDaemonDrain({
-                      runtimeDir,
-                      socketPath,
-                      tokenPath,
-                      pidPath,
-                      protocolVersion: PROTOCOL_VERSION,
-                      pid: incumbent.pid,
-                      launchNonce: incumbent.launchNonce
-                    })
-                  : null
-                return drain.handOver !== null
-              }
-            }
-          : {})
+        ...drain.preflight
       })
       if (preservedHandle) {
         return preservedHandle
@@ -215,7 +208,17 @@ export function createOutOfProcessLauncher(
         generation = resolveGeneration()
       }
       const launchGeneration = generation && 'launch' in generation ? generation.launch : null
-      const userDataPath = environment.getPath('userData')
+      const rustLaunched = rustBinPath ? await tryLaunchRustDaemon(rustParams, rustBinPath) : null
+      if (rustLaunched) {
+        releaseAdoptionClient()
+        adoptionClient = rustLaunched.client
+        try {
+          return await preserveDaemon()
+        } catch (error) {
+          await terminateLaunchedDaemonChild(rustLaunched.child)
+          throw error
+        }
+      }
       const macHandle = await launchMacDaemonFromStableBundle(
         {
           entryPath,
@@ -234,8 +237,9 @@ export function createOutOfProcessLauncher(
         return macHandle
       }
       // Lazily stage the Windows host outside the NSIS updater's kill zone; null falls back to the installed host.
-      const relocatedHost = materializeRelocatedDaemonHost()
-      pruneDaemonHostStaging()
+      const relocatedHost = await materializeRelocatedDaemonHost()
+      // Deleting an abandoned copy must not delay this launch.
+      void pruneDaemonHostStaging()
       const forkEntryPath = relocatedHost ? relocatedHost.entryPath : entryPath
       if (generation && 'fallback' in generation) {
         console.warn(
@@ -245,7 +249,7 @@ export function createOutOfProcessLauncher(
       const fdClosingExec = await resolveDaemonFdClosingExec()
       let launched
       try {
-        launched = await launchDaemonChild({
+        launched = await drain.launchChild({
           entryPath,
           forkEntryPath,
           relocatedExecPath: relocatedHost?.execPath,
@@ -259,12 +263,7 @@ export function createOutOfProcessLauncher(
           macosLoginSessionWatch,
           startupTimeoutMs,
           fdClosingExec,
-          ...(spawnAdmission ? { spawnAdmission } : {}),
-          ...(drain.handOver
-            ? {
-                handedOverEndpoint: formatDaemonSocketIdentity(drain.handOver.incumbent)
-              }
-            : {})
+          ...(spawnAdmission ? { spawnAdmission } : {})
         })
       } catch (error) {
         if (!(error instanceof DaemonEndpointUnavailableError) || error.reason !== 'occupied') {
@@ -274,7 +273,6 @@ export function createOutOfProcessLauncher(
         console.warn(
           '[daemon] Endpoint was taken by another daemon during startup — adopting it instead'
         )
-        abandonUnfinishedDrain(drain.handOver, socketPath, pidPath)
         // Adoption repairs PID records that name another incarnation.
         return await holdDaemonAdoptionLease(createPreservedDaemonHandle(runtimeDir, pidPath), {
           socketPath,
@@ -314,7 +312,7 @@ export function createOutOfProcessLauncher(
       releaseAdoptionClient()
       // Why first: the rescue below adopts whatever answers the endpoint, and an incumbent that
       // never lost its name must have its PID record back to be adopted like any other.
-      abandonUnfinishedDrain(drain.handOver, socketPath, pidPath)
+      drain.abandon()
       // A publisher refuses endpoints it cannot prove dead; try adopting the owner before falling back to local PTYs.
       // Recovery time bounds the replacement decision; rescue adoption needs its own usable probe budget.
       if (await probeSocket(socketPath)) {

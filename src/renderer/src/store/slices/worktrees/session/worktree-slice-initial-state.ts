@@ -1,3 +1,4 @@
+import { NO_ACTIVITY_STAMPS } from './workspace-activity-stamps'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 
 export const worktreeSliceInitialState: Pick<
@@ -25,6 +26,8 @@ export const worktreeSliceInitialState: Pick<
   | 'sortOrderEpoch'
   | 'everActivatedWorktreeIds'
   | 'lastVisitedAtByWorktreeId'
+  | 'worktreeActivityStamps'
+  | 'folderActivityStamps'
   | 'hasHydratedWorktreePurge'
   | 'startupWorktreeRefreshCompleted'
 > = {
@@ -51,6 +54,8 @@ export const worktreeSliceInitialState: Pick<
   sortOrderEpoch: 0,
   everActivatedWorktreeIds: new Set<string>(),
   lastVisitedAtByWorktreeId: {},
+  worktreeActivityStamps: NO_ACTIVITY_STAMPS,
+  folderActivityStamps: NO_ACTIVITY_STAMPS,
   hasHydratedWorktreePurge: false,
   startupWorktreeRefreshCompleted: false
 }

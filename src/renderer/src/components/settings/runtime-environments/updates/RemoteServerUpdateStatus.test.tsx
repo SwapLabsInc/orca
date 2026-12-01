@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RemoteServerUpdateEntry } from '@/runtime/hosts/updates/remote-server-update-coordinator'
+import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RemoteServerUpdateSupport } from '../../../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getRemoteServerManualUpdateHelp,
@@ -11,7 +11,10 @@ import {
 
 const HELP_URL = 'https://example.com/runbooks/orca-update'
 const SERVICE_MANAGER_HELP =
-  'Update Orca on the server host — through its system package manager if it was installed from a .deb or .rpm, otherwise through the service manager that starts it.'
+  'Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.'
+
+const DEV_BUILD_HELP =
+  'Remote updates are off: this server runs a development build. Update it from its source checkout.'
 
 const manual: RemoteServerUpdateSupport = {
   installMode: 'unsupported-headless-serve',
@@ -60,7 +63,7 @@ describe('getRemoteServerManualUpdateHelp', () => {
       getRemoteServerManualUpdateHelp(
         entry({ installMode: 'interactive', automatic: false, reason: 'unpackaged-build' })
       )
-    ).toBe('Development builds must be updated from their source checkout.')
+    ).toBe(DEV_BUILD_HELP)
     expect(getRemoteServerManualUpdateHelp(entry(null))).toBe(
       'Remote updates are unavailable for this server. Update Orca on the server host.'
     )
@@ -76,7 +79,7 @@ describe('getRemoteServerManualUpdateHelp', () => {
           helpUrl: HELP_URL
         })
       )
-    ).toBe('Development builds must be updated from their source checkout.')
+    ).toBe(DEV_BUILD_HELP)
   })
 })
 

@@ -55,12 +55,14 @@ function ReleaseSourceButton({
   source,
   updateStatus,
   appVersion,
-  loading
+  loading,
+  checksBlocked
 }: {
   source: ReleaseSourceStatus
   updateStatus: UpdateStatus
   appVersion: string | null
   loading: boolean
+  checksBlocked: boolean
 }): React.JSX.Element {
   const updaterBusy = updateStatus.state === 'checking' || updateStatus.state === 'downloading'
   // Why a staged download only holds the in-app rows: opening a release page conflicts with
@@ -89,7 +91,10 @@ function ReleaseSourceButton({
     !offeredByStatus &&
     (appVersion === null ||
       (target !== null && compareReleaseVersions(target.version, appVersion) <= 0))
-  const disabled = busy || loading || (!offeredByStatus && (target === null || runningIsCurrent))
+  // Why only in-app rows: a team that turned updates off forbids checks; a page link starts none.
+  const checkBlocked = checksBlocked && !manual
+  const disabled =
+    busy || loading || (!offeredByStatus && (target === null || runningIsCurrent || checkBlocked))
   const spinning =
     loading ||
     ((updateStatus.state === 'checking' || updateStatus.state === 'downloading') &&
@@ -211,11 +216,14 @@ export function ReleaseSourceDownloadButtons({
   updateStatus,
   appVersion,
   placeholders,
-  loading
+  loading,
+  checksBlocked
 }: ReleaseSourceControlsProps & {
   /** Rendered disabled until `sources` resolves, so the row never appears empty. */
   placeholders: readonly { id: string; label: string }[]
   loading: boolean
+  /** The team turned updates off, so no in-app row may start a check. */
+  checksBlocked: boolean
 }): React.JSX.Element {
   const rows: ReleaseSourceStatus[] =
     sources ??
@@ -236,6 +244,7 @@ export function ReleaseSourceDownloadButtons({
           updateStatus={updateStatus}
           appVersion={appVersion}
           loading={loading && sources === null}
+          checksBlocked={checksBlocked}
         />
       ))}
     </>

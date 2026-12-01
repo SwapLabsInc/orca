@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '../../../store'
+import { TooltipProvider } from '../../ui/tooltip'
 import { GeneralUpdateSettingsSection } from './GeneralUpdateSettingsSection'
 
 vi.mock('./GeneralRemoteServerUpdates', () => ({
@@ -37,10 +38,19 @@ afterEach(() => {
   useAppStore.setState({ updateStatus: { state: 'idle' } })
 })
 
+function renderSection(): void {
+  // Upstream's status row puts its quiet Check behind a tooltip.
+  render(
+    <TooltipProvider>
+      <GeneralUpdateSettingsSection />
+    </TooltipProvider>
+  )
+}
+
 // Why: an upstream build configures one source, so the per-source row, its badge and the
-// source list read must all stay absent — today's markup, nothing more.
+// source list read must all stay absent — upstream's row, nothing more.
 it('renders only the single-source row for a single-source build', async () => {
-  render(<GeneralUpdateSettingsSection />)
+  renderSection()
 
   expect(await screen.findByText('Orca 1.4.199')).toBeTruthy()
   expect(screen.getAllByRole('button')).toHaveLength(2)
@@ -58,29 +68,10 @@ it('links the refused build from an error that names a manual install page', () 
       manualInstallUrl: 'https://github.com/stablyai/orca/releases/tag/v1.4.200'
     }
   })
-  render(<GeneralUpdateSettingsSection />)
+  renderSection()
 
-  expect(screen.getByText(/Update check failed\. Orca on Windows/)).toBeTruthy()
+  expect(screen.getByText('Check failed')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Open download page' }).getAttribute('href')).toBe(
     'https://github.com/stablyai/orca/releases/tag/v1.4.200'
   )
-})
-
-it('says a release the update delay held is ready once its delay has passed', async () => {
-  useAppStore.setState({
-    updateStatus: {
-      state: 'not-available',
-      delayedUpdate: {
-        version: '1.4.200',
-        releasedAt: '2020-01-01T00:00:00.000Z',
-        availableAt: '2020-01-08T00:00:00.000Z',
-        delayDays: 7
-      }
-    }
-  })
-  render(<GeneralUpdateSettingsSection />)
-
-  expect(
-    await screen.findByText('A newer release is ready. Check for updates to get it.')
-  ).toBeTruthy()
 })

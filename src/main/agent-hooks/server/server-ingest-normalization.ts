@@ -217,7 +217,9 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
           isReplay: normalized.event.isReplay,
           hasExplicitPrompt: normalized.event.hasExplicitPrompt,
           opensTurn: normalized.event.opensTurn,
-          launchToken: normalized.event.launchToken
+          launchToken: normalized.event.launchToken,
+          localProcess: normalized.event.agentPresence?.process,
+          rootEvidenceUnavailable: this.readHookRootEvidence === undefined
         })
       : 'suppress'
     let toolCallOwner: NormalizedLocalHook['event'] = null
@@ -290,8 +292,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     if (!isAgentHookSource(record.source)) {
       return
     }
-    const normalized = this.normalizeLocalHookPayload(record.source, body, true)
-    this.retireUserEndedSession(normalized.userEndedSession, true)
+    const normalized = this.normalizeReplayedLocalHookPayload(record.source, body)
     if (!normalized.event) {
       return
     }

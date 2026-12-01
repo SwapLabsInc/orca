@@ -21,13 +21,11 @@ const EXPECTED_OWNER = 'stablyai'
 
 const CHANNEL_REPOS = {
   hourly: 'orca-hourly',
-  daily: 'orca-daily',
   adhoc: 'orca-adhoc'
 }
 
 const CHANNEL_VERSION_ENV = {
   hourly: 'ORCA_HOURLY_BUILD_VERSION',
-  daily: 'ORCA_DAILY_BUILD_VERSION',
   adhoc: 'ORCA_ADHOC_BUILD_VERSION'
 }
 
@@ -105,7 +103,7 @@ function main() {
   const { channel, platform = process.platform } = parseArgs(process.argv.slice(2))
   if (!channel) {
     console.error(
-      'Usage: verify-dev-channel-packaging.mjs --channel=<hourly|daily|adhoc> [--platform=win32]'
+      'Usage: verify-dev-channel-packaging.mjs --channel=<hourly|adhoc> [--platform=win32]'
     )
     process.exit(1)
   }

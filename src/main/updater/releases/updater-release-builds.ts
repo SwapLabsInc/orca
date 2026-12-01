@@ -282,9 +282,10 @@ export async function listReleaseBuilds(
 /** Main-repo (stable and rc) builds, newest first, paged until `hasEnough` or the picker's reach. */
 export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  arch: NodeJS.Architecture = process.arch
 ): Promise<ReleaseBuild[]> {
-  const scope = await resolveReleaseListingScope(PRIMARY_RELEASE_SOURCE, process.arch)
+  const scope = await resolveReleaseListingScope(PRIMARY_RELEASE_SOURCE, arch)
   const builds: ReleaseBuild[] = []
   const budget = AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS)
   for (let page = 1; page * DELAY_LOOKUP_PAGE_SIZE <= MAX_LISTED_BUILDS; page++) {

@@ -24,6 +24,9 @@ vi.mock('./updater/releases/updater-changelog', () => moduleFactories.updaterCha
 vi.mock('./updater/nudges/nudge-campaign', () => moduleFactories.updaterNudge())
 vi.mock('./updater/update-install-exit-watchdog', () => moduleFactories.updateInstallExitWatchdog())
 vi.mock('./updater/releases/updater-prerelease-feed', () => moduleFactories.updaterPrereleaseFeed())
+vi.mock('./updater/releases/updater-latest-stable-release', () =>
+  moduleFactories.updaterLatestStableRelease()
+)
 vi.mock('./updater/releases/updater-release-readiness', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getReleaseDownloadUrl: (

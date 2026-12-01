@@ -37,6 +37,7 @@ import { UpdaterMenuChecks, type PinnedBuildTarget } from '../lifecycle/updater-
 import { listReleaseSourceStatuses } from '../updater-release-sources'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { updaterErrorMessage } from '../lifecycle/updater-coded-error'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
   private readonly releaseBuildCache = new ReleaseBuildListCache((channel, sourceId) =>
@@ -100,7 +101,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       const updater = this.getAutoUpdater()
       updater.allowDowngrade = true
       updater.disableDifferentialDownload = true
-      updater.setFeedURL({ provider: 'generic', url: feed.url })
+      updater.setFeedURL(getGenericUpdateFeedOptions(feed.url))
       const attemptId = this.beginUpdateCheckAttempt()
       this.markUpdateCheckLaunched(attemptId)
       await updater.checkForUpdates()
@@ -154,7 +155,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
     })
   }
 
-  /** Pin any published channel/tag, including deliberate downgrades. */
+  /** Pin any published channel/tag, including deliberate downgrades that keep the daemon protocol. */
   protected async checkForPinnedBuild(target: PinnedBuildTarget): Promise<void> {
     const { channel, tag } = target
     if (!app.isPackaged) {
@@ -173,7 +174,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       return
     }
     // Enforce platform artifact availability in main; renderer-disabled options do not protect IPC.
-    if (!isChannelSupportedOnPlatform(channel, process.platform)) {
+    if (!isChannelSupportedOnPlatform(channel, process.platform, process.arch)) {
       this.sendStatus({
         state: 'error',
         ...updaterCodedMessage('channelUnsupportedPlatform', {
@@ -291,8 +292,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       )
       // Why expectedVersion: an engine that reads the manifest itself must install this tag's build and nothing else.
       updater.setFeedURL({
-        provider: 'generic',
-        url: resolved.feedUrl,
+        ...getGenericUpdateFeedOptions(resolved.feedUrl),
         expectedVersion: resolved.version
       })
       this.availableReleaseUrl = resolved.feedUrl

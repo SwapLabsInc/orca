@@ -66,6 +66,8 @@ function renderSection(): void {
       <ReleaseChannelSection />
     </TooltipProvider>
   )
+  // The build picker sits inside the Channel row's fold.
+  fireEvent.click(screen.getByRole('button', { name: 'Channel' }))
 }
 
 it('offers the installer download for a fork build on macOS, where the jump would be refused', async () => {
@@ -99,8 +101,8 @@ it('keeps the in-app switch for a fork build on Linux', async () => {
   platformRef.current = 'linux'
   renderSection()
 
-  expect(await screen.findByText(`${FORK_VERSION} → 1.4.197`)).toBeTruthy()
-  const button = screen.getByRole('button', { name: 'Switch to build' })
+  expect(await screen.findByText(`${FORK_VERSION} → 1.4.197`, { exact: false })).toBeTruthy()
+  const button = screen.getByRole('button', { name: 'Switch' })
   fireEvent.click(button)
 
   expect(check).toHaveBeenCalledWith({ channel: 'stable', targetTag: 'v1.4.197' })

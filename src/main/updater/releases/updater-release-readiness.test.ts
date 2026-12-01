@@ -108,7 +108,8 @@ describe('probeReleaseManifest', () => {
 
     await expect(probe).resolves.toEqual({
       readiness: 'ready',
-      version: '1.0.0'
+      version: '1.0.0',
+      daemonProtocolVersion: null
     })
     expect(maxInFlight).toBe(4)
     expect(netFetchMock.mock.calls.filter(([, init]) => init?.method === 'HEAD')).toHaveLength(9)
@@ -170,8 +171,8 @@ describe('probeReleaseManifest', () => {
     }
 
     await expect(probes).resolves.toEqual([
-      { readiness: 'ready', version: '1.0.0' },
-      { readiness: 'ready', version: '2.0.0' }
+      { readiness: 'ready', version: '1.0.0', daemonProtocolVersion: null },
+      { readiness: 'ready', version: '2.0.0', daemonProtocolVersion: null }
     ])
     expect(maxInFlight).toBe(4)
     expect(netFetchMock.mock.calls.filter(([, init]) => init?.method === 'HEAD')).toHaveLength(12)
@@ -200,7 +201,8 @@ describe('probeReleaseManifest', () => {
       const { probeReleaseManifest } = await import('./updater-release-readiness')
       await expect(probeReleaseManifest(tag, repo)).resolves.toEqual({
         readiness: 'ready',
-        version: '1.0.0'
+        version: '1.0.0',
+        daemonProtocolVersion: null
       })
     } finally {
       restoreSlice?.()
@@ -251,7 +253,8 @@ describe('probeReleaseManifest', () => {
       const tag = 'swaplabs-v1.4.197+202609251200'
       await expect(probeReleaseManifest(tag, swaplabs.repo, undefined, swaplabs)).resolves.toEqual({
         readiness: 'ready',
-        version: '1.4.197-swaplabs.202609251200'
+        version: '1.4.197-swaplabs.202609251200',
+        daemonProtocolVersion: null
       })
       const base = `https://github.com/SwapLabsInc/orca/releases/download/${encodeURIComponent(tag)}`
       expect(probed).toEqual([
@@ -263,7 +266,8 @@ describe('probeReleaseManifest', () => {
       signatureStatus = 404
       await expect(probeReleaseManifest(tag, swaplabs.repo, undefined, swaplabs)).resolves.toEqual({
         readiness: 'not-ready',
-        version: '1.4.197-swaplabs.202609251200'
+        version: '1.4.197-swaplabs.202609251200',
+        daemonProtocolVersion: null
       })
     } finally {
       restoreSlice()
@@ -303,7 +307,11 @@ describe('probeReleaseManifest', () => {
             undefined,
             SWAPLABS_SOURCE
           )
-        ).resolves.toEqual({ readiness: 'not-ready', version: '1.4.197-swaplabs.202609251200' })
+        ).resolves.toEqual({
+          readiness: 'not-ready',
+          version: '1.4.197-swaplabs.202609251200',
+          daemonProtocolVersion: null
+        })
         expect(heads).toEqual([])
       } finally {
         restoreSlice()
@@ -350,7 +358,7 @@ describe('probeReleaseManifest', () => {
           undefined,
           SWAPLABS_SOURCE
         )
-      ).resolves.toEqual({ readiness: 'not-ready', version: null })
+      ).resolves.toEqual({ readiness: 'not-ready', version: null, daemonProtocolVersion: null })
       expect(cancelled).toBe(true)
       expect(heads).toEqual([])
     } finally {

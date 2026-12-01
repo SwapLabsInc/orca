@@ -1,14 +1,19 @@
 import type { RefObject } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
 import { ALargeSmall, Columns2, SquareChevronRight } from 'lucide-react-native'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
+import {
+  getMobileTerminalChatContinuationActions,
+  resolveMobileTerminalChatContinuation
+} from './native-chat/history/mobile-terminal-chat-continuation-actions'
+import { continueMobileTerminalInChat } from './mobile-terminal-chat-continuation'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 
 type Props = {
@@ -17,8 +22,9 @@ type Props = {
 }
 
 export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const hostUpdateLine = useHostUpdateToast().message
   const {
     isFolderWorkspaceRoute,
     isFloatingWorkspaceRoute,
@@ -44,7 +50,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
       ? [
           {
             id: 'agentHistory',
-            label: t('session.headerMoreActionsSheet.agentHistory', 'Agent History'),
+            label: t('session.headerMoreActionsSheet.agentHistory', 'Agent history'),
             hint: t(
               'session.headerMoreActionsSheet.agentHistoryHint',
               'Browse and resume agent sessions'
@@ -99,12 +105,25 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
         ]
       : [])
   ]
-  const tabs: ActionSheetAction[] = getMobileNativeChatCliForkActions({
-    controller,
-    tab: activeSessionTab?.type === 'agent-session' ? activeSessionTab : null,
-    workspaceOnPairedHost,
-    onDismiss: () => setShowHeaderMoreActions(false)
-  }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
+  const tabs: ActionSheetAction[] = [
+    ...getMobileNativeChatCliForkActions({
+      controller,
+      tab: activeSessionTab?.type === 'agent-session' ? activeSessionTab : null,
+      workspaceOnPairedHost,
+      onDismiss: () => setShowHeaderMoreActions(false),
+      t
+    }).map((action) => ({ ...action, disabled: tabActionsDisabled })),
+    ...getMobileTerminalChatContinuationActions({
+      continuation: resolveMobileTerminalChatContinuation({
+        tab: activeSessionTab,
+        hostCapabilities: controller.hostCapabilities
+      }),
+      onDismiss: () => setShowHeaderMoreActions(false),
+      onContinue: (continuation) =>
+        void continueMobileTerminalInChat(controller, continuation, hostUpdateLine),
+      t
+    }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
+  ]
   return (
     <PullDownMenu
       visible={showHeaderMoreActions}

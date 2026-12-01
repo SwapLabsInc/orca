@@ -1,60 +1,75 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runAfterFirstWindowShown, runOnlyAfterFirstWindowShown } from './first-window-deferral'
 
-/** The one `app` event the deferral listens for, delivered to whoever asked for it once. */
-const electronApp = vi.hoisted(() => {
-  type WindowCreatedListener = (event: unknown, window: unknown) => void
-  const listeners: WindowCreatedListener[] = []
-  return {
-    once(_event: string, listener: WindowCreatedListener): void {
-      listeners.push(listener)
-    },
-    createWindow(window: unknown): void {
-      for (const listener of listeners.splice(0)) {
-        listener({}, window)
-      }
-    }
-  }
-})
+const electronApp = new EventEmitter()
 
 vi.mock('electron', () => ({ app: electronApp }))
+vi.mock('../../browser/hidden-helper-window', () => ({ isHiddenHelperContents: () => false }))
 
-describe('first window deferral', () => {
+describe('runAfterFirstWindowShown', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
+    vi.resetModules()
+    electronApp.removeAllListeners()
   })
-
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('runs the task once, after the first window can show or after the fallback', async () => {
-    const task = vi.fn()
-    runAfterFirstWindowShown(task, 20_000)
-    const window = new EventEmitter()
-    electronApp.createWindow(window)
+  it('runs deferred tasks in order, one per event-loop turn, after first paint', async () => {
+    const { runAfterFirstWindowShown } = await import('./first-window-deferral')
+    let turn = 0
+    let counting = true
+    const countTurns = (): void => {
+      turn += 1
+      if (counting) {
+        setImmediate(countTurns)
+      }
+    }
+    const ranAt: [string, number][] = []
+    for (const name of ['a', 'b', 'c']) {
+      runAfterFirstWindowShown(() => ranAt.push([name, turn]), 60_000)
+    }
+    const window = Object.assign(new EventEmitter(), { webContents: {} })
+    electronApp.emit('browser-window-created', {}, window)
+    setImmediate(countTurns)
     window.emit('ready-to-show')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(task).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(task).toHaveBeenCalledTimes(1)
+    expect(ranAt).toEqual([])
 
-    const fallbackTask = vi.fn()
-    runAfterFirstWindowShown(fallbackTask, 20_000)
-    // Why past the deadline: the fake clock skips an unref'd timer due exactly at the tick's end.
-    await vi.advanceTimersByTimeAsync(20_001)
-    expect(fallbackTask).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(ranAt).toHaveLength(3))
+    counting = false
+    expect(ranAt.map(([name]) => name)).toEqual(['a', 'b', 'c'])
+    const turns = ranAt.map(([, at]) => at)
+    expect(new Set(turns).size).toBe(3)
+  })
+
+  it('still runs every task when no window ever shows', async () => {
+    const { runAfterFirstWindowShown } = await import('./first-window-deferral')
+    vi.useFakeTimers()
+    const ran: string[] = []
+    runAfterFirstWindowShown(() => ran.push('a'), 5)
+    runAfterFirstWindowShown(() => {
+      throw new Error('boom')
+    }, 5)
+    runAfterFirstWindowShown(() => ran.push('c'), 10)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await vi.advanceTimersByTimeAsync(4)
+    expect(ran).toEqual([])
+    await vi.advanceTimersByTimeAsync(20)
+    expect(ran).toEqual(['a', 'c'])
+    warn.mockRestore()
   })
 
   // LOCAL: the self-update helper keeps whatever build writes the health marker. A renderer that
   // hangs or crashes before `ready-to-show` used to be certified by the 20 s fallback, so the
   // helper kept an unusable build and its rollback was pruned.
   it('never runs a window-only task on a timer, only once the window can show', async () => {
+    const { runOnlyAfterFirstWindowShown } = await import('./first-window-deferral')
+    vi.useFakeTimers()
     const task = vi.fn()
     runOnlyAfterFirstWindowShown(task)
-    const window = new EventEmitter()
-    electronApp.createWindow(window)
+    const window = Object.assign(new EventEmitter(), { webContents: {} })
+    electronApp.emit('browser-window-created', {}, window)
 
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     expect(task).not.toHaveBeenCalled()
@@ -68,6 +83,8 @@ describe('first window deferral', () => {
   })
 
   it('never runs a window-only task when no window is created at all', async () => {
+    const { runOnlyAfterFirstWindowShown } = await import('./first-window-deferral')
+    vi.useFakeTimers()
     const task = vi.fn()
     runOnlyAfterFirstWindowShown(task)
 

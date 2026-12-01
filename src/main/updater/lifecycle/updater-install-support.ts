@@ -1,4 +1,4 @@
-import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-work'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { app } from 'electron'
@@ -30,6 +30,7 @@ import {
   teamAllowsUpdate,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsState {
   protected configureTeamReleaseChannel(
@@ -49,7 +50,7 @@ export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsStat
     tags: readonly string[]
   ): void {
     this.teamUpdateApproval = { policy, tags }
-    this.getAutoUpdater().setFeedURL({ provider: 'generic', url })
+    this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(url))
   }
 
   protected allowsCurrentTeamUpdate(version: string): boolean {
@@ -80,9 +81,7 @@ export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsStat
   }
 
   protected shouldDeferTeamMacStaging(): boolean {
-    // LOCAL: only Squirrel stages on download; a staged-bundle engine has nothing to defer.
-    const staged = this.autoUpdater?.installerReadinessSource === 'staged-bundle'
-    return process.platform === 'darwin' && !staged && managesUpdates(this.getTeamUpdatePolicy?.())
+    return this.squirrelStagesMacUpdates() && managesUpdates(this.getTeamUpdatePolicy?.())
   }
 
   protected shouldAcceptDownloadedUpdate(version: string, obsolete: boolean): boolean {
@@ -161,7 +160,7 @@ export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsStat
       return false
     }
     const automatic = trigger === 'automatic'
-    if (automatic && this.getAutomaticUpdates?.() !== true) {
+    if (automatic && !this.isAutomaticDownloadAndInstallEnabled()) {
       this.cancelAutomaticInstall(version)
       return false
     }
@@ -169,7 +168,7 @@ export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsStat
     const wslHold = wslMoveInstallHold()
     const hold = wslHold
       ? { message: wslHold.message }
-      : automatic && hasInProcessTerminalSessions()
+      : automatic && hasAutomaticInstallBlockingWork()
         ? { ...updaterCodedMessage('automaticInstallTerminalBusy'), retryable: false }
         : null
     if (!hold) {
@@ -192,11 +191,11 @@ export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsStat
 
   protected abstract isRequiredTeamUpdate(version: string): boolean
 
-  protected async prepareAutomaticInstall(version: string): Promise<boolean> {
+  protected async prepareRendererForInstall(version: string): Promise<boolean> {
     const window = this.getMainWindow()
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      this.cancelAutomaticInstallPreparation = await prepareRendererForUpdate(window.webContents)
-      if (!this.cancelAutomaticInstallPreparation) {
+      this.cancelRendererInstallPreparation = await prepareRendererForUpdate(window.webContents)
+      if (!this.cancelRendererInstallPreparation) {
         this.resetQuitForUpdateState()
         this.sendInstallFailureStatus({
           state: 'error',
@@ -217,8 +216,8 @@ export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsStat
   }
 
   protected resetQuitForUpdateState(): void {
-    this.cancelAutomaticInstallPreparation?.()
-    this.cancelAutomaticInstallPreparation = null
+    this.cancelRendererInstallPreparation?.()
+    this.cancelRendererInstallPreparation = null
     this.quitAndInstallInProgress = false
     this.quittingForUpdate = false
     this.updateInstallCommitted = false

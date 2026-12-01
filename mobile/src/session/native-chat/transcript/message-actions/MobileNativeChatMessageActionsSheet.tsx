@@ -5,16 +5,17 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { ActionSheetContent } from '../../../../components/sheets/ActionSheetModal'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
+import { triggerError } from '../../../../platform/haptics/haptics'
 import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
-import { colors, spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
-import { useMobileNativeChatMessageTimeLabel } from '../messages/MobileNativeChatMessageTime'
+import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 
 const NO_SUBSCRIBE = () => () => {}
 
@@ -48,7 +49,9 @@ export function MobileNativeChatMessageActionsSheet({
     fork?.subscribe ?? NO_SUBSCRIBE,
     () => fork?.offerFor(message) ?? 'hidden'
   )
-  const time = useMobileNativeChatMessageTimeLabel(message.timestamp)
+  // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
+  const time = useMobileMessageTime(message.timestamp != null)
+  const day = message.timestamp != null ? time.dayLabel(message.timestamp) : ''
 
   return (
     <>
@@ -59,7 +62,11 @@ export function MobileNativeChatMessageActionsSheet({
         dragContentToDismiss
       >
         <ActionSheetContent
-          {...(time ? { title: time.short, titleAccessibilityLabel: time.full } : {})}
+          centeredTitle
+          title={t('chat.messageActionsSheet.title', 'Message')}
+          {...(day && message.timestamp != null
+            ? { subtitle: day, subtitleAccessibilityLabel: time.full(message.timestamp) }
+            : {})}
           onClose={closeSheet}
           actions={[
             {
@@ -68,7 +75,9 @@ export function MobileNativeChatMessageActionsSheet({
               icon: Copy,
               disabled: text.length === 0,
               onPress: () => {
+                // Copy is silent; only a failure buzzes.
                 void clipboard.writeText(text).catch((error: unknown) => {
+                  triggerError()
                   Alert.alert(
                     translate('chat.messageActionsSheet.copyFailed', 'Copy failed'),
                     error instanceof Error
@@ -127,7 +136,8 @@ function SelectTextScreen({
   text: string
   onClose: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
   return (
@@ -167,7 +177,7 @@ function SelectTextScreen({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bgBase },
   header: {
     flexDirection: 'row',

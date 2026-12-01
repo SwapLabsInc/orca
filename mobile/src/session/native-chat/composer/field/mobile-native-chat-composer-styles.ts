@@ -3,7 +3,8 @@ import { themedStyleSheet } from '../../../../theme/themed-styles'
 import {
   COMPOSER_CONTROL_SIZE,
   COMPOSER_LINE_HEIGHT,
-  composerInputStyles
+  COMPOSER_PILL_INSET,
+  composerInputStylesSheet
 } from '../../../../components/composer-input/composer-input-styles'
 
 /** Space above the composer box; the queue box above reaches through it. */
@@ -14,21 +15,27 @@ export const COMPOSER_TUCK = 12
 /** The box's edge, top and bottom, which its eased height counts. */
 export const COMPOSER_BOX_EDGE = 1
 /** The pill's inset and the gap between its +, field and send slot. */
-export const COMPOSER_PILL_GAP = spacing.sm
+export const COMPOSER_PILL_GAP = COMPOSER_PILL_INSET
 // The field's 2 pt text inset sits inside this, so its line centres on the 38 pt row.
 const PILL_FIELD_TOP = COMPOSER_PILL_GAP + (COMPOSER_CONTROL_SIZE - COMPOSER_LINE_HEIGHT) / 2 - 2
 
-export const mobileNativeChatComposerStyles = themedStyleSheet(() => ({
+export const mobileNativeChatComposerStylesSheet = themedStyleSheet((_colors, scheme) => ({
   composerInset: {
     paddingHorizontal: spacing.md,
     paddingTop: COMPOSER_INSET_TOP,
     paddingBottom: spacing.sm
   },
   // The box draws its look and holds its height; the content inside sets the padding.
-  bar: { ...composerInputStyles.box, padding: 0, justifyContent: 'flex-end' },
-  barContent: { flexShrink: 0, padding: spacing.md },
+  bar: { ...composerInputStylesSheet.resolve(scheme).box, padding: 0, justifyContent: 'flex-end' },
+  // The controls sit on the pill's inset in both states, so expanding moves only the field.
+  barContent: {
+    flexShrink: 0,
+    paddingTop: spacing.md,
+    paddingHorizontal: COMPOSER_PILL_GAP,
+    paddingBottom: COMPOSER_PILL_GAP
+  },
   // Idle and empty: one row of +, the field and the send slot.
-  barContentPill: { padding: COMPOSER_PILL_GAP },
+  barContentPill: { paddingTop: COMPOSER_PILL_GAP },
   pillField: {
     position: 'absolute',
     left: COMPOSER_PILL_GAP + COMPOSER_CONTROL_SIZE + COMPOSER_PILL_GAP,
