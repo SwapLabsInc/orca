@@ -233,7 +233,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterReleaseSourceFeed {
     const { tag: stableTag, daemonProtocolHeldTag } = await fetchLatestStableReleaseTag(
       currentVersion,
       undefined,
-      source
+      { source }
     )
     if (!this.isActiveUpdateCheckAttempt(attemptId)) {
       return this.reportPreflightSuperseded(currentVersion)

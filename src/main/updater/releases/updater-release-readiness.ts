@@ -11,14 +11,22 @@ import {
   getMacSelfUpdateSignatureName,
   getMacSelfUpdateZipName
 } from '../../../shared/updater/mac-self-update-assets'
-import { getUpdateManifestName } from '../../../shared/updater/release-channel'
+import {
+  getUpdateManifestName,
+  getUpdateManifestNamesForPlatform,
+  WINDOWS_ARM64_UPDATE_CHANNEL
+} from '../../../shared/updater/release-channel'
+import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { PRIMARY_RELEASE_SOURCE, type ReleaseSource } from '../../../shared/updater/release-sources'
 import { isValidVersion } from './updater-fallback'
+import { raceWithAbort } from './updater-release-delay'
 import {
   getReleaseDownloadUrlForRepo,
   getReleaseDownloadUrlPatternForRepo
 } from '../../updater-release-urls'
+
+const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
 
 export { getReleaseDownloadUrl } from '../../updater-release-urls'
 export const FETCH_TIMEOUT_MS = 5000
@@ -96,27 +104,34 @@ type ReleaseHeadResponse = { statusCode: number; redirectUrl?: string }
 
 export function requestReleaseHead(
   assetUrl: string,
-  redirect: 'manual' | 'follow' = 'manual'
+  redirect: 'manual' | 'follow' = 'manual',
+  signal?: AbortSignal
 ): Promise<ReleaseHeadResponse | null> {
+  if (signal?.aborted) {
+    return Promise.resolve(null)
+  }
   return new Promise((resolve) => {
     const request = net.request({ method: 'HEAD', url: assetUrl, redirect })
     let settled = false
-    const settle = (response: ReleaseHeadResponse | null): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timeout)
-      resolve(response)
-    }
-    const timeout = setTimeout(() => {
+    const onAbort = (): void => {
       try {
         request.abort()
       } catch {
         // The request may already have been cancelled by Electron.
       }
       settle(null)
-    }, FETCH_TIMEOUT_MS)
+    }
+    const settle = (response: ReleaseHeadResponse | null): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timeout)
+      signal?.removeEventListener('abort', onAbort)
+      resolve(response)
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const timeout = setTimeout(onAbort, FETCH_TIMEOUT_MS)
 
     if (redirect === 'manual') {
       request.on('redirect', (statusCode, _method, redirectUrl) => {
@@ -141,25 +156,90 @@ export function requestReleaseHead(
 async function getReleaseAssetReadiness(
   repo: string,
   tag: string,
-  assetName: string
+  assetName: string,
+  forceManualRedirect = false,
+  signal?: AbortSignal
 ): Promise<ReleaseReadiness> {
+  if (signal?.aborted) {
+    return 'unavailable'
+  }
+  const key = `${repo}\0${tag}\0${assetName}\0${forceManualRedirect ? 1 : 0}`
+  const existing = inFlightAssetHeads.get(key)
+  if (existing) {
+    return (await raceWithAbort(existing, signal)) ?? 'unavailable'
+  }
   const isRelativeAsset = !/^https?:\/\//i.test(assetName)
   const isGitHubReleaseAsset =
-    process.platform === 'win32' &&
-    (isRelativeAsset || getReleaseDownloadUrlPatternForRepo(repo).test(assetName))
+    forceManualRedirect ||
+    (process.platform === 'win32' &&
+      (isRelativeAsset || getReleaseDownloadUrlPatternForRepo(repo).test(assetName)))
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(repo, tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName
-  // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
-  const response = await requestReleaseHead(assetUrl, isGitHubReleaseAsset ? 'manual' : 'follow')
-  if (!response) {
-    return 'unavailable'
+  const load = (async (): Promise<ReleaseReadiness> => {
+    // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
+    const response = await requestReleaseHead(assetUrl, isGitHubReleaseAsset ? 'manual' : 'follow')
+    if (!response) {
+      return 'unavailable'
+    }
+    const ready =
+      response.redirectUrl !== undefined
+        ? response.statusCode >= 300 && response.statusCode < 400
+        : response.statusCode >= 200 && response.statusCode < 300
+    return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
+  })()
+  inFlightAssetHeads.set(key, load)
+  void load.finally(() => {
+    if (inFlightAssetHeads.get(key) === load) {
+      inFlightAssetHeads.delete(key)
+    }
+  })
+  return (await raceWithAbort(load, signal)) ?? 'unavailable'
+}
+
+export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
+
+export function isLinuxHeadlessServerTarget(target: {
+  hostPlatform?: NodeJS.Platform
+  installMode?: RemoteServerUpdateInstallMode
+}): boolean {
+  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
+}
+
+export async function probeRemoteServerTagReadiness(
+  tag: string,
+  target: { hostPlatform?: NodeJS.Platform; installMode?: RemoteServerUpdateInstallMode },
+  signal?: AbortSignal
+): Promise<PlatformManifestStatus> {
+  const assetNames = isLinuxHeadlessServerTarget(target)
+    ? [ORCA_SERVER_SHA256SUMS_ASSET]
+    : target.hostPlatform === 'win32'
+      ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+      : target.hostPlatform
+        ? getUpdateManifestNamesForPlatform(target.hostPlatform)
+        : []
+  if (assetNames.length === 0) {
+    return { readiness: 'ready', daemonProtocolVersion: null }
   }
-  const ready =
-    response.redirectUrl !== undefined
-      ? response.statusCode >= 300 && response.statusCode < 400
-      : response.statusCode >= 200 && response.statusCode < 300
-  return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
+  const results = await Promise.all(
+    assetNames.map((assetName) =>
+      getReleaseAssetReadiness(PRIMARY_RELEASE_SOURCE.repo, tag, assetName, true, signal)
+    )
+  )
+  const readiness: ReleaseReadiness = results.includes('ready')
+    ? 'ready'
+    : results.includes('unavailable')
+      ? 'unavailable'
+      : 'not-ready'
+  return { readiness, daemonProtocolVersion: null }
+}
+
+/** The primary source's tag on this platform, as the paired-server update policy probes it. */
+export function getPlatformManifestStatus(
+  tag: string,
+  signal?: AbortSignal
+): Promise<PlatformManifestStatus> {
+  return probeReleaseManifest(tag, PRIMARY_RELEASE_SOURCE.repo, undefined, null, signal)
 }
 
 /**
@@ -178,19 +258,26 @@ export async function probeReleaseManifest(
   tag: string,
   repo: string = PRIMARY_RELEASE_SOURCE.repo,
   assetProbes: AssetProbeBudget = new AssetProbeBudget(),
-  macSelfUpdateSource: ReleaseSource | null = null
+  macSelfUpdateSource: ReleaseSource | null = null,
+  signal?: AbortSignal
 ): Promise<ReleaseManifestProbe> {
   const status = (
     readiness: ReleaseReadiness,
     version: string | null = null,
     daemonProtocolVersion: number | null = null
   ): ReleaseManifestProbe => ({ readiness, version, daemonProtocolVersion })
+  if (signal?.aborted) {
+    return status('unavailable')
+  }
   try {
     const manifestName = macSelfUpdateSource
       ? getMacSelfUpdateManifestName(macSelfUpdateSource, process.arch)
       : getUpdateManifestName(process.platform, process.arch)
     const manifestUrl = `${getReleaseDownloadUrlForRepo(repo, tag)}/${manifestName}`
-    const res = await net.fetch(manifestUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    const fetchSignal = signal
+      ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal])
+      : AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    const res = await net.fetch(manifestUrl, { signal: fetchSignal })
     if (res.status === 404) {
       return status('not-ready')
     }
@@ -230,7 +317,7 @@ export async function probeReleaseManifest(
     }
     const assetResults = await Promise.all(
       assetNames.map((assetName) =>
-        assetProbes.run(() => getReleaseAssetReadiness(repo, tag, assetName))
+        assetProbes.run(() => getReleaseAssetReadiness(repo, tag, assetName, false, signal))
       )
     )
     const readiness = assetResults.includes('not-ready')

@@ -4,6 +4,8 @@ import type { UpdateStatus } from '../../updater/update-status-types'
 export const REMOTE_SERVER_UPDATE_CAPABILITY = 'updater.remote-control.v1' as const
 // The host lets phones call updater.*; older hosts refuse phones them. Automatic installs still need both.
 export const REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY = 'updater.mobile.v1' as const
+// The host accepts targetTag on updater.check and verifies expectedVersion atomically on updater.install.
+export const REMOTE_SERVER_UPDATE_PINNED_CAPABILITY = 'updater.pinned-version.v1' as const
 
 export type RemoteServerUpdateInstallMode =
   | 'interactive'
@@ -18,8 +20,14 @@ export type RemoteServerUpdateSupport = {
     | 'manual-service-update-required'
     | 'unpackaged-build'
     | 'updater-unavailable'
+    | 'pinned-update-unsupported'
+    | 'updates-disabled-by-policy'
   /** Where the host's operator documents its update path. Only a manual host publishes it; read it through `readRemoteServerUpdateSupport`. */
   helpUrl?: string
+}
+
+export type RemoteServerUpdateInstallOptions = {
+  expectedVersion?: string
 }
 
 export type RemoteServerUpdaterSnapshot = {
@@ -29,6 +37,10 @@ export type RemoteServerUpdaterSnapshot = {
   status: UpdateStatus
   /** The host's running release source. Only multi-source hosts publish it; absent is "unknown", never "upstream". */
   releaseSource?: ReleaseSourceId
+  /** Exact version pinned by updater.check({ targetTag }); callers verify download/install stay on it. */
+  pinnedVersion?: string
+  /** Advertised by hosts that honor targetTag + expectedVersion so updater.getStatus can be policy-gated statelessly. */
+  pinnedVersionSupported?: true
 }
 
 export type RemoteServerUpdateInstallResult = {

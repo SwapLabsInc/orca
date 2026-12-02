@@ -11,6 +11,7 @@ import {
 } from './daemon-drain'
 import { abandonUnfinishedDrain } from './daemon-drain-abandon'
 import { launchDaemonChild } from './daemon-launched-child'
+import type { DaemonEntryFileName } from './daemon-launch-paths'
 
 export type DaemonDrainLaunch = {
   /** Spread into prepareDaemonReplacement's options; empty when this launch may not drain. */
@@ -31,11 +32,18 @@ type DaemonDrainLaunches = {
   ) => DaemonDrainLaunch
 }
 
-export function createDaemonDrainLaunches(macosLoginSessionWatch: boolean): DaemonDrainLaunches {
+export function createDaemonDrainLaunches(
+  macosLoginSessionWatch: boolean,
+  /** The launcher's daemon entry; the terminal daemon's when omitted. */
+  entryFileName?: DaemonEntryFileName
+): DaemonDrainLaunches {
   // Why the first launch only: that is the one daemon init follows with discovery of drained
   // daemons (createLegacyDaemonAdapters). A respawn keeps its router, which would never learn of a
   // daemon drained under it, stranding every session left there.
-  let drainOnThisLaunch = isDaemonDrainEnabledForLaunch(macosLoginSessionWatch)
+  // Why never the relay daemon: nothing discovers a drained one, on any launch.
+  let drainOnThisLaunch =
+    entryFileName !== 'daemon-relay-entry.js' &&
+    isDaemonDrainEnabledForLaunch(macosLoginSessionWatch)
   return {
     begin: (runtimeDir, socketPath, tokenPath, pidPath) => {
       const drainAllowed = drainOnThisLaunch
