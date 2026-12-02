@@ -175,7 +175,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithHo
         return undefined
       }
       const sessionId = movedPaneHistorySessionId(worktreeId, makePaneKey(tabId, leafId))
-      const probe = new HistoryReader(getDaemonHistoryDir()).probeRestorableHistory(sessionId)
+      const probe = await new HistoryReader(getDaemonHistoryDir()).probeRestorableHistoryAsync(
+        sessionId
+      )
       return probe.status === 'restorable' ? sessionId : undefined
     } catch {
       // Why: history is best effort; the pane still starts, only without what it showed before.
@@ -322,12 +324,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithHo
     } catch (err) {
       resumeClaim?.settleFailure(dispatched, err)
       if (this.refusedHostResumeOpensShell(hostHookResume, err)) {
-        return await this.openShellAfterRefusedHostResume(worktreeId, tab, err, {
-          automatic,
-          targetsHost,
-          targetGroupId,
-          sessionId
-        })
+        const shellTarget = { automatic, targetsHost, targetGroupId, sessionId }
+        return await this.openShellAfterRefusedHostResume(worktreeId, tab, err, shellTarget)
       }
       if (
         !(automatic && isWorktreeTerminalsSleepingError(err)) &&

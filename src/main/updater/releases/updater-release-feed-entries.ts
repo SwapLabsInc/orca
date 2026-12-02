@@ -7,7 +7,7 @@ import {
 import { isSourceVersion } from '../../updater-release-tag-manifest'
 import { getMacSelfUpdateSourceFor } from '../mac-self-update/mac-self-update-activation'
 import { isValidVersion } from './updater-fallback'
-import type { DatedReleaseTag } from './updater-release-delay'
+import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
 import {
   FETCH_TIMEOUT_MS,
   probeReleaseManifest,
@@ -101,20 +101,39 @@ function parseReleaseFeedEntries(body: string, source: ReleaseSource): ReleaseFe
   return entries
 }
 
+const inFlightFeedFetches = new Map<string, Promise<ReleaseFeedEntry[] | null>>()
+
 export async function fetchReleaseFeedEntries(
-  source: ReleaseSource
+  source: ReleaseSource,
+  signal?: AbortSignal
 ): Promise<ReleaseFeedEntry[] | null> {
-  try {
-    const res = await net.fetch(getReleaseAtomFeedUrl(source), {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    })
-    if (!res.ok) {
-      return null
-    }
-    return parseReleaseFeedEntries(await res.text(), source)
-  } catch {
+  if (signal?.aborted) {
     return null
   }
+  const existing = inFlightFeedFetches.get(source.id)
+  if (existing) {
+    return raceWithAbort(existing, signal)
+  }
+  const load = (async (): Promise<ReleaseFeedEntry[] | null> => {
+    try {
+      const res = await net.fetch(getReleaseAtomFeedUrl(source), {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+      })
+      if (!res.ok) {
+        return null
+      }
+      return parseReleaseFeedEntries(await res.text(), source)
+    } catch {
+      return null
+    }
+  })()
+  inFlightFeedFetches.set(source.id, load)
+  void load.finally(() => {
+    if (inFlightFeedFetches.get(source.id) === load) {
+      inFlightFeedFetches.delete(source.id)
+    }
+  })
+  return raceWithAbort(load, signal)
 }
 
 /**

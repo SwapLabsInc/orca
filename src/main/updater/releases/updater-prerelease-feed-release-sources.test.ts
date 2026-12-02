@@ -474,7 +474,8 @@ describe('fetchNewerReleaseTag across release sources', () => {
     })
     expect(await fetchNewerReleaseTagsWithReadiness('1.4.197-rc.2', 2)).toEqual({
       tags: [],
-      state: 'no-newer'
+      state: 'no-newer',
+      hadChannelCandidates: true
     })
   })
 
@@ -497,6 +498,6 @@ describe('fetchNewerReleaseTag across release sources', () => {
       await fetchNewerReleaseTagsWithReadiness('1.4.197-swaplabs.202609241530', 1, {
         source: swaplabs
       })
-    ).toEqual({ tags: [], state: 'no-newer' })
+    ).toEqual({ tags: [], state: 'no-newer', hadChannelCandidates: false })
   })
 })

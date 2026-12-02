@@ -22,8 +22,11 @@ import { isValidVersion } from './updater-fallback'
 import { rejectReleaseApiToken, resolveReleaseApiToken } from './updater-release-api-token'
 import { UpdaterCodedError } from '../lifecycle/updater-coded-error'
 import { getReleaseDownloadUrlForRepo } from '../../updater-release-urls'
-import { hasInstallableArtifact } from './updater-release-installable-artifact'
-import { getMacSelfUpdateInstallerSourceFor } from '../mac-self-update/mac-self-update-activation'
+import {
+  hasInstallableArtifact,
+  resolveReleaseListingScope,
+  type ReleaseListingScope
+} from './updater-release-installable-artifact'
 
 export { getReleaseDownloadUrlForRepo }
 
@@ -161,9 +164,10 @@ function parseReleaseEntry(
   entry: GitHubReleaseEntry,
   repo: string,
   platform: NodeJS.Platform,
-  arch: NodeJS.Architecture,
+  arch: NodeJS.Architecture | undefined,
   source: ReleaseSource,
-  macSelfUpdateSource: ReleaseSource | null
+  macSelfUpdateSource: ReleaseSource | null,
+  requiredAsset?: string
 ): ReleaseBuild | null {
   if (typeof entry.tag_name !== 'string' || entry.draft === true) {
     return null
@@ -177,11 +181,13 @@ function parseReleaseEntry(
   }
   // Platform release legs publish independently; offer only artifacts that actually exist.
   const assetNames = readAssetNames(entry.assets)
-  if (!hasInstallableArtifact(assetNames, platform, arch, source, macSelfUpdateSource)) {
+  if (
+    !hasInstallableArtifact(assetNames, platform, arch, source, macSelfUpdateSource, requiredAsset)
+  ) {
     return null
   }
   // Why by arch: the picker's download is installed by hand, so it must be the running slice.
-  const installerAsset = findInstallerAssetName(platform, assetNames, arch)
+  const installerAsset = arch ? findInstallerAssetName(platform, assetNames, arch) : null
   return {
     tag,
     version,
@@ -198,31 +204,12 @@ function parseReleaseEntry(
   }
 }
 
-/** LOCAL: the release source a listing reads, and the installer source that decides what is installable. */
-type ReleaseListingScope = {
-  source: ReleaseSource
-  arch: NodeJS.Architecture
-  installerSource: ReleaseSource | null
-}
-
-async function resolveReleaseListingScope(
-  source: ReleaseSource,
-  arch: NodeJS.Architecture,
-  macSelfUpdateSource?: ReleaseSource | null
-): Promise<ReleaseListingScope> {
-  const installerSource =
-    macSelfUpdateSource === undefined
-      ? await getMacSelfUpdateInstallerSourceFor(source)
-      : macSelfUpdateSource
-  return { source, arch, installerSource }
-}
-
 // REST exposes older builds the short Atom feed omits; use only for explicit picker requests and update-delay gaps.
 async function fetchReleaseBuildsPage(
   channel: ReleaseChannel,
   platform: NodeJS.Platform,
   page: ReleasePage,
-  { source, arch, installerSource }: ReleaseListingScope,
+  { source, arch, installerSource, requiredAsset }: ReleaseListingScope,
   budget?: AbortSignal
 ): Promise<{ builds: ReleaseBuild[]; isLastPage: boolean }> {
   const repo = getReleaseRepoForChannel(channel, source.id)
@@ -256,7 +243,7 @@ async function fetchReleaseBuildsPage(
   }
   const builds = payload
     .map((entry: GitHubReleaseEntry) =>
-      parseReleaseEntry(entry, repo, platform, arch, source, installerSource)
+      parseReleaseEntry(entry, repo, platform, arch, source, installerSource, requiredAsset)
     )
     .filter((build): build is ReleaseBuild => build !== null)
   return { builds, isLastPage: payload.length < page.perPage }
@@ -283,12 +270,21 @@ export async function listReleaseBuilds(
 export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
   platform: NodeJS.Platform = process.platform,
-  arch: NodeJS.Architecture = process.arch
+  arch: NodeJS.Architecture | undefined = platform === process.platform ? process.arch : undefined,
+  options?: { signal?: AbortSignal; requiredAsset?: string }
 ): Promise<ReleaseBuild[]> {
-  const scope = await resolveReleaseListingScope(PRIMARY_RELEASE_SOURCE, arch)
+  const scope: ReleaseListingScope = {
+    ...(await resolveReleaseListingScope(PRIMARY_RELEASE_SOURCE, arch)),
+    requiredAsset: options?.requiredAsset
+  }
   const builds: ReleaseBuild[] = []
-  const budget = AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS)
+  const budget = options?.signal
+    ? AbortSignal.any([AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS), options.signal])
+    : AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS)
   for (let page = 1; page * DELAY_LOOKUP_PAGE_SIZE <= MAX_LISTED_BUILDS; page++) {
+    if (budget.aborted) {
+      break
+    }
     const result = await fetchReleaseBuildsPage(
       'stable',
       platform,

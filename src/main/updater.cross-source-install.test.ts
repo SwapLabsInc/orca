@@ -549,6 +549,29 @@ describe('updater cross-source install', () => {
     }
   })
 
+  // Why: a paired client pins a tag from the primary source's feed (upstream #53840), and a host
+  // that took it would install upstream's build over the fork's.
+  it('never takes a paired client’s pinned tag on a multi-source build', async () => {
+    asMultiSourceBuild(FORK_VERSION)
+    const { mainWindow } = createUpdaterMainWindowFake()
+    const { setupAutoUpdater, checkForRemoteServerUpdate, getRemoteServerUpdaterSnapshot } =
+      await loadUpdaterModule()
+    setupAutoUpdater(mainWindow, {
+      // ast-grep-ignore: test-no-wall-clock -- the updater compares it with its own clock, and only "just now" keeps the startup check from running
+      getLastUpdateCheckAt: () => Date.now(),
+      installMode: 'interactive'
+    })
+
+    expect(getRemoteServerUpdaterSnapshot('runtime-1')).not.toHaveProperty('pinnedVersionSupported')
+    expect(() => checkForRemoteServerUpdate('runtime-1', { targetTag: 'v1.4.300' })).toThrow(
+      'remote_update_manual_required'
+    )
+    expect(autoUpdaterMock.setFeedURL).not.toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringContaining('v1.4.300') })
+    )
+    expect(autoUpdaterMock.checkForUpdates).not.toHaveBeenCalled()
+  })
+
   // Why: a version no configured source owns has no feed of its own. Reading the primary's instead
   // would offer upstream's release over the fork build on every startup, wake, and menu check.
   it('never reads a feed for a routine check when no configured source owns the running build', async () => {

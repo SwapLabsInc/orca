@@ -2,11 +2,20 @@ import { app } from 'electron'
 import { isMacInstallRequested } from '../mac-install/updater-mac-install'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
-import type { ReleaseSourceId } from '../../../shared/updater/release-sources'
+import { isMultiSourceBuild, type ReleaseSourceId } from '../../../shared/updater/release-sources'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { isTeamUpdatesDisabled, managesUpdates } from '../releases/updater-release-policy'
+import { resolveHostPinnedRemoteTarget } from '../releases/updater-pinned-remote-target'
+import { holdForDaemonProtocol } from '../releases/updater-daemon-protocol-hold'
+import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
+import { UpdaterCodedError } from './updater-coded-error'
 import { UpdaterScheduling } from './updater-scheduling'
-import { isPendingTeamRestart } from './updater-state'
+import {
+  isPendingTeamRestart,
+  ReleaseFeedPreflightError,
+  type ReleaseFeedPreflightResult
+} from './updater-state'
+import type { UpdateCheckVariant } from './updater-types'
 
 /** An exact build to pin: a tag in a channel, and for a cross-source jump the source and its listed version. */
 export type PinnedBuildTarget = {
@@ -46,7 +55,9 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     }
     if (
       managesUpdates(team) &&
-      (options?.localBuild || options?.targetTag || options?.includePerfPrerelease)
+      (options?.localBuild ||
+        (options?.targetTag && options.channel) ||
+        options?.includePerfPrerelease)
     ) {
       this.sendStatus({
         state: 'error',
@@ -82,6 +93,8 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     }
     this.restoreReleaseUpdateSource()
 
+    // LOCAL: a client-pinned tag names a primary-source release; a multi-source build stays on its own source's feed.
+    const targetTag = isMultiSourceBuild() ? undefined : options?.targetTag?.trim() || undefined
     const checkVariant = this.getUpdateCheckVariant(options)
     if (checkVariant === 'prerelease') {
       this.clearPrereleaseFallbackContext()
@@ -104,13 +117,18 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (checkAlreadyInFlight) {
       this.backgroundCheckPromotedToUserInitiated = true
       this.rearmActiveUpdateCheckStallTimer()
-      if (checkVariant !== 'default' || options?.ignoreUpdateDelay !== undefined) {
-        // Queue explicit channel or delay-bypass requests after the active check settles.
+      if (
+        checkVariant !== 'default' ||
+        options?.ignoreUpdateDelay !== undefined ||
+        targetTag !== undefined
+      ) {
+        // Queue explicit channel, delay-bypass, or pinned targetTag requests after the active check settles.
         this.pendingUserInitiatedCheckAfterInFlight = {
           ...this.getOptionsForUpdateCheckVariant(checkVariant),
           ...(options?.ignoreUpdateDelay !== undefined
             ? { ignoreUpdateDelay: options.ignoreUpdateDelay }
-            : {})
+            : {}),
+          ...(targetTag !== undefined ? { targetTag } : {})
         }
       }
       return
@@ -134,7 +152,10 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       this.markUpdateCheckLaunched(attemptId)
       return autoUpdater.checkForUpdates()
     }
-    const run = this.pinDefaultReleaseFeed(checkVariant, attemptId).then((preflightResult) => {
+    const preflight: Promise<ReleaseFeedPreflightResult> = targetTag
+      ? this.pinRemoteTargetReleaseFeed(attemptId, targetTag, checkVariant)
+      : this.pinDefaultReleaseFeed(checkVariant, attemptId)
+    const run = preflight.then((preflightResult) => {
       if (preflightResult === 'superseded') {
         return false
       }
@@ -158,6 +179,65 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
         this.userInitiatedCheck = false
         void this.sendCheckFailureStatus(String(err?.message ?? err), true, 'promise', err)
       })
+  }
+
+  /** Pin an exact release tag requested by a paired client; probes only that tag's manifest once. */
+  private async pinRemoteTargetReleaseFeed(
+    attemptId: number,
+    rawTag: string,
+    variant: UpdateCheckVariant
+  ): Promise<'ready' | 'not-available'> {
+    const currentVersion = app.getVersion()
+    const team = this.getTeamUpdatePolicy?.()
+    this.ignoreUpdateDelayOnce = false
+    const result = await resolveHostPinnedRemoteTarget({
+      rawTag,
+      currentVersion,
+      variant,
+      team,
+      includePrereleaseActive: this.includePrereleaseActive,
+      memberChannel: this.getReleaseChannelOverride?.() ?? null,
+      getUpdateDelayDays: this.getUpdateDelayDays,
+      isStillActive: () => this.isActiveUpdateCheckAttempt(attemptId)
+    })
+    if (result.kind === 'invalid-tag') {
+      throw new UpdaterCodedError('invalidReleaseTag', { tag: result.tag })
+    }
+    if (result.kind === 'not-available') {
+      this.delayedUpdate = result.delayedUpdate
+      return 'not-available'
+    }
+    if (result.kind === 'not-ready') {
+      throw new ReleaseFeedPreflightError(
+        'release-not-ready',
+        result.channel,
+        'Latest release artifacts are not ready'
+      )
+    }
+    if (result.kind === 'unavailable') {
+      throw new ReleaseFeedPreflightError(
+        'manifest-unavailable',
+        variant,
+        'Unable to find latest version on GitHub'
+      )
+    }
+    if (result.kind === 'daemon-protocol-held') {
+      return holdForDaemonProtocol(result.tag, currentVersion)
+    }
+    this.delayedUpdate = result.delayedUpdate
+    if (managesUpdates(team)) {
+      this.configureTeamReleaseChannel(team, result.includePrerelease)
+    } else if (result.includePrerelease) {
+      this.enablePrereleaseManifestChecks()
+    }
+    this.clearPrereleaseFallbackContext()
+    this.clearPublishingWindowLastGoodCheck()
+    const url = getReleaseDownloadUrl(result.tag)
+    console.info(
+      `[updater] remote pinned target feed: current=${currentVersion} tag=${result.tag} → ${url}`
+    )
+    this.pinTeamApprovedReleaseFeed(url, team, [result.tag])
+    return 'ready'
   }
 
   protected abstract checkForLocalBuildFromMenu(): Promise<void>
