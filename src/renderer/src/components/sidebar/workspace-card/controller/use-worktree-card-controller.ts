@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
+import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
@@ -69,11 +70,14 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     executionHostId: worktree.hostId,
     error: worktree.firstAgentMessageRenameError || undefined
   })
+  // Its WSL host is off, so every review surface on the card shows the last known status.
+  const reviewStale = useWslHostOffForRepo(repo)
   const referenceDetails = useWorkspaceReferenceDetails(
     worktree,
     repo,
     review.prDisplay,
-    hoverDetailsOpen
+    hoverDetailsOpen,
+    reviewStale
   )
   const reviewChecks = summarizeWorkspaceReviewChecks(
     getReadonlyWorkspaceAttachments(worktree),
@@ -188,6 +192,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     autoNameFailure,
     referenceDetails,
     reviewChecks,
+    reviewStale,
     showStatus,
     showIssue,
     showLinearIssue,
