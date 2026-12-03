@@ -35,10 +35,7 @@ function respondWithDatedForkFeed(): void {
   ].join('')
   netFetchMock.mockImplementation((url: string, init?: { method?: string }) => {
     if (url.endsWith('/releases.atom')) {
-      return Promise.resolve({
-        ok: true,
-        text: () => Promise.resolve(`<feed>${feed}</feed>`)
-      })
+      return Promise.resolve(new Response(`<feed>${feed}</feed>`))
     }
     if (init?.method === 'HEAD') {
       return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('') })

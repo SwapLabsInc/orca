@@ -84,6 +84,7 @@ describe('updater', () => {
       })
       const pinnedFeed = {
         provider: 'generic',
+        useMultipleRangeRequest: false,
         url: 'https://github.com/stablyai/orca/releases/download/v1.0.50',
         expectedVersion: '1.0.50'
       }
@@ -141,6 +142,7 @@ describe('updater', () => {
       expect(autoUpdaterMock.setFeedURL).toHaveBeenCalledTimes(1)
       expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'generic',
+        useMultipleRangeRequest: false,
         url: 'https://github.com/stablyai/orca/releases/download/v1.0.50',
         expectedVersion: '1.0.50'
       })

@@ -53,10 +53,7 @@ function respondWithAtom(
   const unavailableManifests = new Set(unavailableManifestTags)
   netFetchMock.mockImplementation((url: string, init?: { method?: string }) => {
     if (url === 'https://github.com/stablyai/orca/releases.atom') {
-      return Promise.resolve({
-        ok: true,
-        text: () => Promise.resolve(buildAtomFeed(tags, updatedAt))
-      })
+      return Promise.resolve(new Response(buildAtomFeed(tags, updatedAt)))
     }
 
     const manifestMatch = url.match(/\/releases\/download\/([^/]+)\/latest(?:-[a-z0-9-]+)?\.yml$/)
@@ -178,10 +175,10 @@ function respondWithForkFeed(releases: ForkRelease[], upstreamTags: string[] = [
             `<entry><link rel="alternate" type="text/html" href="https://github.com/SwapLabsInc/orca/releases/tag/${encodeURIComponent(tag)}"/><title>${title}</title></entry>`
         )
         .join('')
-      return Promise.resolve({ ok: true, text: () => Promise.resolve(`<feed>${entries}</feed>`) })
+      return Promise.resolve(new Response(`<feed>${entries}</feed>`))
     }
     if (url === 'https://github.com/stablyai/orca/releases.atom') {
-      return Promise.resolve({ ok: true, text: () => Promise.resolve(buildAtomFeed(upstreamTags)) })
+      return Promise.resolve(new Response(buildAtomFeed(upstreamTags)))
     }
     const manifestMatch = url.match(
       /^https:\/\/github\.com\/(SwapLabsInc|stablyai)\/orca\/releases\/download\/([^/]+)\/latest(?:-[a-z]+)?\.yml$/
@@ -481,16 +478,13 @@ describe('fetchNewerReleaseTag across release sources', () => {
 
   it('matches only tag links of the requested repo', async () => {
     netFetchMock.mockImplementation((url: string) =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        text: () =>
-          Promise.resolve(
-            url.includes('SwapLabsInc')
-              ? '<feed><entry><link href="https://github.com/stablyai/orca/releases/tag/v9.9.9"/><title>9.9.9-swaplabs.202609241530</title></entry></feed>'
-              : ''
-          )
-      })
+      Promise.resolve(
+        new Response(
+          url.includes('SwapLabsInc')
+            ? '<feed><entry><link href="https://github.com/stablyai/orca/releases/tag/v9.9.9"/><title>9.9.9-swaplabs.202609241530</title></entry></feed>'
+            : ''
+        )
+      )
     )
     const { fetchNewerReleaseTagsWithReadiness, swaplabs } = await loadFeed()
 

@@ -107,6 +107,7 @@ function rowsFor(
     groupBy: overrides.groupBy ?? 'repo',
     sortBy: 'smart',
     worktrees,
+    repos: [...repoMap.values()],
     repoMap,
     prGroupOf: createSidebarPRGroupReader(repoMap, null),
     workspaceStatuses: cloneDefaultWorkspaceStatuses(),
