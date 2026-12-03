@@ -154,14 +154,9 @@ describe('updater check failure handling', () => {
     netFetchMock.mockImplementation((url: string) =>
       Promise.resolve(
         url === 'https://github.com/SwapLabsInc/orca/releases.atom'
-          ? {
-              ok: true,
-              status: 200,
-              text: () =>
-                Promise.resolve(
-                  '<feed><entry><link rel="alternate" type="text/html" href="https://github.com/SwapLabsInc/orca/releases/tag/swaplabs-v1.4.214%2B202609282117"/><title>1.4.214-swaplabs.202609282117</title></entry></feed>'
-                )
-            }
+          ? new Response(
+              '<feed><entry><link rel="alternate" type="text/html" href="https://github.com/SwapLabsInc/orca/releases/tag/swaplabs-v1.4.214%2B202609282117"/><title>1.4.214-swaplabs.202609282117</title></entry></feed>'
+            )
           : { ok: false, status: 404, text: () => Promise.resolve('') }
       )
     )

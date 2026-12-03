@@ -34,6 +34,7 @@ export function reduceAgentStatusLiveUpdate(
     registryMatched,
     providerSession,
     providerSessionChanged,
+    conversationReset,
     migrationUnsupported,
     aggregateRelevantChange,
     sortRelevantChange
@@ -72,9 +73,14 @@ export function reduceAgentStatusLiveUpdate(
     nextLaunchConfigs = { ...state.agentLaunchConfigByPaneKey }
     delete nextLaunchConfigs[paneKey]
   }
-  const recordChange = liveResumeRecordChange(existingSleepingRecord, liveRecoveryRecord)
-  // 'clear' only means this status built no record; without positive evidence the handle stays.
-  if (recordChange === 'clear' && retainsSleepingRecord) {
+  const recordChange = liveResumeRecordChange(
+    existingSleepingRecord,
+    liveRecoveryRecord,
+    entry,
+    conversationReset
+  )
+  // No live record only means this status built none; without positive evidence the handle stays.
+  if (retainsSleepingRecord) {
     const refreshed = refreshRetainedSleepingRecord(existingSleepingRecord, entry, launchRetired)
     if (refreshed !== existingSleepingRecord) {
       nextSleepingAgentSessions = replaceRecordEntries<SleepingAgentSessionRecord>(
@@ -82,7 +88,7 @@ export function reduceAgentStatusLiveUpdate(
         [[paneKey, refreshed]]
       )
     }
-  } else if (recordChange === 'clear') {
+  } else if (recordChange === 'clear' || (existingSleepingRecord && !liveRecoveryRecord)) {
     nextSleepingAgentSessions = replaceRecordEntries<SleepingAgentSessionRecord>(
       state.sleepingAgentSessionsByPaneKey,
       [[paneKey, null]]

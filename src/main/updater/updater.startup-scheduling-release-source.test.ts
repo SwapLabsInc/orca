@@ -72,6 +72,7 @@ describe('updater startup check on a fork build', () => {
 
     expect(autoUpdaterMock.setFeedURL).toHaveBeenNthCalledWith(1, {
       provider: 'generic',
+      useMultipleRangeRequest: false,
       url: 'https://github.com/SwapLabsInc/orca/releases/latest/download'
     })
     await vi.waitFor(() => {
@@ -83,6 +84,7 @@ describe('updater startup check on a fork build', () => {
     })
     expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
+      useMultipleRangeRequest: false,
       url: FORK_FEED_URL
     })
   })

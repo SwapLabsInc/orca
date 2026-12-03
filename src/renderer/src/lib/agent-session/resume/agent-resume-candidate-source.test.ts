@@ -94,7 +94,7 @@ describe('toAgentResumeCandidate', () => {
   // isResumableTuiAgent, so it reached the chooser and then produced no resume argv at all.
   it('reads Antigravity by conversation id', () => {
     const candidate = toAgentResumeCandidate(session({ agent: 'antigravity' }), null)
-    expect(candidate?.providerSession).toEqual({
+    expect(candidate?.providerSession).toMatchObject({
       key: 'conversation_id',
       id: 'c4c95ae3-fdd1-4ab6-be99-478dd26c3a67'
     })

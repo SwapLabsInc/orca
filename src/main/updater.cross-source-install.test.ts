@@ -109,6 +109,7 @@ describe('updater cross-source install', () => {
       expect(autoUpdaterMock.allowDowngrade).toBe(true)
       expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'generic',
+        useMultipleRangeRequest: false,
         url: FORK_PINNED_URL,
         expectedVersion: FORK_VERSION
       })
@@ -137,6 +138,7 @@ describe('updater cross-source install', () => {
       })
       expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'generic',
+        useMultipleRangeRequest: false,
         url: 'https://github.com/stablyai/orca/releases/download/v1.4.197',
         expectedVersion: '1.4.197'
       })
@@ -162,6 +164,7 @@ describe('updater cross-source install', () => {
       })
       expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'generic',
+        useMultipleRangeRequest: false,
         url: 'https://github.com/stablyai/orca/releases/download/v1.4.197',
         expectedVersion: '1.4.197'
       })
@@ -228,6 +231,7 @@ describe('updater cross-source install', () => {
         )
         expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
           provider: 'generic',
+          useMultipleRangeRequest: false,
           url: 'https://github.com/SwapLabsInc/orca/releases/download/swaplabs-v1.4.197+resume.2'
         })
       } finally {
@@ -275,6 +279,7 @@ describe('updater cross-source install', () => {
       })
       expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'generic',
+        useMultipleRangeRequest: false,
         url: 'https://github.com/stablyai/orca/releases/download/v1.4.198'
       })
     } finally {
@@ -613,6 +618,7 @@ describe('updater cross-source install', () => {
       })
       expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'generic',
+        useMultipleRangeRequest: false,
         url: 'https://github.com/stablyai/orca/releases/download/v1.4.197',
         expectedVersion: '1.4.197'
       })

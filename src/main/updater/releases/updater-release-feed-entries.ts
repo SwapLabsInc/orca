@@ -1,4 +1,3 @@
-import { net } from 'electron'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import {
   getVersionReleaseSource,
@@ -8,8 +7,8 @@ import { isSourceVersion } from '../../updater-release-tag-manifest'
 import { getMacSelfUpdateSourceFor } from '../mac-self-update/mac-self-update-activation'
 import { isValidVersion } from './updater-fallback'
 import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
+import { loadReleaseFeed } from './updater-release-feed-fetch'
 import {
-  FETCH_TIMEOUT_MS,
   probeReleaseManifest,
   type AssetProbeBudget,
   type ReleaseManifestProbe
@@ -114,19 +113,9 @@ export async function fetchReleaseFeedEntries(
   if (existing) {
     return raceWithAbort(existing, signal)
   }
-  const load = (async (): Promise<ReleaseFeedEntry[] | null> => {
-    try {
-      const res = await net.fetch(getReleaseAtomFeedUrl(source), {
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-      })
-      if (!res.ok) {
-        return null
-      }
-      return parseReleaseFeedEntries(await res.text(), source)
-    } catch {
-      return null
-    }
-  })()
+  const load = loadReleaseFeed(getReleaseAtomFeedUrl(source), (body) =>
+    parseReleaseFeedEntries(body, source)
+  )
   inFlightFeedFetches.set(source.id, load)
   void load.finally(() => {
     if (inFlightFeedFetches.get(source.id) === load) {

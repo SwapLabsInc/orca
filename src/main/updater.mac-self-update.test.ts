@@ -341,6 +341,7 @@ describe('updater with the macOS self-update engine', () => {
     })
     expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
+      useMultipleRangeRequest: false,
       url: FORK_FEED_URL
     })
     const rows = await listReleaseSources()

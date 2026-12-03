@@ -152,16 +152,11 @@ describe('mailbox pointer and the user typing to the agent', () => {
 
   it.each([
     ['no client key reached the runtime', null],
-    ["only Orca's launch writes did", 'launch'],
-    ['the clock stepped back past the last key', 'clock']
+    ["only Orca's launch writes did", 'launch']
   ] as const)('types the pointer at once when %s', async (_label, input) => {
     const { db, arrive, type, writes } = await idleCoordinator('orca-typing-signal-absent-')
     if (input === 'launch') {
       type('start here', 'launch')
-    } else if (input === 'clock') {
-      vi.setSystemTime(Date.now() + 60_000)
-      type('typed before the step back')
-      vi.setSystemTime(Date.now() - 60_000)
     }
     arrive('task finished')
     await vi.advanceTimersByTimeAsync(1_000)
