@@ -119,15 +119,3 @@ export function buildSleepingRecordOriginHosts(
     sshTargetIds: state.sshTargetsHydrated ? new Set(state.sshTargetLabels?.keys() ?? []) : null
   }
 }
-
-/** `routing` plus the origin id spaces; keeps the routing builder within its line budget. */
-export function withOriginHosts<Routing extends object>(
-  routing: Routing,
-  state: HostPersistenceState,
-  runtimeHostIdByWorktreeId: ReadonlyMap<string, ExecutionHostId | null>
-): Routing & OriginRouting {
-  return {
-    ...routing,
-    sleepingRecordOrigins: buildSleepingRecordOriginHosts(state, runtimeHostIdByWorktreeId)
-  }
-}
