@@ -1,6 +1,8 @@
 // SwapLabs fork (#30): a re-created pane resumes the agent its execution host's hook store kept for
 // it through upstream's hook-row resume (#34054), under the host's terminal-loss rules, with the
 // settings-default flags (#40), no declared restore intent, and a plain shell if its spawn fails.
+// Why signals: upstream's pane-start methods sit at their max-lines budget, so each takes one fork
+// line that throws, and host-pane-resume-recovery.ts turns the throw into the fork's outcome.
 
 import { OrcaRuntimeWithDelegatedWorktreeEdgeSync } from './delegated-worktree-edge-graph-sync'
 import { findPaneSleepingRecord } from './pane-sleeping-record'
@@ -17,10 +19,32 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionCreateTerminalResult,
+  RuntimeMobileSessionTabActivationResult
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeConstructionBindings } from '../../construction/runtime-construction-dependencies'
 import type { TerminalLossAgentResume } from '../../../agent-hooks/server/server-retained-identity'
+import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
+
+type PaneOwnedResumeStartup = Awaited<
+  ReturnType<AgentSessionResume['resolvePaneOwnedResumeStartup']>
+>
+
+/** A hook-store resume whose spawn failed; `cause` is the spawn's error. */
+export class RefusedHostPaneResume extends Error {
+  constructor(cause: unknown) {
+    super('host pane resume refused', { cause })
+  }
+}
+
+/** An activation that waited for another's re-creation of its pane and then ran again. */
+export class HostPaneActivationRejoined extends Error {
+  constructor(readonly activation: RuntimeMobileSessionTabActivationResult) {
+    super('host pane activation rejoined')
+  }
+}
 
 function hostPaneId(worktreeId: string, tab: RuntimeMobileSessionTerminalTab): string {
   return `${worktreeId}\0${tab.parentTabId}\0${tab.leafId}`
@@ -28,6 +52,7 @@ function hostPaneId(worktreeId: string, tab: RuntimeMobileSessionTerminalTab): s
 
 export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntimeWithDelegatedWorktreeEdgeSync {
   private readonly hostPaneRecreations = new Map<string, Promise<unknown>>()
+  private readonly hostHookResumeStartups = new WeakSet<object>()
   protected readonly selectTerminalLossAgentResumeFn:
     | RuntimeConstructionBindings['selectTerminalLossAgentResume']
     | null
@@ -70,17 +95,23 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
     trigger: RestoredPaneTrigger & { sessionId?: string }
   ): Promise<RuntimeMobileSessionCreateTerminalResult>
 
-  /** Re-creates a host pane once across concurrent activations. A joiner waits for that one and
-   *  gets null, so it re-runs its activation against the re-created pane. */
+  protected abstract resolvePaneOwnedResumeStartup(
+    ...args: Parameters<AgentSessionResume['resolvePaneOwnedResumeStartup']>
+  ): ReturnType<AgentSessionResume['resolvePaneOwnedResumeStartup']>
+
+  /** Re-creates a host pane once across concurrent activations. A joiner waits for that one, then
+   *  re-runs its activation against the re-created pane and throws the result as
+   *  HostPaneActivationRejoined, from inside the caller's own error handling. */
   protected async materializeHostPaneOnce(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
-    trigger: RestoredPaneTrigger
-  ): Promise<RuntimeMobileSessionCreateTerminalResult | null> {
+    trigger: RestoredPaneTrigger,
+    rerunActivation: () => Promise<RuntimeMobileSessionTabActivationResult>
+  ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const inFlight = this.hostPaneRecreationInFlight(worktreeId, tab)
     if (inFlight) {
       await inFlight
-      return null
+      throw new HostPaneActivationRejoined(await rerunActivation())
     }
     const sessionId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? undefined
     return this.trackHostPaneRecreation(
@@ -140,7 +171,7 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
   }
 
   /** Whether the pane's startup resumes the session its hook rows name, not a saved record. */
-  protected resumesFromHostHookStore(
+  private resumesFromHostHookStore(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
     startup: MobileTerminalCommand | MobileTerminalResumeCommand | undefined
@@ -152,20 +183,40 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
     )
   }
 
+  /** resolvePaneOwnedResumeStartup, noting as it resolves whether it resumes the hook store's
+   *  session: a sleeping record saved later must not change what this start already is. */
+  protected async resolveRestoredPaneStartup(
+    worktreeId: string,
+    tab: RuntimeMobileSessionTerminalTab
+  ): Promise<PaneOwnedResumeStartup> {
+    const startup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab)
+    if (startup && this.resumesFromHostHookStore(worktreeId, tab, startup)) {
+      this.hostHookResumeStartups.add(startup)
+    }
+    return startup
+  }
+
   /** Why undeclared: the host paces a hook-store resume but never defers or pauses it (#41). */
   protected restoreSpawnIntent(
-    hostHookResume: boolean,
+    startup: PaneOwnedResumeStartup,
     automatic: boolean
   ): 'automatic-restore' | 'user-resume' | undefined {
-    if (hostHookResume) {
+    if (startup && this.hostHookResumeStartups.has(startup)) {
       return undefined
     }
     return automatic ? 'automatic-restore' : 'user-resume'
   }
 
-  /** Whether a failed hook-store resume opens the pane's shell; a slept worktree refuses it. */
-  protected refusedHostResumeOpensShell(hostHookResume: boolean, err: unknown): boolean {
-    return hostHookResume && !isWorktreeTerminalsSleepingError(err)
+  /** Throws RefusedHostPaneResume for a failed hook-store resume, which then opens the pane's
+   *  shell; a slept worktree refuses it, and that error is left to the caller. */
+  protected throwRefusedHostResume(startup: PaneOwnedResumeStartup, err: unknown): void {
+    if (
+      startup &&
+      this.hostHookResumeStartups.has(startup) &&
+      !isWorktreeTerminalsSleepingError(err)
+    ) {
+      throw new RefusedHostPaneResume(err)
+    }
   }
 
   /**

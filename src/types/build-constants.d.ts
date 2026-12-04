@@ -10,8 +10,6 @@ declare const ORCA_DIAGNOSTICS_TOKEN_URL: string | null
 // Full commit the build was made from (`git rev-parse HEAD`); official skill installs pin to it.
 declare const ORCA_BUILD_COMMIT: string
 
-// ORCA_LAYOUT_OWNER is declared and read in one place: src/shared/workspace-layout/layout-owner-switch.ts.
-
 // ORCA_RELEASE_SOURCES (the update-source registry) is declared beside its
 // reader in `src/shared/updater/release-sources.ts`, because the renderer typecheck
 // includes `src/shared` but not this directory.
