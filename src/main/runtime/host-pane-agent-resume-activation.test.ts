@@ -104,7 +104,8 @@ function reportClaudeSession(
 function activate(runtime: InstanceType<typeof OrcaRuntimeService>) {
   return runtime.activateMobileSessionTab(`id:${TEST_WORKTREE_ID}`, TAB_ID, undefined, {
     notifyClients: false,
-    intent: 'automatic'
+    intent: 'automatic',
+    person: 'owner'
   })
 }
 
@@ -184,7 +185,9 @@ describe('re-creating a pane whose terminal was lost', () => {
 
     const first = activate(runtime)
     const second = activate(runtime)
-    const third = runtime.activateMobileSessionTab(`id:${TEST_WORKTREE_ID}`, TAB_ID)
+    const third = runtime.activateMobileSessionTab(`id:${TEST_WORKTREE_ID}`, TAB_ID, undefined, {
+      person: 'owner'
+    })
     await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce())
     finishSpawn({ id: 'serve-dead-pty' })
     const results = await Promise.all([first, second, third])

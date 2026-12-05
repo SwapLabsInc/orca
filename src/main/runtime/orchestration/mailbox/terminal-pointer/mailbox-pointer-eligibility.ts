@@ -109,6 +109,13 @@ export function selectOrchestrationPointerBatch(
   return { messages: silentOnly ? [] : messages, heldDeliveryId: held?.id }
 }
 
+/** The typed-pointer lane's batch: liveness-only mail never types a pointer on its own. */
+export function selectTypedPointerBatch(
+  input: Omit<PointerSelection, 'silentTypes'>
+): OrchestrationPointerBatch {
+  return selectOrchestrationPointerBatch({ ...input, silentTypes: LIVENESS_ONLY_POINTER_TYPES })
+}
+
 export function shouldReleaseOrchestrationPointer(
   db: OrchestrationDb | null,
   mailboxHandle: string,

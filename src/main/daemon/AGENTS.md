@@ -55,6 +55,9 @@ on an endpoint it no longer holds (`daemon-server.ts`), and it drains rather tha
 bundle keep its live sessions while a fresh daemon serves new terminals. Without it, such a daemon
 is preserved until it owns no session, so a host that is never idle never runs new daemon code.
 
+Upstream's live handover (`daemon-live-handover.ts`) is tried first: when it moves the sessions to a
+fresh daemon there is nothing left to drain. The drain covers the daemons it returns null for.
+
 It is the one sanctioned exception to "only replace an entry proven dead", and it is narrow:
 
 - **The app never touches the canonical name.** It gives the verified, stale incumbent a second,

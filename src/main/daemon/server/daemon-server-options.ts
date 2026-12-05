@@ -10,7 +10,7 @@ export type DaemonServerOptions = {
   pidPath?: string
   launchNonce?: string
   startedAtMs?: number
-  publishEndpointOwnership?: () => void
+  publishEndpointOwnership?: (targetPidPath?: string) => void
   /** A live incumbent the launcher handed the endpoint over from; see publishDaemonEndpoint. */
   handedOverEndpoint?: DaemonSocketIdentity
   entryPath?: string

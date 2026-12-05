@@ -12,11 +12,15 @@ import {
 import { abandonUnfinishedDrain } from './daemon-drain-abandon'
 import { launchDaemonChild } from './daemon-launched-child'
 import type { DaemonEntryFileName } from './daemon-launch-paths'
+import { prepareDaemonReplacement } from './daemon-replacement-preflight'
 
 export type DaemonDrainLaunch = {
-  /** Spread into prepareDaemonReplacement's options; empty when this launch may not drain. */
-  preflight: { drainStaleDaemon?: () => Promise<boolean> }
-  /** launchDaemonChild, handing a drained incumbent's endpoint over to the fresh daemon. */
+  /** prepareDaemonReplacement, offered the drain when this launch may drain. */
+  prepareReplacement: typeof prepareDaemonReplacement
+  /**
+   * launchDaemonChild, handing a drained incumbent's endpoint over to the fresh daemon. A daemon
+   * staged on another socket (upstream's live handover) launches as upstream's does.
+   */
   launchChild: typeof launchDaemonChild
   /** Takes back a hand-over the fresh daemon never completed; run before adopting the endpoint. */
   abandon: () => void
@@ -74,8 +78,12 @@ export function createDaemonDrainLaunches(
         return handOver !== null
       }
       return {
-        preflight: drainAllowed ? { drainStaleDaemon } : {},
+        prepareReplacement: (options) =>
+          prepareDaemonReplacement({ ...options, ...(drainAllowed ? { drainStaleDaemon } : {}) }),
         launchChild: async (options) => {
+          if (options.socketPath !== socketPath) {
+            return launchDaemonChild(options)
+          }
           const endpoint = handOver ? formatDaemonSocketIdentity(handOver.incumbent) : null
           try {
             return await launchDaemonChild({

@@ -6,6 +6,7 @@ export const TEAMCLAUDE_LEADERBOARD_METHODS = [
   defineMethod({
     name: 'teamclaude.leaderboard',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async () => getTeamClaudeLeaderboard()
   })

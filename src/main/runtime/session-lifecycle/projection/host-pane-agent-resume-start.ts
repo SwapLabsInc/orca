@@ -27,6 +27,7 @@ import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-
 import type { RuntimeConstructionBindings } from '../../construction/runtime-construction-dependencies'
 import type { TerminalLossAgentResume } from '../../../agent-hooks/server/server-retained-identity'
 import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
+import type { MobileSessionTabActivationOptions } from './mobile-session-tab-activation-options'
 
 type PaneOwnedResumeStartup = Awaited<
   ReturnType<AgentSessionResume['resolvePaneOwnedResumeStartup']>
@@ -95,6 +96,13 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
     trigger: RestoredPaneTrigger & { sessionId?: string }
   ): Promise<RuntimeMobileSessionCreateTerminalResult>
 
+  abstract activateMobileSessionTab(
+    worktreeSelector: string,
+    tabId: string,
+    leafId: string | undefined,
+    opts: MobileSessionTabActivationOptions
+  ): Promise<RuntimeMobileSessionTabActivationResult>
+
   protected abstract resolvePaneOwnedResumeStartup(
     ...args: Parameters<AgentSessionResume['resolvePaneOwnedResumeStartup']>
   ): ReturnType<AgentSessionResume['resolvePaneOwnedResumeStartup']>
@@ -106,12 +114,23 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
     trigger: RestoredPaneTrigger,
-    rerunActivation: () => Promise<RuntimeMobileSessionTabActivationResult>
+    [worktreeSelector, tabId, leafId, opts]: readonly [
+      string,
+      string,
+      string | undefined,
+      MobileSessionTabActivationOptions
+    ]
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const inFlight = this.hostPaneRecreationInFlight(worktreeId, tab)
     if (inFlight) {
       await inFlight
-      throw new HostPaneActivationRejoined(await rerunActivation())
+      // The second run is for the same person as the first (rule 4, teammate-rules.ts).
+      throw new HostPaneActivationRejoined(
+        await this.activateMobileSessionTab(worktreeSelector, tabId, leafId, {
+          ...opts,
+          person: opts.person
+        })
+      )
     }
     const sessionId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? undefined
     return this.trackHostPaneRecreation(

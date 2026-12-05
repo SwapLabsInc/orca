@@ -22,6 +22,16 @@ import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
 
+export type DaemonLaunchPolicy = {
+  macosLoginSessionWatch?: boolean
+  startupTimeoutMs?: number
+  spawnAdmission?: 'observe' | 'enforce'
+  recycleStaleDaemonOnEveryPlatform?: boolean
+  disableRustDaemon?: boolean
+  macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+}
+
 type PreserveDaemon = (mode?: 'degraded-new-pty-fallback') => Promise<DaemonProcessHandle>
 
 type ReplacementPreflightOptions = {
@@ -34,6 +44,7 @@ type ReplacementPreflightOptions = {
   attributedReason: DaemonReplaceReason | null
   releaseAdoptionClient: () => void
   preserveDaemon: PreserveDaemon
+  tryLiveHandover?: () => Promise<DaemonProcessHandle | null>
   launchNonce: string
   /**
    * Hands a stale-bundle daemon's endpoint over rather than preserving it (daemon-drain.ts); true
@@ -54,6 +65,7 @@ export async function prepareDaemonReplacement(
     attributedReason,
     releaseAdoptionClient,
     preserveDaemon,
+    tryLiveHandover,
     launchNonce,
     drainStaleDaemon
   } = options
@@ -160,6 +172,10 @@ export async function prepareDaemonReplacement(
           }
         )
         if (!cleaned) {
+          const handedOver = await tryLiveHandover?.()
+          if (handedOver) {
+            return handedOver
+          }
           // Why only a stale bundle: a different app path alone does not show a different build,
           // and each drain leaves one more daemon running until its sessions end.
           if (stalePackagedBundle && drainStaleDaemon && (await drainStaleDaemon())) {

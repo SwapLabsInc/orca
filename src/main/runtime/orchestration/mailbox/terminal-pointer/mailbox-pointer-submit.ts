@@ -14,6 +14,9 @@ import type {
 } from './mailbox-pointer-state'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { hasTypedSincePointerWrite } from './mailbox-pointer-typing-hold'
+import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
+
+const MAX_UNREADABLE_DEFERRED_RESUMES = 15
 
 /** How a typed notice's Enter is confirmed; see armMailNoticeSubmitCheck. */
 export type OrchestrationPointerSubmitCheck = {
@@ -35,8 +38,17 @@ type PointerSubmitDependencies = {
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   isPtyAwaitingUserInput: (ptyId: string) => boolean
   readTypedInputSerial: (ptyId: string) => number | null
+  preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
+  isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
+  canResumeDeferredEnter?: (ptyId: string) => boolean
+  verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
+  armDeliveryRecheck?: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
-  settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
+  settle: (
+    ptyId: string,
+    flight: OrchestrationMailboxDeliveryFlight,
+    excludedMailbox?: string | null
+  ) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
 } & OrchestrationPointerSubmitCheck
 
@@ -55,6 +67,8 @@ export function submitOrchestrationMailboxPointer(
     ptyId: string
     flight: OrchestrationMailboxDeliveryFlight
     expectedTarget: OrchestrationMailboxPointerSubmitTarget
+    resumedFromDeferral?: boolean
+    unreadableResumes?: number
   }
 ): void {
   let clearAndRedrive = false
@@ -82,6 +96,15 @@ export function submitOrchestrationMailboxPointer(
         finalizeReservation = false
         return
       }
+      if (deps.preparePtyScreenBeforeEnter) {
+        await deps.preparePtyScreenBeforeEnter(input.ptyId, {
+          deferred: input.resumedFromDeferral === true
+        })
+        if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+          finalizeReservation = false
+          return
+        }
+      }
       const target = deps.resolveSubmitTarget(input.ptyId)
       const terminal =
         target?.terminal.handle === input.expectedTarget.terminal.handle &&
@@ -91,6 +114,23 @@ export function submitOrchestrationMailboxPointer(
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
+      const blockedBeforeEnter =
+        input.resumedFromDeferral && deps.canResumeDeferredEnter
+          ? !deps.canResumeDeferredEnter(input.ptyId)
+          : deps.isPtyBlockedBeforeEnter
+            ? deps.isPtyBlockedBeforeEnter(input.ptyId)
+            : deps.isPtyAwaitingUserInput(input.ptyId)
+      const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
+        deps.state.deferFlightUntilIdle(input.ptyId)
+        input.flight.submitEnter = () =>
+          submitOrchestrationMailboxPointer(deps, {
+            ...input,
+            resumedFromDeferral: true,
+            unreadableResumes
+          })
+        deferredUntilIdle = true
+        deps.armDeliveryRecheck?.(input.ptyId)
+      }
       if (!terminal || !sameMailbox) {
         clearAndRedrive = true
       } else if (
@@ -104,16 +144,34 @@ export function submitOrchestrationMailboxPointer(
         leftToUser = true
       } else if (
         (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
-        deps.isPtyAwaitingUserInput(input.ptyId)
+        blockedBeforeEnter
       ) {
-        // A neutral title can outlive the foreground check, and an open dialog would take the
-        // Enter as its answer; no Enter has been attempted yet.
-        deps.state.deferFlightUntilIdle(input.ptyId)
-        input.flight.submitEnter = () => submitOrchestrationMailboxPointer(deps, input)
-        deferredUntilIdle = true
+        // A neutral title can outlive the foreground check, and an open dialog (or unreadable agy
+        // screen) would take the Enter as its answer; no Enter has been attempted yet.
+        deferEnter()
       } else if (!queueSafe) {
         releaseWithoutRedrive = true
       } else {
+        if (input.resumedFromDeferral && deps.verifyDeferredPointerInComposer) {
+          const composerState = deps.verifyDeferredPointerInComposer(input.ptyId, input.pointer)
+          if (composerState === 'unreadable') {
+            const nextUnreadableResumes = (input.unreadableResumes ?? 0) + 1
+            if (nextUnreadableResumes >= MAX_UNREADABLE_DEFERRED_RESUMES) {
+              // Permanently wedged screen: release without Enter, stamp, or immediate busy-redrive.
+              clearAndRedrive = true
+              redriveClearedPointer = false
+              return
+            }
+            deferEnter(nextUnreadableResumes)
+            return
+          }
+          if (composerState === 'missing') {
+            // Staged notice no longer owns the composer (cleared or replaced by a draft): release
+            // without pressing Enter or stamping delivered_at so redrive handles admission safely.
+            clearAndRedrive = true
+            return
+          }
+        }
         preserveAmbiguousDelivery = true
         const db = deps.getDb()
         if (db?.markMailboxPointerEnterAttempted(messageIds, reservationTarget)) {
@@ -190,10 +248,24 @@ export function submitOrchestrationMailboxPointer(
         }
         released =
           submitted || clearAndRedrive || releaseWithoutRedrive || leftToUser
-            ? deps.state.clearWatermark(input.mailboxHandle, input.newestSequence, input.ptyId)
-            : deps.state.deactivateWatermark(input.mailboxHandle, input.newestSequence, input.ptyId)
+            ? deps.state.clearWatermark(
+                input.mailboxHandle,
+                input.newestSequence,
+                input.ptyId,
+                input.flight
+              )
+            : deps.state.deactivateWatermark(
+                input.mailboxHandle,
+                input.newestSequence,
+                input.ptyId,
+                input.flight
+              )
       }
-      deps.settle(input.ptyId, input.flight)
+      deps.settle(
+        input.ptyId,
+        input.flight,
+        clearAndRedrive && !redriveClearedPointer ? input.mailboxHandle : undefined
+      )
       if (
         released &&
         rollbackPersisted &&

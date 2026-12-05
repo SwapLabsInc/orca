@@ -1,4 +1,5 @@
 import type { UpdateStatus } from '../../shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '../../shared/updater/updater-failure-copy'
 import type { UpdateEngine } from './update-engine'
 
 export type UpdaterHandlerContext = {
@@ -41,7 +42,11 @@ export type UpdaterHandlerContext = {
     source?: 'event' | 'promise' | 'fallback-promise',
     sourceError?: unknown
   ) => Promise<void>
-  sendErrorStatus: (message: string, userInitiated?: boolean, error?: unknown) => void
+  sendErrorStatus: (
+    failure: string | UpdaterCodedMessage,
+    userInitiated?: boolean,
+    error?: unknown
+  ) => void
   sendStatus: (status: UpdateStatus) => void
   publishUpdateOffer: (
     status: UpdateStatus,
