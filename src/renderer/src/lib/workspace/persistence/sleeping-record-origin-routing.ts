@@ -29,10 +29,11 @@ export function withOrigins(
 /** splitWorkspaceSessionByHost, routing each sleeping record by the origins `routing` carries. */
 export function splitByHost(
   payload: WorkspaceSessionState,
-  routing: OriginRouting & Pick<HostSessionRouting, 'hostIdByWorktreeId'>,
+  routing: OriginRouting,
+  hostIdByWorktreeId: HostSessionRouting['hostIdByWorktreeId'],
   options: Omit<SplitOptions, 'sleepingRecordOrigins'>
 ): HostSessionSlices {
-  return splitWorkspaceSessionByHost(payload, routing.hostIdByWorktreeId, {
+  return splitWorkspaceSessionByHost(payload, hostIdByWorktreeId, {
     ...options,
     sleepingRecordOrigins: routing.sleepingRecordOrigins
   })

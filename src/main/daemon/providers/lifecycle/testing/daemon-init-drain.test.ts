@@ -31,6 +31,11 @@ const drainMocks = vi.hoisted(() => ({
   readVerifiedDaemonPid: vi.fn(async () => ({ pid: 4242, launchNonce: 'old' }))
 }))
 
+// Upstream's live handover (#57651) runs first; null is an incumbent it could not move.
+const liveHandover = vi.hoisted(() => ({
+  attempt: vi.fn<() => Promise<{ shutdown(): Promise<void> } | null>>(async () => null)
+}))
+
 vi.mock('fs', () => moduleFactories.fs())
 vi.mock('child_process', async (importOriginal) =>
   moduleFactories.childProcess(await importOriginal<Record<string, unknown>>())
@@ -75,6 +80,11 @@ vi.mock('../../../launch/daemon-drain', () => ({
   abandonDaemonDrain: drainMocks.abandonDaemonDrain,
   listDaemonDrainSlots: drainMocks.listDaemonDrainSlots,
   removeDeadDaemonDrainSlot: drainMocks.removeDeadDaemonDrainSlot
+}))
+
+vi.mock('../../../launch/daemon-live-handover', () => ({
+  createSameProtocolHandoverAttempt: () => liveHandover.attempt,
+  tryCrossProtocolDaemonHandover: vi.fn(async () => false)
 }))
 
 const HAND_OVER = {
@@ -173,6 +183,18 @@ describe('daemon-init: draining a stale daemon with live sessions', () => {
       expect.arrayContaining(['--handed-over-endpoint', '64769:1234']),
       expect.anything()
     )
+  })
+
+  it('drains nothing when the live handover already moved the sessions', async () => {
+    const launcher = await firstLauncher()
+    mockStaleDaemonWithLiveSessions()
+    const handedOver = { shutdown: vi.fn(async () => {}) }
+    liveHandover.attempt.mockResolvedValueOnce(handedOver)
+
+    await expect(launcher('/fake/socket', '/fake/token')).resolves.toBe(handedOver)
+
+    expect(drainMocks.prepareDaemonDrain).not.toHaveBeenCalled()
+    expect(forkMock).not.toHaveBeenCalled()
   })
 
   it('drains a stale daemon whose AppImage files are gone instead of falling back locally', async () => {

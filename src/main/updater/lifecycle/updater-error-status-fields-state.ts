@@ -64,10 +64,10 @@ export abstract class UpdaterErrorStatusFieldsState extends UpdaterCheckState {
 
   /** An updater event's failure, with the card presentation its error carries. */
   protected sendUpdaterEventErrorStatus(
-    message: string,
+    failure: string | UpdaterCodedMessage,
     userInitiated?: boolean,
     error?: unknown
   ): void {
-    this.sendErrorStatus(message, userInitiated, undefined, readUpdateErrorPresentation(error))
+    this.sendErrorStatus(failure, userInitiated, undefined, readUpdateErrorPresentation(error))
   }
 }

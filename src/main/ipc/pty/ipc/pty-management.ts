@@ -31,6 +31,7 @@ import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hel
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
+import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
 
 // Poll beyond the daemon's 5s SIGTERM-to-SIGKILL ladder to avoid false refusal reports.
 // A window, not an attempt count: a wedged generation fails each listing only after the request timeout.
@@ -64,6 +65,9 @@ function readCurrentDaemonIdentity(): DaemonEndpointIdentity | null {
 // Why the owner rides along: a drained daemon shares the current one's protocol version, so the
 // version no longer identifies which adapter holds a session.
 type OwnedDaemonSession = DaemonSessionInfo & { owner: DaemonPtyAdapter }
+// Why: the adapter is main-only state and must not cross IPC with the listing.
+const withoutOwner = ({ owner: _owner, ...session }: OwnedDaemonSession): DaemonSessionInfo =>
+  session
 
 // A generation that failed to list may still own sessions, so its silence is not "none".
 async function listSessionsOfEveryAdapter(
@@ -93,10 +97,12 @@ function listedEveryGeneration(
   return adapters.length > 0 && unlistedAdapters.size === 0 && !isHoldingForNewerProtocolDaemon()
 }
 
-async function collectSessions(adapters: DaemonPtyAdapter[]): Promise<DaemonSessionInfo[]> {
-  return (await listSessionsOfEveryAdapter(adapters)).sessions.map(
-    ({ owner: _owner, ...session }) => session
-  )
+// The owner manages their own sessions; a teammate's own terminals are not theirs to list or kill.
+async function collectOwnerSessions(
+  adapters: DaemonPtyAdapter[]
+): Promise<{ sessions: OwnedDaemonSession[]; unlistedAdapters: Set<DaemonPtyAdapter> }> {
+  const listed = await listSessionsOfEveryAdapter(adapters)
+  return { ...listed, sessions: listed.sessions.filter((s) => !isTeammatePty(s.sessionId)) }
 }
 
 // Kill all counts only its first listing; a session started since (CLI, automation) would outlive the quit.
@@ -199,8 +205,8 @@ export function registerDaemonManagementHandlers(
   ipc.handle(
     'pty:management:listSessions',
     async (): Promise<{ sessions: DaemonSessionInfo[]; degraded: boolean }> => {
-      const sessions = await collectSessions(getDaemonAdapters())
-      return { sessions, degraded: isDaemonDegraded() }
+      const { sessions } = await collectOwnerSessions(getDaemonAdapters())
+      return { sessions: sessions.map(withoutOwner), degraded: isDaemonDegraded() }
     }
   )
 
@@ -215,7 +221,7 @@ export function registerDaemonManagementHandlers(
     }> => {
       const adapters = getDaemonAdapters()
       // Exclude panes respawned after the user requested killAll.
-      const { sessions: initial, unlistedAdapters } = await listSessionsOfEveryAdapter(adapters)
+      const { sessions: initial, unlistedAdapters } = await collectOwnerSessions(adapters)
       const initialIds = new Set(initial.map((s) => s.sessionId))
       const initialCount = initial.length
       const incomplete = listedEveryGeneration(adapters, unlistedAdapters)
@@ -275,7 +281,7 @@ export function registerDaemonManagementHandlers(
         return { success: false }
       }
       const adapters = getDaemonAdapters()
-      const { sessions } = await listSessionsOfEveryAdapter(adapters)
+      const { sessions } = await collectOwnerSessions(adapters)
       const match = sessions.find((s) => s.sessionId === args.sessionId)
       if (!match) {
         return { success: false }

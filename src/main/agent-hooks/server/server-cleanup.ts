@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { AgentHookServerRetainedPaneIdentity } from './server-retained-pane-identity'
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import {
@@ -174,7 +175,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerRetainedPane
       return
     }
     const ownedByRemoved = (claim: { connectionId: string | null; worktreeId?: string }): boolean =>
-      Boolean(claim.worktreeId && worktreeIdsEqual(claim.worktreeId, worktreeId)) &&
+      worktreeIdsEqual(physicalWorkspaceOf(claim.worktreeId ?? ''), worktreeId) &&
       (!parsed ||
         (parsed.kind === 'ssh'
           ? claim.connectionId === parsed.targetId

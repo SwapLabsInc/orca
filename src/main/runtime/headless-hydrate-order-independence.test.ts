@@ -87,7 +87,7 @@ describe('a fresh headless host', () => {
       `id:${TEST_WORKTREE_ID}`,
       `client-tab::${HEADLESS_SECOND_LEAF_ID}`,
       undefined,
-      { notifyClients: false, intent: 'automatic' }
+      { notifyClients: false, intent: 'automatic', person: 'owner' }
     )
     expect(spawn).toHaveBeenCalledWith(expect.objectContaining({ sessionId: CLIENT_PTY_ID }))
   })
@@ -99,7 +99,7 @@ describe('a fresh headless host', () => {
       `id:${TEST_WORKTREE_ID}`,
       `client-tab::${HEADLESS_SECOND_LEAF_ID}`,
       undefined,
-      { notifyClients: false, intent: 'automatic' }
+      { notifyClients: false, intent: 'automatic', person: 'owner' }
     )
     expect(spawn).toHaveBeenCalledWith(expect.objectContaining({ sessionId: CLIENT_PTY_ID }))
 

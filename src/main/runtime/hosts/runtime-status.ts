@@ -79,10 +79,16 @@ import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { isMultiSourceBuild } from '../../../shared/updater/release-sources'
+import { takesPinned } from '../../../shared/updater/release-sources'
 import { getRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import { HOST_RECIPE_VM_WAKE_CAPABILITY } from '../../../shared/remote-runtime/recipe-vm-wake'
-import { isDesktopBrowserBridgeHostEnabled } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
+import {
+  isDesktopBrowserBridgeHostEnabled,
+  peekDesktopBrowserBridgeRegistry
+} from '../desktop-browser-bridge/desktop-browser-bridge-registry'
+import { peekBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
+import { hasActivePairedPageHost } from '../browser-host/leases/browser-host-lease-controllers'
+import { peekBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
@@ -195,8 +201,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY || durablePromptDelivery) &&
           (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || remoteUpdater) &&
           // LOCAL: a pinned tag names a primary-source release, and a multi-source host never leaves its source.
-          (capability !== REMOTE_SERVER_UPDATE_PINNED_CAPABILITY ||
-            (remoteUpdater && !isMultiSourceBuild())) &&
+          (capability !== REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || takesPinned(remoteUpdater)) &&
           // Only hosts running their own usage poller can consume saved keys.
           (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY || hasUsageRateLimits) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
@@ -243,7 +248,15 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const windowsProcessStartTimeAvailable =
       process.platform === 'win32' && isWindowsProcessStartTimeAvailable()
     // Report the actual failure so operators are not told to fix already-correct configuration.
-    const cause = canBrowse || hasHeadlessCommands ? null : runtimeBrowserUnavailableCause()
+    const rawCause = canBrowse || hasHeadlessCommands ? null : runtimeBrowserUnavailableCause()
+    const leases =
+      rawCause?.reason === 'unconfigured' ? peekBrowserHostLeaseRegistry(this) : undefined
+    const hasPairedDesktopBrowser =
+      rawCause?.reason === 'unconfigured' &&
+      (Boolean(peekBrowserHostRequestRegistry(this)?.hasVolunteer()) ||
+        (leases !== undefined && hasActivePairedPageHost(leases) === true) ||
+        (desktopBrowserBridge && Boolean(peekDesktopBrowserBridgeRegistry(this)?.hasAttachment())))
+    const cause = hasPairedDesktopBrowser ? null : rawCause
     const terminalDegradation = runtimeTerminalDegradation()
     const persistentPtysUnavailable = !this.canRecoverPersistentLocalPtysFn()
     let degradations: RuntimeDegradation[] | undefined

@@ -185,6 +185,11 @@ export function isMultiSourceBuild(): boolean {
   return RELEASE_SOURCES.length > 1
 }
 
+/** Whether a host with a remote updater takes a paired client's pinned tag: only a single-source one. */
+export function takesPinned(remoteUpdater: boolean): boolean {
+  return remoteUpdater && !isMultiSourceBuild()
+}
+
 export function getReleaseSource(id: string): ReleaseSource | null {
   return RELEASE_SOURCES.find((source) => source.id === id) ?? null
 }

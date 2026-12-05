@@ -58,3 +58,16 @@ it('routes killOne to a drained daemon that shares the current protocol version'
   expect(drained.shutdown).toHaveBeenCalledWith('kept-1', { immediate: true })
   expect(current.shutdown).not.toHaveBeenCalled()
 })
+
+// LOCAL: the owning adapter is main-only state; the listing crosses IPC and must stay plain data.
+it('lists sessions without the adapter that owns them', async () => {
+  adapters.push(makeAdapter(5, 'new-1'))
+  registerDaemonManagementHandlers()
+
+  const result = await handlers.get('pty:management:listSessions')?.({})
+
+  expect(result).toEqual({
+    sessions: [{ sessionId: 'new-1', state: 'running', isAlive: true, protocolVersion: 5 }],
+    degraded: false
+  })
+})

@@ -112,7 +112,8 @@ function makeRuntime(record: SleepingAgentSessionRecord) {
       undefined,
       {
         notifyClients: false,
-        intent: 'user'
+        intent: 'user',
+        person: 'owner'
       }
     )
   return { activate, spawn, reportClaudeSession, statusStore: statusWiring.statusStore }
