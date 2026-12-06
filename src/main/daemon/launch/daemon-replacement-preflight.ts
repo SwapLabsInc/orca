@@ -1,7 +1,12 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
+import {
+  recheckHealthAfterTasksMaxRelax,
+  relaxAdoptedDaemonScopeTasksMax
+} from '../process-scopes/daemon-scope-tasks-max'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
+import { drainSeveredImageDaemon, drainStaleBundleDaemon } from './daemon-drain-preflight'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
 import {
@@ -26,7 +31,6 @@ export type DaemonLaunchPolicy = {
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
   spawnAdmission?: 'observe' | 'enforce'
-  recycleStaleDaemonOnEveryPlatform?: boolean
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
@@ -46,10 +50,7 @@ type ReplacementPreflightOptions = {
   preserveDaemon: PreserveDaemon
   tryLiveHandover?: () => Promise<DaemonProcessHandle | null>
   launchNonce: string
-  /**
-   * Hands a stale-bundle daemon's endpoint over rather than preserving it (daemon-drain.ts); true
-   * once its sessions are reachable elsewhere and a fresh daemon may publish. Absent when off.
-   */
+  /** The fork's drain of a stale-bundle daemon (daemon-drain-preflight.ts); absent when off. */
   drainStaleDaemon?: () => Promise<boolean>
 }
 
@@ -66,8 +67,7 @@ export async function prepareDaemonReplacement(
     releaseAdoptionClient,
     preserveDaemon,
     tryLiveHandover,
-    launchNonce,
-    drainStaleDaemon
+    launchNonce
   } = options
   let pendingReplacement:
     | {
@@ -76,12 +76,35 @@ export async function prepareDaemonReplacement(
       }
     | undefined
   let confirmedReplacement = false
-  const health = await checkDaemonHealth(socketPath, tokenPath)
+  const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
+  let health = await probeHealth()
+  const pidRecord =
+    health === 'healthy' || health === 'pty-spawn-unhealthy'
+      ? readDaemonPidRecord(getDaemonPidPath(runtimeDir))
+      : null
+  // A daemon whose scope already hit DefaultTasksMax fails the PTY spawn health check; lift its cap and recheck.
+  if (pidRecord) {
+    health = await recheckHealthAfterTasksMaxRelax(
+      health,
+      () => relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, { deadlineMs: recoveryDeadlineMs }),
+      probeHealth,
+      () =>
+        console.warn(
+          `[daemon] Lifted DefaultTasksMax on saturated daemon PID ${pidRecord.pid}'s durable scope; rechecking health`
+        )
+    )
+  }
   if (health === 'healthy') {
-    const pidRecord = readDaemonPidRecord(getDaemonPidPath(runtimeDir))
     if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {
       console.warn(
         `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
+      )
+    } else if (
+      pidRecord &&
+      (await relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, { deadlineMs: recoveryDeadlineMs }))
+    ) {
+      console.warn(
+        `[daemon] Lifted DefaultTasksMax on adopted daemon PID ${pidRecord.pid}'s durable scope`
       )
     }
     // Check image loss before path mismatch can preserve it as a normal target for fresh terminals.
@@ -98,21 +121,7 @@ export async function prepareDaemonReplacement(
       )
       if (liveSessionCount !== 0) {
         // Why drain first: fresh terminals keep daemon persistence instead of the local fallback.
-        if (
-          drainStaleDaemon &&
-          getAppEnvironment().isPackaged() &&
-          (await isDaemonStaleForCurrentBundle(
-            runtimeDir,
-            socketPath,
-            tokenPath,
-            getAppEnvironment().getVersion()
-          )) &&
-          (await drainStaleDaemon())
-        ) {
-          releaseAdoptionClient()
-          console.warn(
-            '[daemon] Draining daemon whose AppImage files are gone: its live sessions stay on it, and new terminals start on a fresh daemon'
-          )
+        if (await drainSeveredImageDaemon(options)) {
           return null
         }
         console.warn(
@@ -178,10 +187,7 @@ export async function prepareDaemonReplacement(
           }
           // Why only a stale bundle: a different app path alone does not show a different build,
           // and each drain leaves one more daemon running until its sessions end.
-          if (stalePackagedBundle && drainStaleDaemon && (await drainStaleDaemon())) {
-            console.warn(
-              '[daemon] Draining daemon launched before the current app bundle was installed: its live sessions stay on it, and new terminals start on a fresh daemon'
-            )
+          if (stalePackagedBundle && (await drainStaleBundleDaemon(options.drainStaleDaemon))) {
             // Nothing to kill: the fresh daemon's launch completes the hand-over.
             return null
           }

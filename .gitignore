@@ -109,7 +109,6 @@ docs/**
 !docs/reference/
 !docs/reference/swaplabs-fork-builds.md
 !docs/reference/swaplabs-agent-resume.md
-!docs/agent-skill-sharing-implementation-checklist.md
 !docs/mobile-terminal-shortcut-bar.md
 
 .stably/*
