@@ -60,7 +60,15 @@ vi.mock('../../../observability/daemon-lifecycle-event', () =>
   moduleFactories.daemonLifecycleEvent()
 )
 vi.mock('../../../launch/daemon-spawner', () => moduleFactories.daemonSpawner())
-vi.mock('../../adapter/daemon-pty-adapter', () => moduleFactories.daemonPtyAdapter())
+vi.mock('../../adapter/daemon-pty-adapter', () => {
+  const { DaemonPtyAdapter } = moduleFactories.daemonPtyAdapter()
+  // Upstream #58275 starts its stale-daemon recheck after adoption; its harness predates that.
+  return {
+    DaemonPtyAdapter: class extends DaemonPtyAdapter {
+      readonly watchStaleBundleDaemon = vi.fn()
+    }
+  }
+})
 vi.mock('../../../../ipc/pty/provider/registry', () => moduleFactories.ptyProviderRegistry())
 vi.mock('../../../../ipc/pty/provider/listener-lifecycle', () =>
   moduleFactories.ptyListenerLifecycle()

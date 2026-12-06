@@ -9,12 +9,13 @@ import {
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import { isUserTypingToPointerTarget } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-typing-hold'
+import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-guard'
 import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
-export type PtyDeliveryHold = 'prompt' | 'draft' | 'restoring' | 'unsettled' | null
+export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft'
 
 export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
   const lastTypedAt = facts.readLastTypedInputAt(ptyId)
@@ -43,7 +44,7 @@ function hasComposerDraft(
 export function evaluatePtyDeliveryHold(args: {
   ptyId: string
   awaitingUserInput?: boolean
-  screenHold?: 'prompt' | 'restoring' | 'unsettled' | null
+  screenHold?: AntigravityDeliveryScreenHold
   facts: TerminalRunFactsRegister
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
