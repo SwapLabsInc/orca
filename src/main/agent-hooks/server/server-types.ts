@@ -3,10 +3,6 @@ import type { RowAgentIdentity } from '../identity/pane-agent-identities'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { PersistedAgentExitEvidence } from './agent-exit-evidence'
 import type { RetainedIdentityCause } from './server-retained-identity'
-import type {
-  AgentProcessIdentity,
-  AgentProcessPresence
-} from '../../../shared/agent-status/process/agent-process-presence'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentStatusClearIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -15,6 +11,10 @@ import type { AgentKind } from '../../../shared/telemetry/schemas/telemetry-prop
 import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
 import type { CodexRemoteRosterAuthority } from '../../../shared/agent-hook-listener/providers/codex/codex-state'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type {
+  AgentProcessIdentity,
+  AgentProcessPresence
+} from '../../../shared/agent-status/process/agent-process-presence'
 
 export type HookServerStartOptions = {
   env?: string
@@ -27,12 +27,26 @@ export type HookServerStartOptions = {
 
 export type AgentStatusDispositionEvent = {
   source?: AgentHookSource
+  /** Distinguish absent legacy source from unknown or malformed wire values. */
   rawSource?: unknown
   hookEventName?: string
   isReplay?: boolean
   hasExplicitPrompt?: boolean
+  /** A new native turn id opened a turn ahead of its prompt event. */
+  opensTurn?: boolean
   launchToken?: string
+  /** Host/workspace provenance matched internally to a retained authority commitment. */
   retainedLaunchTokenHash?: string
+  /** Foreground argv proves a fresh agent command. */
+  processNewTurn?: boolean
+  /** Local hook sender process, checked against this host's cached pane-root verdict. */
+  localProcess?: AgentProcessIdentity
+  /** Execution host proved the sender is this pane's live foreground root agent process. */
+  processRooted?: boolean
+  /** Execution host cannot bind process roots (e.g. Windows), so live SessionStart cannot prove root. */
+  rootEvidenceUnavailable?: boolean
+  /** Defers lifting a non-foreign restart fence until downstream admission commits the status row. */
+  onDeferTokenlessFenceLift?: (lift: () => void) => void
 }
 
 /** Ingest-only fields, stripped before the row is stored. */
@@ -41,6 +55,8 @@ export type IncomingAgentHookEvent = AgentHookEventPayload & {
   codexRosterAuthority?: CodexRemoteRosterAuthority
   /** The relay echoed this link's current binding for the pane on the owner it proved. */
   rooted?: true
+  /** Lifts a deferred tokenless restart fence once status admission commits the row. */
+  liftRestartTokenFence?: () => void
 }
 
 export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {

@@ -42,6 +42,7 @@ type RelayHookSpoolHost = {
     admission?: RelayHookAdmissionOptions
   ) => void
   onAccepted?: (event: AgentHookEventPayload) => void
+  onIgnoredDshHook?: (body: unknown, env?: string, version?: string) => void
   isPaneSurfaceRetired: (paneKey: string) => boolean
   getAgentLaunchToken: (paneKey: string) => string | undefined
   /** LOCAL: reads a spooled hook that may say the user ended its Claude session. */
@@ -84,6 +85,8 @@ export function ingestRelayHookSpoolRecord(
         isReplay: true,
         onAccepted: host.onAccepted
       })
+    } else if (source === 'dsh') {
+      host.onIgnoredDshHook?.(body, hookBodyEnv(body), hookBodyVersion(body))
     }
   }
   const pending = host.checkAgentPresence

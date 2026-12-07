@@ -4,14 +4,9 @@ import { createMacSelfUpdateEngineIfSupported } from '../mac-self-update/mac-sel
 import type { UpdateEngine } from '../update-engine'
 import { statusesEqual } from '../releases/updater-fallback'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
-import {
-  getVersionReleaseSource,
-  isMultiSourceBuild,
-  type ReleaseSourceId
-} from '../../../shared/updater/release-sources'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
-import { UpdaterState as BaseUpdaterState } from './updater-state'
+import { UpdaterReleaseSourceStatus as BaseUpdaterState } from './updater-release-source-status'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 
 type ErrorUpdateStatus = Extract<UpdateStatus, { state: 'error' }>
@@ -51,9 +46,47 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       clearTimeout(this.autoUpdateCheckTimer)
       this.autoUpdateCheckTimer = null
     }
-    if (this.nudgeCheckTimer) {
-      clearTimeout(this.nudgeCheckTimer)
-      this.nudgeCheckTimer = null
+  }
+
+  protected cancelInFlightBackgroundUpdateCheck(options?: {
+    includeUserInitiated?: boolean
+  }): void {
+    // Local and pinned jumps settle through their own handlers, which also restore the release feed.
+    if (
+      this.activeUpdateSource !== 'release' ||
+      this.isPinnedBuildActive ||
+      this.localBuildSelectionInProgress ||
+      this.pinnedBuildSelectionInProgress
+    ) {
+      return
+    }
+    const includeUserInitiated = options?.includeUserInitiated === true
+    // The checking status keeps a manual check's ownership after its result event clears userInitiatedCheck.
+    const isUserInitiated =
+      this.userInitiatedCheck ||
+      this.backgroundCheckPromotedToUserInitiated ||
+      (this.currentStatus.state === 'checking' && this.currentStatus.userInitiated === true)
+    if (isUserInitiated && !includeUserInitiated) {
+      return
+    }
+    if (
+      this.activeUpdateCheckAttemptId === null &&
+      !this.backgroundCheckLaunchPending &&
+      this.currentStatus.state !== 'checking'
+    ) {
+      return
+    }
+    this.finishActiveUpdateCheckAttempt()
+    this.backgroundCheckLaunchPending = false
+    this.backgroundCheckPromotedToUserInitiated = false
+    if (this.awaitingNudgeCheckOutcome) {
+      this.deferPendingUpdateNudgeUntilRetry()
+    }
+    if (includeUserInitiated) {
+      this.userInitiatedCheck = false
+    }
+    if (this.currentStatus.state === 'checking') {
+      this.sendStatus({ state: 'idle' })
     }
   }
   protected getAutoUpdater(): UpdateEngine {
@@ -77,39 +110,6 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     if (feed) {
       void feed.close()
     }
-  }
-
-  /**
-   * The source the running build was published from, derived from its version. Null when no
-   * configured source owns it: the wire then says nothing rather than "upstream", and the
-   * manual-install gate treats it as different from every target.
-   */
-  protected getRunningReleaseSource(): ReleaseSourceId | null {
-    return getVersionReleaseSource(app.getVersion())
-  }
-
-  /**
-   * The source a status refers to, or null when the wire should say nothing:
-   * single-source builds never set it, and a routine result only carries it on
-   * the states a card acts on, so absence always means "the running source".
-   */
-  protected getStatusReleaseSource(state: UpdateStatus['state']): ReleaseSourceId | null {
-    // Why the local exclusion: a local build is no source's release, and stamping the running
-    // source on it would let a source button claim the offer as its own.
-    if (!isMultiSourceBuild() || this.activeUpdateSource === 'local') {
-      return null
-    }
-    const running = this.getRunningReleaseSource()
-    const active = this.activeReleaseSource ?? running
-    if (active !== running) {
-      return active
-    }
-    return state === 'available' ||
-      state === 'downloading' ||
-      state === 'downloaded' ||
-      state === 'error'
-      ? active
-      : null
   }
 
   protected restoreReleaseUpdateSource(): void {
