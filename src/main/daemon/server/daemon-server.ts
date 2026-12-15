@@ -5,7 +5,6 @@ import { createDaemonSessionStreams } from './daemon-session-streams'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
-import { daemonEndpointLocation } from '../endpoint/publication/daemon-endpoint-handover'
 import { createNoopDaemonFileLog, type DaemonFileLog } from '../observability/daemon-file-log'
 import { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonRequestRouter } from './daemon-request-router'
@@ -176,7 +175,8 @@ export class DaemonServer {
       onStreamDisconnected: (clientId) => clearClient(clientId, false, true)
     })
     this.endpoint = new DaemonEndpointLifecycle({
-      ...daemonEndpointLocation(options),
+      socketPath: options.socketPath,
+      tokenPath: options.tokenPath,
       pidPath: options.pidPath ?? null,
       launchNonce,
       token,

@@ -4,7 +4,6 @@ import type { DaemonFileLog } from '../observability/daemon-file-log'
 import { readTerminalSpawnAdmissionArg } from '../admission/terminal-spawn-admission-mode'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { defaultHostTerminalLedgerDir } from '../admission/host-terminal-ledger'
-import { handedOverEndpointArg } from '../endpoint/publication/daemon-endpoint-handover'
 
 export type DaemonStartOptions = {
   socketPath: string
@@ -13,7 +12,6 @@ export type DaemonStartOptions = {
   launchNonce?: string
   startedAtMs?: number
   publishEndpointOwnership?: DaemonServerOptions['publishEndpointOwnership']
-  handedOverEndpoint?: DaemonServerOptions['handedOverEndpoint']
   entryPath?: string
   appVersion?: string
   spawnerExecPath?: string
@@ -58,10 +56,6 @@ export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandl
     ...(opts.publishEndpointOwnership
       ? { publishEndpointOwnership: opts.publishEndpointOwnership }
       : {}),
-    // LOCAL: like spawnAdmission, a draining launch's hand-over arrives on argv (daemon-drain.ts).
-    ...(opts.handedOverEndpoint
-      ? { handedOverEndpoint: opts.handedOverEndpoint }
-      : handedOverEndpointArg(process.argv)),
     ...(opts.entryPath ? { entryPath: opts.entryPath } : {}),
     ...(opts.appVersion ? { appVersion: opts.appVersion } : {}),
     ...(opts.spawnerExecPath ? { spawnerExecPath: opts.spawnerExecPath } : {}),

@@ -22,8 +22,7 @@ export function defaultOrcadSlotPeerJudge(): OrcadSlotPeerJudge {
   return { self: currentOrcadPeerMachine(), dataRootIsOnLocalDisk: orcadDataRootIsOnLocalDisk }
 }
 
-// A drained daemon's record moves to its drain slot (daemon-drain.ts); it still runs from its slot.
-const DAEMON_PID_FILE = /^(?:daemon-v\d+|drain-v\d+-[0-9a-f]{8})\.pid$/u
+const DAEMON_PID_FILE = /^daemon-v\d+\.pid$/u
 
 /** Null when live-daemon slot ownership cannot be established. */
 export function liveDaemonOrcadSlots(

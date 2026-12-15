@@ -14,6 +14,7 @@ import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startu
 import {
   DAEMON_CHILD_STARTUP_TIMEOUT_MS,
   DaemonEndpointUnavailableError,
+  launchDaemonChild,
   terminateLaunchedDaemonChild
 } from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
@@ -37,13 +38,12 @@ import {
   type DaemonProcessHandle,
   unlinkOwnedDaemonPidFile
 } from './daemon-spawner'
-import type { DaemonLaunchPolicy } from './daemon-replacement-preflight'
+import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
 export type { DaemonLaunchPolicy }
 import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
 import { resolveDaemonFdClosingExec } from './daemon-fd-closing-exec'
 import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import { createDaemonDrainLaunches } from './daemon-drain-launch'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -61,7 +61,6 @@ export function createOutOfProcessLauncher(
   policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
   const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
-  const drainLaunches = createDaemonDrainLaunches(macosLoginSessionWatch, policy.entryFileName)
   return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
     const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
@@ -69,8 +68,6 @@ export function createOutOfProcessLauncher(
     const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
     const pidPath = suppliedPidPath ?? getDaemonPidPath(runtimeDir)
     const launchNonce = suppliedLaunchNonce ?? randomUUID()
-    // SwapLabs #25: before the adoption and the preflight read the incumbent's PID record.
-    const drain = drainLaunches.begin(runtimeDir, socketPath, tokenPath, pidPath)
     // Consume before any await; the respawn closure must write this slot without yielding to another launch.
     const attributedReason = attributedReplaceReason
     attributedReplaceReason = null
@@ -168,7 +165,7 @@ export function createOutOfProcessLauncher(
             ? Promise.resolve(undefined)
             : resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
         ])
-        const launched = await drain.launchChild({
+        const launched = await launchDaemonChild({
           ...targetParams,
           forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
           relocatedExecPath: relocatedHost?.execPath,
@@ -220,7 +217,7 @@ export function createOutOfProcessLauncher(
                   : { shutdown: () => terminateLaunchedDaemonChild(staged.launched.child) }
               }
             })
-      const preservedHandle = await drain.prepareReplacement({
+      const preservedHandle = await prepareDaemonReplacement({
         runtimeDir,
         socketPath,
         tokenPath,
@@ -294,9 +291,6 @@ export function createOutOfProcessLauncher(
       }
     } catch (error) {
       releaseAdoptionClient()
-      // Why first: the rescue below adopts whatever answers the endpoint, and an incumbent that
-      // never lost its name must have its PID record back to be adopted like any other.
-      drain.abandon()
       // A publisher refuses endpoints it cannot prove dead; try adopting the owner before falling back to local PTYs.
       // Recovery time bounds the replacement decision; rescue adoption needs its own usable probe budget.
       if (await probeSocket(socketPath)) {
