@@ -31,8 +31,9 @@ function useTitlebarAppVersion(): TitlebarAppVersion | null {
   const [appVersion, setAppVersion] = useState<TitlebarAppVersion | null>(null)
   useEffect(() => {
     let cancelled = false
-    window.api.updater
-      .getVersion()
+    // Why a promise first: a window without the updater API must reject, not throw into the titlebar.
+    Promise.resolve()
+      .then(() => window.api.updater.getVersion())
       .then((version) => {
         if (!cancelled) {
           setAppVersion(parseTitlebarAppVersion(version))
