@@ -129,7 +129,14 @@ export async function resolveDefaultReleaseFeed(
     )
     throw new ReleaseFeedPreflightError(
       'release-not-ready',
-      isPerfCheck ? 'perf' : includePrerelease ? 'prerelease' : 'default',
+      // LOCAL: a fork build has one release series, so its not-ready reads like a stable one.
+      isSwapLabsBuild()
+        ? 'default'
+        : isPerfCheck
+          ? 'perf'
+          : includePrerelease
+            ? 'prerelease'
+            : 'default',
       'Latest release artifacts are not ready'
     )
   }
