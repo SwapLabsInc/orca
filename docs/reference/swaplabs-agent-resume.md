@@ -26,7 +26,7 @@ hand. The mark is persisted and hydrated with the row. The rules live in
 | Upstream's boot sweep for a PTY that died while Orca was down (`retireRestoredStatusesWithDeadTerminals`, which passes `terminalLost`)                                               | marked remnant                                                   |
 | A shell that outlived the agent (the confirmed-shell route: `preserveResumeIdentity` without `endedPresence` or `terminalLost`)                                                      | unmarked remnant                                                 |
 | A Claude `SessionEnd` whose reason is `prompt_input_exit`, `logout` or `bypass_permissions_disabled`, read live, from the spool, or from a WSL relay notice (`userEnded`)            | unmarked remnant, with the ended presence of an identified owner |
-| A dismissal (`dropStatusEntry`, `dropPersistedStatusEntries`)                                                                                                                        | unmarked remnant                                                 |
+| A dismissal (`dropStatusEntry`)                                                                                                                                                      | unmarked remnant                                                 |
 | Closing the tab                                                                                                                                                                      | nothing                                                          |
 | Upstream's tmux publish and unavailable paths, and OpenCode `statusUnavailable` (`retainIdentity: false`)                                                                            | nothing, as upstream                                             |
 
@@ -38,7 +38,11 @@ More rules:
 - A user-ended session is retired before the owner's exit hook applies, through
   `reconcileEndedProcessForPaneKeys`, so upstream's persisted exit evidence
   (`checkAgentPresenceSince`) is recorded as for any other proven exit. The exit
-  hook that follows finds no owner and is dropped.
+  hook that follows finds no owner and is dropped. Because that hook would have
+  carried upstream's quit proof (`endedByUser`, upstream #62344), the fork notes
+  the proof itself (`noteUserEndedAgent`) first: without it upstream records the
+  exit as one that keeps the pane's saved resume record, and the record would
+  bring the quit agent back.
 - Only the row's own session, route and identified process may end it: a
   `SessionEnd` from another process in the pane (a nested CLI) is ignored, both
   by the local hook server and by the WSL relay before it sends a notice.
@@ -84,8 +88,15 @@ the host is re-creating:
 Upstream resumes a re-created pane from its pane-owned sleeping record, with the
 recorded launch flags only. A pane with no record resumes the conversation its
 own local hook rows name (#34054, `hookRowPaneResumeRecord`). Both run in
-`resolvePaneOwnedResumeStartup`. On a headless host after a reboot or a daemon
-loss there is no record, so the hook-row resume runs, with four fork rules
+`resolvePaneOwnedResumeStartup`.
+
+Since upstream #63447 (main-owned layout, merged 2026-12-15) main keeps that
+record itself on every host, desktop and headless, from each accepted hook
+status (`recordHookStatusResume`). So a pane that reported a status usually has
+a record, and upstream's record path decides its resume: recorded flags, a
+declared restore intent, and upstream's own exit rule (an exit no user chose
+keeps the record, `resumeKept`, upstream #62344). The fork's rules below now
+apply only to a pane with hook rows and no record, with four fork rules
 (`host-pane-agent-resume-start.ts`):
 
 - It resumes only the session `selectTerminalLossResume` names for the pane.
@@ -100,9 +111,9 @@ loss there is no record, so the hook-row resume runs, with four fork rules
   Upstream's record resumes wait (#41).
 - A failed resume spawn falls back to a plain shell and keeps the identity.
 
-Concurrent activations of one pane share one re-creation
-(`trackHostPaneRecreation`), so the agent resumes once. Everything else is
-upstream's path: its saved-resume admission (`resumeOrigin: 'saved'`), resume
+Concurrent activations of one pane share one start through upstream's per-pane
+starter (`PaneStarter.ensureStarted`), so the agent resumes once; the fork's own
+gate for this was dropped on 2026-12-15. Everything else is upstream's path: its saved-resume admission (`resumeOrigin: 'saved'`), resume
 claims (`agentSessionResumeClaims`) and resume folder (`launchCwd`).
 
 ## Known gaps
@@ -111,6 +122,13 @@ claims (`agentSessionResumeClaims`) and resume folder (`launchCwd`).
   check cannot prove its terminal writer exited: "Resume in New Native Chat"
   and chat adoption of that conversation stay refused until the pane is
   re-created.
-- When upstream switches on its layout-owner build (`ORCA_LAYOUT_OWNER_IS_MAIN`),
-  main keeps resume records from hook status with upstream's clear-on-silence
-  rule, and this page must be revisited.
+- Upstream switched its layout-owner build on (#63447). Main's record keeper
+  (`hookStatusResumeCommand`) now applies the fork's rule for a status that
+  names no session (`resumeRecordChangeKeepingHandle`,
+  `src/shared/agent-session/lifecycle/resume/retained-resume-record.ts`): a
+  working or waiting status of the same agent keeps and refreshes the record,
+  where upstream clears it. A sessionless `done` and a session boundary are
+  upstream's to judge.
+- Whether the record path should also take the fork's settings-default flags
+  (#40) and undeclared restore intent (#41) is open: until decided, a pane with
+  a record follows upstream on both.

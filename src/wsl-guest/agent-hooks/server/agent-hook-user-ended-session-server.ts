@@ -2,7 +2,7 @@
 // for a relay whose host resumes its panes (WSL).
 import { RelayAgentHookCanonicalStatus } from '../status/agent-hook-canonical-status'
 import type { RelayHookForward, RelayHookServerOptions } from './agent-hook-server-contract'
-import { drainRelayHookSpool } from './agent-hook-spool-ingest'
+import type { RelaySpoolBacklog } from './agent-hook-spool-ingest'
 import {
   reportUserEndedSessions,
   type RelayUserEndedSessionReporter
@@ -21,11 +21,12 @@ export class RelayAgentHookUserEndedSessionServer extends RelayAgentHookCanonica
     return this.userEndedSessions?.stampEach(options.forward) ?? options.forward
   }
 
-  /** Replays the hook spool, reading each record for a session its user ended. */
-  protected drainReportingHookSpool(
-    ...[endpointDir, state, env, hostOf]: Parameters<typeof drainRelayHookSpool>
+  /** Drains the hook spool into `backlog`, reading each record for a session its user ended. */
+  protected drainSpool(
+    backlog: RelaySpoolBacklog,
+    ...[endpointDir, state, env, hostOf]: Parameters<RelaySpoolBacklog['drain']>
   ): Promise<void> {
-    return drainRelayHookSpool(endpointDir, state, env, (record) => ({
+    return backlog.drain(endpointDir, state, env, (record) => ({
       ...hostOf(record),
       userEndedSessions: this.userEndedSessions
     }))

@@ -16,6 +16,7 @@ import {
   setRuntimeGraphStoreStateGetter,
   setRuntimeGraphSyncEnabled
 } from './graph-sync-scheduler'
+import { RUNTIME_GRAPH_SYNC_COALESCE_MS } from './graph-state'
 
 const EDGE: DelegatedWorktreeEdge = {
   parentWorktreeId: 'repo-1::/home/alex/coordinator',
@@ -71,7 +72,7 @@ async function publishedEdgesAfter(
     if (index > 0) {
       scheduleRuntimeGraphSync()
     }
-    await vi.advanceTimersByTimeAsync(20)
+    await vi.advanceTimersByTimeAsync(RUNTIME_GRAPH_SYNC_COALESCE_MS + 4)
     await Promise.resolve()
     await Promise.resolve()
   }

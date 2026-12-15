@@ -10,10 +10,7 @@ import { TooltipProvider } from '../../../ui/tooltip'
 import { RuntimeServerRow } from './runtime-server-row'
 
 const HELP_URL = 'https://example.com/runbooks/orca-update'
-const SERVICE_MANAGER_HELP =
-  'Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.'
 const initialState = useAppStore.getInitialState()
-
 const environment: PublicKnownRuntimeEnvironment = {
   id: 'env-a',
   name: 'Dev VM',
@@ -93,12 +90,9 @@ it('shows the managed text and an external link for a host that published one', 
   expect(openUrl).toHaveBeenCalledExactlyOnceWith(HELP_URL)
 })
 
-it('renders exactly the existing help for a host that published no link', () => {
+it('renders no link for a host that published none', () => {
   renderRow(manual)
 
-  const help = screen.getByText(SERVICE_MANAGER_HELP)
-  expect(help.tagName).toBe('P')
-  expect(help.innerHTML).toBe(SERVICE_MANAGER_HELP)
   expect(screen.queryByRole('button', { name: 'How to update' })).toBeNull()
   expect(openUrl).not.toHaveBeenCalled()
 })

@@ -1,3 +1,4 @@
+import './testing/updater-http-client.fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createUpdaterMainWindowFake } from '../updater-main-window.fixture'
 import { installNetRequestFetchAdapter } from './testing/updater-net-request.fixture'

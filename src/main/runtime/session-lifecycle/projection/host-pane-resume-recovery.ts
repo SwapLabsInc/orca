@@ -2,7 +2,7 @@
 // (host-pane-agent-resume-start.ts), kept here so those methods stay within max-lines.
 
 import { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh } from './perform-mobile-session-pty-records-refresh'
-import { HostPaneActivationRejoined, RefusedHostPaneResume } from './host-pane-agent-resume-start'
+import { RefusedHostPaneResume } from './host-pane-agent-resume-start'
 
 type PtyRecordsRefresh = OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh
 
@@ -18,20 +18,6 @@ export abstract class OrcaRuntimeWithHostPaneResumeRecovery extends OrcaRuntimeW
       if (err instanceof RefusedHostPaneResume) {
         const [worktreeId, tab, trigger] = args
         return await this.openShellAfterRefusedHostResume(worktreeId, tab, err.cause, trigger)
-      }
-      throw err
-    }
-  }
-
-  /** An activation that joined another's re-creation of its pane returns its own second run. */
-  override async activateMobileSessionTab(
-    ...args: Parameters<PtyRecordsRefresh['activateMobileSessionTab']>
-  ): ReturnType<PtyRecordsRefresh['activateMobileSessionTab']> {
-    try {
-      return await super.activateMobileSessionTab(...args)
-    } catch (err) {
-      if (err instanceof HostPaneActivationRejoined) {
-        return err.activation
       }
       throw err
     }

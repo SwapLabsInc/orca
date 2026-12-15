@@ -10,6 +10,7 @@ import {
   type DaemonDrainHandOver
 } from './daemon-drain'
 import { abandonUnfinishedDrain } from './daemon-drain-abandon'
+import type { DrainStaleDaemon } from './daemon-drain-preflight'
 import { launchDaemonChild } from './daemon-launched-child'
 import type { DaemonEntryFileName } from './daemon-launch-paths'
 import { prepareDaemonReplacement } from './daemon-replacement-preflight'
@@ -62,8 +63,9 @@ export function createDaemonDrainLaunches(
         abandonUnfinishedDrain(handOver, socketPath, pidPath)
         handOver = null
       }
-      const drainStaleDaemon = async (): Promise<boolean> => {
-        const incumbent = await readVerifiedDaemonPid(runtimeDir, socketPath, tokenPath)
+      const drainStaleDaemon: DrainStaleDaemon = async (expectedPid) => {
+        const owner = await readVerifiedDaemonPid(runtimeDir, socketPath, tokenPath)
+        const incumbent = expectedPid === undefined || owner?.pid === expectedPid ? owner : null
         handOver = incumbent
           ? await prepareDaemonDrain({
               runtimeDir,

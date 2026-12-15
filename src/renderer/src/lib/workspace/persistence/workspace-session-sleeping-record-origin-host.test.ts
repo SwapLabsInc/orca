@@ -18,8 +18,9 @@ import {
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { SleepingRecordOriginHosts } from './sleeping-record-origin-host'
+import { sleepingOriginSplitOptions } from './sleeping-record-origin-routing'
 import {
-  buildHostSessionRouting,
+  splitWorkspaceSessionForWrite,
   type HostPersistenceState
 } from './workspace-session-host-persistence'
 import { splitWorkspaceSessionByHost } from './workspace-session-host-split'
@@ -140,48 +141,44 @@ describe('sleeping-record origin host, by id space', () => {
   })
 })
 
-describe('buildHostSessionRouting sleeping-record origins', () => {
+describe('sleeping-record origins of a session write', () => {
   const baseState: HostPersistenceState = {
     repos: [],
     worktreesByRepo: {}
   }
+  const payload = sessionWith({ 'pane-rt': makeRecord('pane-rt', RUNTIME_ENVIRONMENT_ID) })
 
   it('names a runtime environment the catalog holds, and the hydrated ssh target set', () => {
-    const routing = buildHostSessionRouting({
+    const { sleepingRecordOrigins } = sleepingOriginSplitOptions(payload, {
       ...baseState,
       runtimeEnvironments: [{ id: RUNTIME_ENVIRONMENT_ID }],
       sshTargetLabels: new Map([[SSH_TARGET_ID, 'mini']]),
       sshTargetsHydrated: true
     })
 
-    expect(routing.sleepingRecordOrigins.runtimeEnvironmentIds.has(RUNTIME_ENVIRONMENT_ID)).toBe(
-      true
-    )
-    expect(routing.sleepingRecordOrigins.sshTargetIds?.has(SSH_TARGET_ID)).toBe(true)
+    expect(sleepingRecordOrigins?.runtimeEnvironmentIds.has(RUNTIME_ENVIRONMENT_ID)).toBe(true)
+    expect(sleepingRecordOrigins?.sshTargetIds?.has(SSH_TARGET_ID)).toBe(true)
   })
 
   it('reads a runtime environment out of restored ownership when the catalog has not landed', () => {
-    const routing = buildHostSessionRouting({
+    const { sleepingRecordOrigins } = sleepingOriginSplitOptions(payload, {
       ...baseState,
       restoredRuntimeHostIdByWorkspaceSessionKey: { 'repo::wt': RUNTIME_HOST_ID }
     })
 
-    expect(routing.sleepingRecordOrigins.runtimeEnvironmentIds.has(RUNTIME_ENVIRONMENT_ID)).toBe(
-      true
-    )
-    expect(routing.sleepingRecordOrigins.sshTargetIds).toBeNull()
+    expect(sleepingRecordOrigins?.runtimeEnvironmentIds.has(RUNTIME_ENVIRONMENT_ID)).toBe(true)
+    expect(sleepingRecordOrigins?.sshTargetIds).toBeNull()
   })
 
   it('end to end: a runtime-stamped record reaches the runtime partition', () => {
-    const routing = buildHostSessionRouting({
-      ...baseState,
-      runtimeEnvironments: [{ id: RUNTIME_ENVIRONMENT_ID }],
-      sshTargetsHydrated: true
-    })
-    const slices = splitWorkspaceSessionByHost(
-      sessionWith({ 'pane-rt': makeRecord('pane-rt', RUNTIME_ENVIRONMENT_ID) }),
-      routing.hostIdByWorktreeId,
-      { sleepingRecordOrigins: routing.sleepingRecordOrigins }
+    const slices = splitWorkspaceSessionForWrite(
+      payload,
+      {
+        ...baseState,
+        runtimeEnvironments: [{ id: RUNTIME_ENVIRONMENT_ID }],
+        sshTargetsHydrated: true
+      },
+      'replace'
     )
 
     expect(slices[RUNTIME_HOST_ID]?.sleepingAgentSessionsByPaneKey).toHaveProperty('pane-rt')

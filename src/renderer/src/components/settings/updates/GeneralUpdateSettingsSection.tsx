@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,12 +23,18 @@ import { getUpdateStatusRowModel } from './update-status-row-model'
 import { isMultiSourceBuild } from '../../../../../shared/updater/release-sources'
 import { ReleaseSourceUpdateRow } from './ReleaseSourceUpdateRow'
 import { ManualInstallPageLink } from './ManualInstallPageLink'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
+import { getCheckForUpdatesSearchEntry } from './updates-search'
 
 export function GeneralUpdateSettingsSection({
   headerAction
 }: { headerAction?: React.ReactNode } = {}): React.JSX.Element {
   const t = useTranslate()
-  const updateStatus = useAppStore((s) => s.updateStatus)
+  const updateStatus = useAppStoreKey('updateStatus')
+  // Why: searching the card's name (or its old About name) means the whole card, not rows that also match.
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const showAllRows = matchesSettingsSearch(searchQuery, getGeneralUpdatesTitleSearchEntries())
   // Older hosts omit error versions; retain the target for accurate failure copy. Derived state,
   // not a ref, so the render stays pure.
   const [retainedVersion, setRetainedVersion] = useState<string | null>(null)
@@ -45,11 +52,14 @@ export function GeneralUpdateSettingsSection({
   }
 
   const [appVersion, setAppVersion] = useState<string | null>(null)
-  const installTarget = useAppStore((s) => s.retainedUpdateTarget)
-  const appIcon = useAppStore((s) => s.settings?.appIcon)
-  const automaticUpdateMode = useAppStore((s) => resolveAutomaticUpdateMode(s.settings))
-  const teamPolicy = useAppStore(
-    (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy
+  const installTarget = useAppStoreKey('retainedUpdateTarget')
+  const appIcon = useAppStoreKey('settings', (settings) => settings?.appIcon)
+  const automaticUpdateMode = useAppStoreKey('settings', (settings) =>
+    resolveAutomaticUpdateMode(settings)
+  )
+  const teamPolicy = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
   )
   const teamDelayDays = teamPolicy?.updateDelayDays
   const updatesDisabledByTeam = teamDisablesUpdatesFor(teamPolicy, appVersion)
@@ -148,7 +158,8 @@ export function GeneralUpdateSettingsSection({
           'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
           'Check for app updates and install a newer Orca version.'
         )}
-        keywords={['about', 'update', 'version', 'release notes', 'download']}
+        keywords={getCheckForUpdatesSearchEntry().keywords}
+        forceVisible={showAllRows}
       >
         {isMultiSourceBuild() ? (
           <ReleaseSourceUpdateRow
@@ -174,10 +185,12 @@ export function GeneralUpdateSettingsSection({
           </>
         )}
       </SearchableSetting>
-      {isWebClientLocation() ? null : <AutomaticUpdatesSetting appVersion={appVersion} />}
-      {showUpdateDelay ? <UpdateDelaySetting /> : null}
+      {isWebClientLocation() ? null : (
+        <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+      )}
+      {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
       {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
-      <GeneralRemoteServerUpdates />
+      <GeneralRemoteServerUpdates forceVisible={showAllRows} />
     </SettingsGroup>
   )
 }

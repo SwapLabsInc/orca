@@ -19,15 +19,11 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type {
-  RuntimeMobileSessionCreateTerminalResult,
-  RuntimeMobileSessionTabActivationResult
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeConstructionBindings } from '../../construction/runtime-construction-dependencies'
 import type { TerminalLossAgentResume } from '../../../agent-hooks/server/server-retained-identity'
 import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
-import type { MobileSessionTabActivationOptions } from './mobile-session-tab-activation-options'
 
 type PaneOwnedResumeStartup = Awaited<
   ReturnType<AgentSessionResume['resolvePaneOwnedResumeStartup']>
@@ -40,19 +36,7 @@ export class RefusedHostPaneResume extends Error {
   }
 }
 
-/** An activation that waited for another's re-creation of its pane and then ran again. */
-export class HostPaneActivationRejoined extends Error {
-  constructor(readonly activation: RuntimeMobileSessionTabActivationResult) {
-    super('host pane activation rejoined')
-  }
-}
-
-function hostPaneId(worktreeId: string, tab: RuntimeMobileSessionTerminalTab): string {
-  return `${worktreeId}\0${tab.parentTabId}\0${tab.leafId}`
-}
-
 export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntimeWithDelegatedWorktreeEdgeSync {
-  private readonly hostPaneRecreations = new Map<string, Promise<unknown>>()
   private readonly hostHookResumeStartups = new WeakSet<object>()
   protected readonly selectTerminalLossAgentResumeFn:
     | RuntimeConstructionBindings['selectTerminalLossAgentResume']
@@ -63,82 +47,9 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
     this.selectTerminalLossAgentResumeFn = args[2]?.selectTerminalLossAgentResume ?? null
   }
 
-  /** Settles with another activation's re-creation of the pane; undefined when none runs. */
-  protected hostPaneRecreationInFlight(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab
-  ): Promise<void> | undefined {
-    return this.hostPaneRecreations.get(hostPaneId(worktreeId, tab))?.then(
-      () => undefined,
-      () => undefined
-    )
-  }
-
-  protected trackHostPaneRecreation<T>(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab,
-    recreation: Promise<T>
-  ): Promise<T> {
-    const paneId = hostPaneId(worktreeId, tab)
-    this.hostPaneRecreations.set(paneId, recreation)
-    const forget = (): void => {
-      if (this.hostPaneRecreations.get(paneId) === recreation) {
-        this.hostPaneRecreations.delete(paneId)
-      }
-    }
-    recreation.then(forget, forget)
-    return recreation
-  }
-
-  protected abstract materializePendingMobileSessionTerminal(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab,
-    trigger: RestoredPaneTrigger & { sessionId?: string }
-  ): Promise<RuntimeMobileSessionCreateTerminalResult>
-
-  abstract activateMobileSessionTab(
-    worktreeSelector: string,
-    tabId: string,
-    leafId: string | undefined,
-    opts: MobileSessionTabActivationOptions
-  ): Promise<RuntimeMobileSessionTabActivationResult>
-
   protected abstract resolvePaneOwnedResumeStartup(
     ...args: Parameters<AgentSessionResume['resolvePaneOwnedResumeStartup']>
   ): ReturnType<AgentSessionResume['resolvePaneOwnedResumeStartup']>
-
-  /** Re-creates a host pane once across concurrent activations. A joiner waits for that one, then
-   *  re-runs its activation against the re-created pane and throws the result as
-   *  HostPaneActivationRejoined, from inside the caller's own error handling. */
-  protected async materializeHostPaneOnce(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab,
-    trigger: RestoredPaneTrigger,
-    [worktreeSelector, tabId, leafId, opts]: readonly [
-      string,
-      string,
-      string | undefined,
-      MobileSessionTabActivationOptions
-    ]
-  ): Promise<RuntimeMobileSessionCreateTerminalResult> {
-    const inFlight = this.hostPaneRecreationInFlight(worktreeId, tab)
-    if (inFlight) {
-      await inFlight
-      // The second run is for the same person as the first (rule 4, teammate-rules.ts).
-      throw new HostPaneActivationRejoined(
-        await this.activateMobileSessionTab(worktreeSelector, tabId, leafId, {
-          ...opts,
-          person: opts.person
-        })
-      )
-    }
-    const sessionId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? undefined
-    return this.trackHostPaneRecreation(
-      worktreeId,
-      tab,
-      this.materializePendingMobileSessionTerminal(worktreeId, tab, { ...trigger, sessionId })
-    )
-  }
 
   /** The session the host's terminal-loss rules let this pane resume; null when none or unwired. */
   private selectTerminalLossResume(
@@ -152,11 +63,6 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
         isPaneTerminalLive
       ) ?? null
     )
-  }
-
-  /** Whether the host's terminal-loss rules name a session this pane may resume. */
-  protected selectsTerminalLossResume(tab: RuntimeMobileSessionTerminalTab): boolean {
-    return this.selectTerminalLossResume(tab) !== null
   }
 
   /**
@@ -195,9 +101,14 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
     tab: RuntimeMobileSessionTerminalTab,
     startup: MobileTerminalCommand | MobileTerminalResumeCommand | undefined
   ): boolean {
+    const rows = this.getAgentProviderSessionRowsForPaneFn?.(
+      makePaneKey(tab.parentTabId, tab.leafId)
+    )
     return (
       startup !== undefined &&
       'resumeProviderSession' in startup &&
+      // With no such row, the session is the opening client's hint.
+      rows?.some((row) => row.providerSession) === true &&
       !findPaneSleepingRecord(this.getWorkspaceSessionForWorktree(worktreeId), worktreeId, tab)
     )
   }
@@ -205,10 +116,10 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
   /** resolvePaneOwnedResumeStartup, noting as it resolves whether it resumes the hook store's
    *  session: a sleeping record saved later must not change what this start already is. */
   protected async resolveRestoredPaneStartup(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab
+    ...args: Parameters<AgentSessionResume['resolvePaneOwnedResumeStartup']>
   ): Promise<PaneOwnedResumeStartup> {
-    const startup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab)
+    const [worktreeId, tab] = args
+    const startup = await this.resolvePaneOwnedResumeStartup(...args)
     if (startup && this.resumesFromHostHookStore(worktreeId, tab, startup)) {
       this.hostHookResumeStartups.add(startup)
     }
@@ -246,7 +157,7 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
     err: unknown,
-    trigger: RestoredPaneTrigger & { sessionId?: string }
+    trigger: RestoredPaneTrigger & { sessionId?: string; presentation?: 'background' }
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
     console.warn(`[host-pane-resume] resume spawn failed for ${paneKey}; opening a shell:`, err)
@@ -259,7 +170,11 @@ export abstract class OrcaRuntimeWithHostPaneAgentResumeStart extends OrcaRuntim
         cwd: tab.startupCwd,
         launchAgent: tab.launchAgent,
         targetGroupId: trigger.targetGroupId,
-        ...(trigger.automatic ? { refuseSleptWorktree: true } : {})
+        ...(trigger.presentation ? { presentation: trigger.presentation } : {}),
+        ...(trigger.wslUserAct ? { wslUserAct: trigger.wslUserAct } : {}),
+        ...(trigger.automatic ? { refuseSleptWorktree: true } : {}),
+        ...(!trigger.targetsHost ? { surfaceOwner: false as const } : {}),
+        reopensPane: true
       }
     )
   }

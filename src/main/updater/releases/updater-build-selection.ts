@@ -5,10 +5,10 @@ import {
   hasDedicatedReleaseRepo,
   isChannelSupportedOnPlatform,
   RELEASE_CHANNEL_LABELS,
-  requiresManualInstall,
   type ReleaseBuild,
   type ReleaseChannel
 } from '../../../shared/updater/release-channel'
+import { requiresManualInstall } from '../../../shared/updater/manual-install-requirement'
 import {
   getReleaseSource,
   getReleaseSourceOrPrimary,
@@ -17,9 +17,12 @@ import {
 } from '../../../shared/updater/release-sources'
 import type { ReleaseSourceStatus } from '../../../shared/updater/update-status-types'
 import { compareVersions } from './updater-fallback'
-import { profileStateBuildCompatibilityError } from '../../../shared/updater/profile-state-build-compatibility'
+import {
+  predatesSqliteProfileStorage,
+  PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND
+} from '../../../shared/updater/profile-state-build-compatibility'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
-import { verifyReleaseTagManifest } from './updater-prerelease-feed'
+import { assertPinnedManifestReady, readPinnedManifest } from './updater-pinned-manifest'
 import { listReleaseBuilds, resolveTargetBuild } from './updater-release-builds'
 import { ReleaseBuildListCache, type ReleaseBuildListOptions } from './updater-release-build-cache'
 import { getReleaseTagPageUrl } from '../../updater-release-urls'
@@ -30,14 +33,22 @@ import {
 import { readUpdateErrorPresentation } from '../mac-self-update/mac-self-update-failure'
 import {
   describeRefusedCrossSourceJump,
-  describeRefusedLocalBuildSwitch,
-  describeRefusedPinnedManifest
+  describeRefusedLocalBuildSwitch
 } from '../updater-build-selection-refusals'
 import { UpdaterMenuChecks, type PinnedBuildTarget } from '../lifecycle/updater-menu-checks'
 import { listReleaseSourceStatuses } from '../updater-release-sources'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import { updaterErrorMessage } from '../lifecycle/updater-coded-error'
+import { UpdaterCodedError, updaterErrorMessage } from '../lifecycle/updater-coded-error'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { getPlatformManifestName, requestReleaseHead } from './updater-release-readiness'
+
+function profileStateRollbackError(targetVersion: string): UpdaterCodedError | null {
+  return predatesSqliteProfileStorage(app.getVersion(), targetVersion)
+    ? new UpdaterCodedError('profileStateRollbackRequired', {
+        command: PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND
+      })
+    : null
+}
 
 export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
   private readonly releaseBuildCache = new ReleaseBuildListCache((channel, sourceId) =>
@@ -78,13 +89,10 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       if (!candidate) {
         return
       }
-      const compatibilityError = profileStateBuildCompatibilityError(
-        app.getVersion(),
-        candidate.version
-      )
+      const compatibilityError = profileStateRollbackError(candidate.version)
       if (compatibilityError) {
         await candidate.close()
-        throw new Error(compatibilityError)
+        throw compatibilityError
       }
       this.closeLocalBuildFeed()
       const feed = await startLocalBuildFeed(candidate)
@@ -108,7 +116,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       this.handleSettledUpdateCheckPromise(attemptId)
     } catch (error) {
       this.userInitiatedCheck = false
-      this.sendLocalBuildErrorAndRestore(String((error as Error)?.message ?? error), true)
+      this.sendLocalBuildErrorAndRestore(updaterErrorMessage(error), true)
     } finally {
       this.localBuildSelectionInProgress = false
     }
@@ -224,12 +232,9 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
     this.pinnedBuildSelectionInProgress = true
     try {
       const resolved = resolveTargetBuild(channel, tag, source, target.version)
-      const compatibilityError = profileStateBuildCompatibilityError(
-        app.getVersion(),
-        resolved.version
-      )
+      const compatibilityError = profileStateRollbackError(resolved.version)
       if (compatibilityError) {
-        throw new Error(compatibilityError)
+        throw compatibilityError
       }
       if (compareVersions(resolved.version, app.getVersion()) === 0) {
         this.sendSettledCheckStatus({ state: 'not-available', userInitiated: true })
@@ -255,33 +260,31 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
           autoDownload: target.autoDownload
         })
       }
-      // Why before the probe: a background check still in preflight is superseded now, so it cannot
-      // pin its own feed while this one is off reading the manifest.
+      // Begin the pinned attempt before any async probe so a failing background preflight
+      // cannot clear isPinnedBuildActive / allowDowngrade, or pin its own feed, while we await HEAD.
       const attemptId = this.beginUpdateCheckAttempt()
-      // Why: the picker's version came from a title, and a tag's `latest*.yml` is whatever was
-      // uploaded under it; only the manifest says what electron-updater would install. The
-      // resolved target names the repo the pin reads, which for a dev channel is not the source's.
-      const verdict = await verifyReleaseTagManifest(resolved, source)
+      let useLegacyWindowsChannel = false
+      if (process.platform === 'win32' && !hasDedicatedReleaseRepo(channel)) {
+        // Pre-bridge historical tags only published latest*.yml; only fall back on a confirmed 404
+        // so bridge/post-switch releases always read stable*.yml.
+        const bridgeHead = await requestReleaseHead(
+          `${resolved.feedUrl}/${getPlatformManifestName()}`,
+          'manual'
+        )
+        if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+          return
+        }
+        useLegacyWindowsChannel = bridgeHead?.statusCode === 404
+      }
+      const feed = getGenericUpdateFeedOptions(resolved.feedUrl, {
+        releaseChannel: channel,
+        useLegacyWindowsChannel
+      })
+      const verdict = await readPinnedManifest(resolved, source, feed)
       if (!this.isActiveUpdateCheckAttempt(attemptId)) {
         return
       }
-      if (verdict.kind !== 'ready') {
-        recordUpdaterLifecycle(
-          'pinned_build_refused',
-          {
-            source: source.id,
-            tag: resolved.tag,
-            version: resolved.version,
-            verdict: verdict.kind,
-            ...(verdict.kind === 'mismatch' ? { manifestVersion: verdict.manifestVersion } : {})
-          },
-          { level: 'warn' }
-        )
-        throw new Error(
-          describeRefusedPinnedManifest(verdict, resolved.tag, resolved.version, source)
-        )
-      }
-
+      assertPinnedManifestReady(verdict, resolved, source)
       const updater = this.getAutoUpdater()
       // Explicit older-tag jumps must bypass newer-only filtering.
       updater.allowDowngrade = true
@@ -291,10 +294,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
         `[updater] pinned to ${source.id} ${channel} build ${resolved.tag} → ${resolved.feedUrl}`
       )
       // Why expectedVersion: an engine that reads the manifest itself must install this tag's build and nothing else.
-      updater.setFeedURL({
-        ...getGenericUpdateFeedOptions(resolved.feedUrl),
-        expectedVersion: resolved.version
-      })
+      updater.setFeedURL({ ...feed, expectedVersion: resolved.version })
       this.availableReleaseUrl = resolved.feedUrl
       this.markUpdateCheckLaunched(attemptId)
       await updater.checkForUpdates()

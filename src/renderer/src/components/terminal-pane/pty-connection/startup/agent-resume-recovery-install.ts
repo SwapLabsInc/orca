@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys, type AppStoreKey } from '@/store/use-app-store-keys'
 import { fetchAgentResumeCandidates } from '@/lib/agent-session/resume/agent-resume-candidate-source'
 import { recoverAgentSessionForPane } from '@/lib/agent-session/resume/agent-resume-recovery'
 import { agentResumeSessionsClaimedByOtherPanes } from '@/lib/agent-session/resume/agent-resume-session-claims'
@@ -15,6 +16,13 @@ import { isResumableTuiAgent } from '../../../../../../shared/agent-session/life
 
 import { buildCandidateResumeStartup } from './candidate-resume-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+/** The store fields resolvePaneScopedTuiAgent reads (pane-scoped-tui-agent.ts). */
+const PANE_AGENT_EVIDENCE = [
+  'agentLaunchConfigByPaneKey',
+  'agentStatusByPaneKey',
+  'paneForegroundAgentByPaneKey'
+] as const satisfies readonly AppStoreKey[]
 
 /** Session ids another pane holds under THE PANE-IDENTITY CLAIM RULE, plus the ones another pane
  *  has reserved but not yet spawned. Resuming one into a second pane would put two agents on one
@@ -127,17 +135,20 @@ export function installAgentResumeRecovery(session: ConnectPanePtySession): void
     if (session.agentResumeRecoveryStatusUnsubscribe) {
       return
     }
-    session.agentResumeRecoveryStatusUnsubscribe = useAppStore.subscribe(() => {
-      if (session.agentResumeRecoveryAttempted || !bindingStillOwnsPane()) {
-        return
+    session.agentResumeRecoveryStatusUnsubscribe = subscribeAppStoreKeys(
+      PANE_AGENT_EVIDENCE,
+      () => {
+        if (session.agentResumeRecoveryAttempted || !bindingStillOwnsPane()) {
+          return
+        }
+        if (!isResumableTuiAgent(session.resolvePaneScopedTuiAgent?.() ?? null)) {
+          return
+        }
+        session.agentResumeRecoveryStatusUnsubscribe?.()
+        session.agentResumeRecoveryStatusUnsubscribe = null
+        void session.attemptAgentResumeRecovery?.()
       }
-      if (!isResumableTuiAgent(session.resolvePaneScopedTuiAgent?.() ?? null)) {
-        return
-      }
-      session.agentResumeRecoveryStatusUnsubscribe?.()
-      session.agentResumeRecoveryStatusUnsubscribe = null
-      void session.attemptAgentResumeRecovery?.()
-    })
+    )
   }
 
   session.attemptAgentResumeRecovery = async (): Promise<void> => {

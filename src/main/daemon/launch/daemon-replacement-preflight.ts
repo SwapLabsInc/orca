@@ -6,7 +6,7 @@ import {
   relaxAdoptedDaemonScopeTasksMax
 } from '../process-scopes/daemon-scope-tasks-max'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
-import { drainSeveredImageDaemon, drainStaleBundleDaemon } from './daemon-drain-preflight'
+import * as staleDrain from './daemon-drain-preflight'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
 import {
@@ -23,6 +23,8 @@ import { killStaleDaemon } from './daemon-stale-kill'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import type { DaemonClient } from '../transport/client/daemon-client'
+import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
@@ -47,15 +49,14 @@ type ReplacementPreflightOptions = {
   recoveryDeadlineMs: number
   attributedReason: DaemonReplaceReason | null
   releaseAdoptionClient: () => void
+  takeAdoptionClient?: () => DaemonClient | null
   preserveDaemon: PreserveDaemon
-  tryLiveHandover?: () => Promise<DaemonProcessHandle | null>
+  tryLiveHandover?: (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult>
   launchNonce: string
-  /** The fork's drain of a stale-bundle daemon (daemon-drain-preflight.ts); absent when off. */
-  drainStaleDaemon?: () => Promise<boolean>
 }
 
 export async function prepareDaemonReplacement(
-  options: ReplacementPreflightOptions
+  options: ReplacementPreflightOptions & staleDrain.StaleDaemonDrain
 ): Promise<DaemonProcessHandle | null> {
   const {
     runtimeDir,
@@ -65,6 +66,7 @@ export async function prepareDaemonReplacement(
     recoveryDeadlineMs,
     attributedReason,
     releaseAdoptionClient,
+    takeAdoptionClient,
     preserveDaemon,
     tryLiveHandover,
     launchNonce
@@ -95,7 +97,7 @@ export async function prepareDaemonReplacement(
     )
   }
   if (health === 'healthy') {
-    if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {
+    if (pidRecord && (await migrateLegacyDaemonScope(pidRecord.pid, launchNonce))) {
       console.warn(
         `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
       )
@@ -121,7 +123,7 @@ export async function prepareDaemonReplacement(
       )
       if (liveSessionCount !== 0) {
         // Why drain first: fresh terminals keep daemon persistence instead of the local fallback.
-        if (await drainSeveredImageDaemon(options)) {
+        if (await staleDrain.drainSeveredImageDaemon(options)) {
           return null
         }
         console.warn(
@@ -166,72 +168,81 @@ export async function prepareDaemonReplacement(
           getAppEnvironment().getVersion()
         ))
       if (identity === 'mismatch' || stalePackagedBundle) {
-        // Code freshness must not cost live PTYs; release our own adoption probe connection first
-        // so the incumbent sees only cleanupDaemonForProtocol's client during shutdownIfIdle.
-        releaseAdoptionClient()
+        // Reuse the connected adoption client for shutdownIfIdle so disconnecting it first
+        // cannot trigger idle self-retirement before cleanupDaemonForProtocol connects.
+        const adoptionClientForIdleCleanup = takeAdoptionClient?.() ?? undefined
+        if (!adoptionClientForIdleCleanup) {
+          releaseAdoptionClient()
+        }
+        const incumbentPid =
+          adoptionClientForIdleCleanup?.getDaemonIdentity()?.pid ?? pidRecord?.pid
         const replacementLabel = stalePackagedBundle
           ? 'launched before the current app bundle was installed'
           : 'launched from a different app path'
         const { cleaned } = await cleanupDaemonForProtocol(
           runtimeDir,
           PROTOCOL_VERSION,
-          undefined,
+          incumbentPid,
           {
-            idleOnly: true
+            idleOnly: true,
+            ...(adoptionClientForIdleCleanup
+              ? { existingClient: adoptionClientForIdleCleanup }
+              : {}),
+            ...(incumbentPid !== undefined ? { observedPid: incumbentPid } : {})
           }
         )
         if (!cleaned) {
-          const handedOver = await tryLiveHandover?.()
-          if (handedOver) {
-            return handedOver
+          const handover = await tryLiveHandover?.({ incumbentPid })
+          if (handover?.status === 'handed-over') {
+            return handover.handle
           }
-          // Why only a stale bundle: a different app path alone does not show a different build,
-          // and each drain leaves one more daemon running until its sessions end.
-          if (stalePackagedBundle && (await drainStaleBundleDaemon(options.drainStaleDaemon))) {
-            // Nothing to kill: the fresh daemon's launch completes the hand-over.
-            return null
+          // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
+          if (handover?.status !== 'incumbent-exited') {
+            // Why only a stale bundle: a different app path alone does not show a different build,
+            // and each drain leaves one more daemon running until its sessions end.
+            if (stalePackagedBundle && (await staleDrain.drainStaleBundle(options, incumbentPid))) {
+              // Nothing to kill: the fresh daemon's launch completes the hand-over.
+              return null
+            }
+            console.warn(
+              `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
+            )
+            return preserveDaemon()
           }
-          console.warn(
-            `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
-          )
-          return preserveDaemon()
         }
         console.warn(
           stalePackagedBundle
             ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
             : '[daemon] Replaced idle daemon launched from a different app path'
         )
-        pendingReplacement = {
-          reason: stalePackagedBundle ? 'stale_bundle' : 'different_app_path',
-          liveSessionCount: 0
-        }
-        confirmedReplacement = true
-      } else {
-        const attributionHealth = await getMacDaemonTccAttributionHealth(
-          runtimeDir,
+        // Never run unfenced killStaleDaemon() after idle retirement: a concurrent fresh daemon must be adopted, not killed.
+        trackDaemonReplaced(stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
+        return null
+      }
+      const attributionHealth = await getMacDaemonTccAttributionHealth(
+        runtimeDir,
+        socketPath,
+        tokenPath
+      )
+      if (attributionHealth === 'severed') {
+        // Preserve live or unverified sessions; users can explicitly restart from Manage Sessions.
+        const liveSessionCount = await getAliveDaemonSessionCount(
           socketPath,
-          tokenPath
+          tokenPath,
+          recoveryDeadlineMs
         )
-        if (attributionHealth === 'severed') {
-          // Preserve live or unverified sessions; users can explicitly restart from Manage Sessions.
-          const liveSessionCount = await getAliveDaemonSessionCount(
-            socketPath,
-            tokenPath,
-            recoveryDeadlineMs
+        if (liveSessionCount === 0) {
+          console.warn(
+            '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
           )
-          if (liveSessionCount === 0) {
-            console.warn(
-              '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
-            )
-            pendingReplacement = { reason: 'severed_tcc_attribution', liveSessionCount }
-            confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
-              .cleaned
-          } else {
-            return preserveDaemon()
-          }
+          pendingReplacement = { reason: 'severed_tcc_attribution', liveSessionCount }
+          confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
+            .cleaned
         } else {
           return preserveDaemon()
         }
+      } else {
+        return preserveDaemon()
       }
     }
   } else {

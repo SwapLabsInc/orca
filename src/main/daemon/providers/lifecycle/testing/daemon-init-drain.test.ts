@@ -31,16 +31,23 @@ const drainMocks = vi.hoisted(() => ({
   readVerifiedDaemonPid: vi.fn(async () => ({ pid: 4242, launchNonce: 'old' }))
 }))
 
-// Upstream's live handover (#57651) runs first; null is an incumbent it could not move.
+// Upstream's live handover (#57651) runs first; `declined` is an incumbent it could not move.
+type HandoverResult =
+  | { status: 'declined' }
+  | { status: 'handed-over'; handle: { shutdown(): Promise<void> } }
 const liveHandover = vi.hoisted(() => ({
-  attempt: vi.fn<() => Promise<{ shutdown(): Promise<void> } | null>>(async () => null)
+  attempt: vi.fn<() => Promise<HandoverResult>>(async () => ({ status: 'declined' }))
 }))
 
 vi.mock('fs', () => moduleFactories.fs())
 vi.mock('child_process', async (importOriginal) =>
   moduleFactories.childProcess(await importOriginal<Record<string, unknown>>())
 )
-vi.mock('net', () => moduleFactories.net())
+// Why the original too: upstream's proxy rules build a `net.BlockList` at import.
+vi.mock('net', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  ...moduleFactories.net()
+}))
 vi.mock('../../../health/daemon-health', () => moduleFactories.daemonHealth())
 vi.mock('../../../endpoint/identity/daemon-pid-identity', () => ({
   ...moduleFactories.daemonPidIdentity(),
@@ -88,6 +95,12 @@ vi.mock('../../../launch/daemon-drain', () => ({
   abandonDaemonDrain: drainMocks.abandonDaemonDrain,
   listDaemonDrainSlots: drainMocks.listDaemonDrainSlots,
   removeDeadDaemonDrainSlot: drainMocks.removeDeadDaemonDrainSlot
+}))
+
+// A daemon with live sessions declines upstream's idle retirement (#67821), whose own probes the
+// harness's net mock cannot answer.
+vi.mock('../../../launch/daemon-protocol-cleanup', () => ({
+  cleanupDaemonForProtocol: vi.fn(async () => ({ cleaned: false, killedCount: 0 }))
 }))
 
 vi.mock('../../../launch/daemon-live-handover', () => ({
@@ -197,7 +210,7 @@ describe('daemon-init: draining a stale daemon with live sessions', () => {
     const launcher = await firstLauncher()
     mockStaleDaemonWithLiveSessions()
     const handedOver = { shutdown: vi.fn(async () => {}) }
-    liveHandover.attempt.mockResolvedValueOnce(handedOver)
+    liveHandover.attempt.mockResolvedValueOnce({ status: 'handed-over', handle: handedOver })
 
     await expect(launcher('/fake/socket', '/fake/token')).resolves.toBe(handedOver)
 
@@ -221,6 +234,27 @@ describe('daemon-init: draining a stale daemon with live sessions', () => {
       expect.arrayContaining(['--handed-over-endpoint', '64769:1234']),
       expect.anything()
     )
+  })
+
+  it('leaves a daemon that took the endpoint after a failed handover alone', async () => {
+    const launcher = await firstLauncher()
+    daemonClientMock.mockImplementationOnce(function MockAdoptionClient() {
+      return {
+        ensureConnected: vi.fn(async () => {}),
+        ensureConnectedWithin: vi.fn(async () => {}),
+        request: vi.fn(),
+        // The stale incumbent the preflight judged; the endpoint's owner is 4242 by now.
+        getDaemonIdentity: () => ({ pid: 999, launchNonce: 'stale' }),
+        disconnect: vi.fn()
+      }
+    })
+    isPackagedMock.mockReturnValue(true)
+    isDaemonStaleForCurrentBundleMock.mockReturnValueOnce(true)
+
+    await launcher('/fake/socket', '/fake/token')
+
+    expect(drainMocks.prepareDaemonDrain).not.toHaveBeenCalled()
+    expect(forkMock).not.toHaveBeenCalled()
   })
 
   it('preserves the daemon as before when the hand-over cannot be prepared', async () => {

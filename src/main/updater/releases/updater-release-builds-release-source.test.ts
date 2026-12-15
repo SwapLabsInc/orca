@@ -1,3 +1,4 @@
+import '../testing/updater-http-client.fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PRIMARY_RELEASE_SOURCE } from '../../../shared/updater/release-sources'
 import {

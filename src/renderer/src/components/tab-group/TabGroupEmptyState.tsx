@@ -5,6 +5,7 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { shouldShowTabGroupEmptyState } from './tab-group-empty-state-visibility'
 
 // Why: a workspace whose last tab a runtime closed (e.g. a released orchestration worker) stays
@@ -18,19 +19,22 @@ export function TabGroupEmptyState({
   worktreeId: string
   groupId: string
 }): React.JSX.Element | null {
-  const shown = useAppStore((state) => {
-    // Why the row first: this runs for every mounted panel on each store update, hidden ones included.
-    if (state.tabsByWorktree[worktreeId]?.length !== 0) {
-      return false
+  const shown = useAppStoreFields(
+    ['tabsByWorktree', 'unifiedTabsByWorktree', 'workspaceSessionReady'],
+    (state) => {
+      // Why the row first: this runs for every mounted panel on each store update, hidden ones included.
+      if (state.tabsByWorktree[worktreeId]?.length !== 0) {
+        return false
+      }
+      const unifiedTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+      return shouldShowTabGroupEmptyState({
+        workspaceSessionReady: state.workspaceSessionReady,
+        tabsByWorktree: state.tabsByWorktree,
+        worktreeId,
+        groupTabCount: unifiedTabs.filter((tab) => tab.groupId === groupId).length
+      })
     }
-    const unifiedTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
-    return shouldShowTabGroupEmptyState({
-      workspaceSessionReady: state.workspaceSessionReady,
-      tabsByWorktree: state.tabsByWorktree,
-      worktreeId,
-      groupTabCount: unifiedTabs.filter((tab) => tab.groupId === groupId).length
-    })
-  })
+  )
   const newTerminalTab = useCallback(() => {
     void useAppStore.getState().openNewTerminalTabInActiveWorkspace(groupId)
   }, [groupId])

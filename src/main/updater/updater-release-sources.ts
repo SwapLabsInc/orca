@@ -1,9 +1,6 @@
 import { app } from 'electron'
-import {
-  getVersionChannel,
-  requiresManualInstall,
-  type ReleaseBuild
-} from '../../shared/updater/release-channel'
+import { getVersionChannel, type ReleaseBuild } from '../../shared/updater/release-channel'
+import { requiresManualInstall } from '../../shared/updater/manual-install-requirement'
 import {
   RELEASE_SOURCES,
   getVersionReleaseSource,

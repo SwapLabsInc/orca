@@ -111,6 +111,16 @@ export async function listAiVaultSessions(
         includeAntigravitySummaryReaders: true,
         includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true
       })
+      const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
+        ...scanProgress,
+        partialSessions: (sessions) => {
+          const aliased = attachAiVaultScopeCwdAliases(
+            { sessions, issues: [], scannedAt: '' },
+            scope
+          ).sessions
+          scanProgress.partialSessions?.(aliased)
+        }
+      }
       const scanned = await scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
@@ -123,7 +133,7 @@ export async function listAiVaultSessions(
           cursorAcpSessions: cursorChatAcpSessions()
         },
         scanSignal,
-        scanProgress
+        scanProgressWithAliases
       )
       // The bound this scan ran under, echoed so a reader can tell a whole answer from a slice
       // instead of guessing from the row count.

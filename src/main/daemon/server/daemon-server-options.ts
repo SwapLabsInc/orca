@@ -21,6 +21,7 @@ export type DaemonServerOptions = {
   onIdleShutdown?: () => void
   onRpcShutdown?: () => void
   onShutdownRequested?: () => void
+  onParkWithoutExit?: () => void
   initialAdoptionTestConfig?: {
     timeoutMs: number
     clock: {

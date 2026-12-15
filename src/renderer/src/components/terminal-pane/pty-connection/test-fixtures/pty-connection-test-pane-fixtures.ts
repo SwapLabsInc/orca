@@ -81,6 +81,7 @@ export function createMockTransport(initialPtyId: string | null = null): MockTra
 }
 
 export function createPaneContainer(): HTMLElement {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double: the pane reads only events and dataset.
   const container = new EventTarget() as HTMLElement
   Object.defineProperty(container, 'dataset', {
     configurable: true,
@@ -153,6 +154,7 @@ export function createPane(paneId: number): MockPane {
   const leafId = leafIdForPane(paneId)
   const activeBuffer = {
     // Keep buffer type mutable to test replay switches when snapshot and live xterm disagree.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens a literal so tests can switch the buffer.
     type: 'normal' as 'normal' | 'alternate',
     viewportY: 0,
     baseY: 0,

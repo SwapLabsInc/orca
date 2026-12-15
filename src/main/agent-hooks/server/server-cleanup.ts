@@ -7,7 +7,6 @@ import {
   deleteLegacyAgentStatus
 } from '../../../shared/agent-hook-listener/listener-state'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
-import type { AgentStatusCacheIdentity } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   parseExecutionHostId,
@@ -65,50 +64,6 @@ export abstract class AgentHookServerCleanup extends AgentHookServerRetainedPane
     this.emitStatusDropped(deleted.paneKey)
   }
 
-  /** Persist and notify once for the evicted batch. */
-  dropPersistedStatusEntries(identities: readonly AgentStatusCacheIdentity[]): string[] {
-    const evicted: string[] = []
-    for (const identity of identities) {
-      const resolvedPaneKey = this.resolvePaneKeyAlias(identity.paneKey)
-      const existing = this.state.lastStatusByPaneKey.get(resolvedPaneKey) as
-        | EnrichedAgentHookEventPayload
-        | undefined
-      const canonical = existing ?? this.getTmuxSelectedStatus(resolvedPaneKey)
-      // The turn clock pins identity; renderer updatedAt is at least receivedAt, so protect only newer rows.
-      if (
-        !canonical ||
-        canonical.stateStartedAt !== identity.stateStartedAt ||
-        canonical.receivedAt > identity.receivedAt
-      ) {
-        continue
-      }
-      const deleted = this.deleteStatusEntry(resolvedPaneKey, { preserveAuthority: true })
-      if (!deleted) {
-        continue
-      }
-      const retained = this.toRetainedProviderSessionRow(deleted)
-      if (retained) {
-        admitLegacyAgentStatus(
-          this.state,
-          'main-status-cleanup',
-          retained,
-          AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
-        )
-      }
-      this.commitStatusRowMutation(deleted, retained)
-      evicted.push(deleted.paneKey)
-    }
-    if (evicted.length === 0) {
-      return evicted
-    }
-    this.scheduleStatusPersist()
-    this.notifyStatusChangeListeners()
-    for (const paneKey of evicted) {
-      this.emitStatusDropped(paneKey)
-    }
-    return evicted
-  }
-
   /** Reconcile dead panes whose restored PTYs may never rebuild the spawn-time ptyPaneKey mapping.
    *  A `clearPane` that returns true owns the row: the identity it retains and its mutation. */
   protected reconcileEndedProcess(
@@ -143,9 +98,9 @@ export abstract class AgentHookServerCleanup extends AgentHookServerRetainedPane
             ? endedPresenceOf(previous)
             : { agent: identityOf()?.status.agentType ?? 'unknown', ended: true }
           : undefined)
-      if (endedPresence) {
-        this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
-      }
+      const recorded = endedPresence
+        ? this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
+        : undefined
       if (!this.hasLiveClaimsForPaneKey(resolvedPaneKey)) {
         untouched.push(resolvedPaneKey)
         continue
@@ -153,9 +108,8 @@ export abstract class AgentHookServerCleanup extends AgentHookServerRetainedPane
       const resumeRow = options?.preserveResumeIdentity
         ? this.toRetainedProviderSessionRow(previous)
         : null
-      const retained =
-        resumeRow && endedPresence ? { ...resumeRow, agentPresence: endedPresence } : resumeRow
-      if (clearPane(resolvedPaneKey, endedPresence) !== true) {
+      const retained = resumeRow && recorded ? { ...resumeRow, agentPresence: recorded } : resumeRow
+      if (clearPane(resolvedPaneKey, recorded) !== true) {
         if (retained) {
           this.admitRetainedIdentity(retained)
           this.scheduleStatusPersist()

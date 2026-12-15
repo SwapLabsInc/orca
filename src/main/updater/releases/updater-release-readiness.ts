@@ -13,12 +13,13 @@ import {
 } from '../../../shared/updater/mac-self-update-assets'
 import {
   getUpdateManifestName,
-  getUpdateManifestNamesForPlatform,
-  WINDOWS_ARM64_UPDATE_CHANNEL
+  getUpdateManifestNamesForPlatform
 } from '../../../shared/updater/release-channel'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { PRIMARY_RELEASE_SOURCE, type ReleaseSource } from '../../../shared/updater/release-sources'
+import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
+import { getMainHttpClient } from '../../network/http-client'
 import { isValidVersion } from './updater-fallback'
 import { raceWithAbort } from './updater-release-delay'
 import {
@@ -47,6 +48,10 @@ export class AssetProbeBudget {
       release()
     }
   }
+}
+
+export function getPlatformManifestName(): string {
+  return getUpdateManifestName(process.platform, process.arch)
 }
 
 export type ReleaseManifestProbe = PlatformManifestStatus & {
@@ -112,6 +117,10 @@ export function requestReleaseHead(
   }
   return new Promise((resolve) => {
     const request = net.request({ method: 'HEAD', url: assetUrl, redirect })
+    const proxySession = getMainHttpClient().proxySession()
+    if (proxySession) {
+      answerProxyLoginOnce(request, proxySession)
+    }
     let settled = false
     const onAbort = (): void => {
       try {
@@ -213,11 +222,9 @@ export async function probeRemoteServerTagReadiness(
 ): Promise<PlatformManifestStatus> {
   const assetNames = isLinuxHeadlessServerTarget(target)
     ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform === 'win32'
-      ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
-      : target.hostPlatform
-        ? getUpdateManifestNamesForPlatform(target.hostPlatform)
-        : []
+    : target.hostPlatform
+      ? getUpdateManifestNamesForPlatform(target.hostPlatform)
+      : []
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }
@@ -259,7 +266,8 @@ export async function probeReleaseManifest(
   repo: string = PRIMARY_RELEASE_SOURCE.repo,
   assetProbes: AssetProbeBudget = new AssetProbeBudget(),
   macSelfUpdateSource: ReleaseSource | null = null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  platformManifestName: string = getPlatformManifestName()
 ): Promise<ReleaseManifestProbe> {
   const status = (
     readiness: ReleaseReadiness,
@@ -272,12 +280,12 @@ export async function probeReleaseManifest(
   try {
     const manifestName = macSelfUpdateSource
       ? getMacSelfUpdateManifestName(macSelfUpdateSource, process.arch)
-      : getUpdateManifestName(process.platform, process.arch)
+      : platformManifestName
     const manifestUrl = `${getReleaseDownloadUrlForRepo(repo, tag)}/${manifestName}`
     const fetchSignal = signal
       ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal])
       : AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    const res = await net.fetch(manifestUrl, { signal: fetchSignal })
+    const res = await getMainHttpClient().fetch(manifestUrl, { signal: fetchSignal })
     if (res.status === 404) {
       return status('not-ready')
     }
@@ -297,7 +305,7 @@ export async function probeReleaseManifest(
     }
     let parsed: ParsedManifest | null
     try {
-      parsed = parse(manifestText)
+      parsed = parse(manifestText, { maxAliasCount: 0, logLevel: 'silent' })
     } catch {
       return status('not-ready')
     }

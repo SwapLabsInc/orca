@@ -1,6 +1,7 @@
 import {
   findInstallerAssetName,
-  hasInstallableArtifactForPlatform
+  hasInstallableArtifactForPlatform,
+  type ReleaseChannel
 } from '../../../shared/updater/release-channel'
 import { getMacSelfUpdateAssetNames } from '../../../shared/updater/mac-self-update-assets'
 import type { ReleaseSource } from '../../../shared/updater/release-sources'
@@ -24,13 +25,14 @@ export function hasInstallableArtifact(
   arch: NodeJS.Architecture | undefined,
   source: ReleaseSource,
   macSelfUpdateSource: ReleaseSource | null,
-  requiredAsset?: string
+  requiredAsset?: string,
+  channel?: ReleaseChannel
 ): boolean {
   if (requiredAsset) {
     return assetNames.includes(requiredAsset)
   }
   if (arch === undefined) {
-    return hasInstallableArtifactForPlatform(platform, assetNames)
+    return hasInstallableArtifactForPlatform(platform, assetNames, undefined, channel)
   }
   if (macSelfUpdateSource !== null) {
     return getMacSelfUpdateAssetNames(macSelfUpdateSource, arch).every((name) =>
@@ -40,7 +42,7 @@ export function hasInstallableArtifact(
   if (platform === 'darwin' && source.prereleaseIdentifier !== null) {
     return findInstallerAssetName(platform, assetNames, arch) !== null
   }
-  return hasInstallableArtifactForPlatform(platform, assetNames, arch)
+  return hasInstallableArtifactForPlatform(platform, assetNames, arch, channel)
 }
 
 /** LOCAL: the release source a listing reads, and the installer source that decides what is installable. */

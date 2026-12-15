@@ -5,6 +5,7 @@ import { compareVersions, isValidVersion } from './updater/releases/updater-fall
 import {
   probeReleaseManifest,
   type AssetProbeBudget,
+  type PlatformManifestStatus,
   type ReleaseManifestProbe
 } from './updater/releases/updater-release-readiness'
 import { getMacSelfUpdateSourceFor } from './updater/mac-self-update/mac-self-update-activation'
@@ -57,14 +58,18 @@ export type ReleaseTagTarget = {
 /** Reads the manifest published under the target's tag in its repo and says whether it installs the advertised version of `source` on this platform. */
 export async function verifyReleaseTagManifest(
   target: ReleaseTagTarget,
-  source: ReleaseSource
+  source: ReleaseSource,
+  /** The manifest the pin will read, when it is not this platform's default. */
+  manifestName?: string
 ): Promise<ReleaseTagManifestVerdict> {
   return judgeManifestProbe(
     await probeReleaseManifest(
       target.tag,
       target.repo,
       undefined,
-      getMacSelfUpdateSourceFor(source)
+      getMacSelfUpdateSourceFor(source),
+      undefined,
+      manifestName
     ),
     target.version,
     source
@@ -112,4 +117,25 @@ export async function judgeCandidateManifests(
     const { daemonProtocolVersion } = probe
     return [{ tag, version, readiness: verdict.kind, daemonProtocolVersion }]
   })
+}
+
+/** A caller's own probe answers for another host's assets; otherwise the source's manifests are judged. */
+export async function judgeCandidates(
+  candidates: readonly { tag: string; version: string }[],
+  scope: ReleaseProbeScope,
+  probeManifestStatus:
+    | ((tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>)
+    | undefined,
+  signal: AbortSignal | undefined
+): Promise<JudgedCandidate[]> {
+  if (!probeManifestStatus) {
+    return judgeCandidateManifests(candidates, scope)
+  }
+  return Promise.all(
+    candidates.map(async ({ tag, version }) => ({
+      tag,
+      version,
+      ...(await probeManifestStatus(tag, signal))
+    }))
+  )
 }

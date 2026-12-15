@@ -14,7 +14,6 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeStore } from '../../../../../construction/runtime-store-contract'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   getAppEnvironment,
   hasAppEnvironment,
@@ -75,6 +74,7 @@ function workerReleaseLayoutStore(): RuntimeStore {
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined,
     setWorktreeMeta: vi.fn<RuntimeStore['setWorktreeMeta']>(),
+    setWorktreeMetaBatch: vi.fn<RuntimeStore['setWorktreeMetaBatch']>(),
     removeWorktreeMeta: vi.fn<RuntimeStore['removeWorktreeMeta']>(),
     getGitHubCache: vi.fn<RuntimeStore['getGitHubCache']>(),
     getSettings: () => ({
@@ -125,7 +125,7 @@ export function createOrchestrationWorkerReleaseHarness(): OrchestrationWorkerRe
 
   // A file-backed runtime opens its database itself, as startup does, so armed deadlines recover.
   function startRuntime(): void {
-    runtime = new OrcaRuntimeService(ORCA_LAYOUT_OWNER_IS_MAIN ? workerReleaseLayoutStore() : null)
+    runtime = new OrcaRuntimeService(workerReleaseLayoutStore())
     if (userDataDir) {
       db = runtime.getOrchestrationDb()
     } else {

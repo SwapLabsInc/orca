@@ -2,12 +2,15 @@ import {
   canReuseStatusProviderSession,
   capturedResumeRecord,
   liveResumeRecord,
-  liveResumeRecordChange,
   recordLaunchConfigForStatus,
   statusRetainsResumableIdentity,
   type ResumeRecordStatus,
   type ResumeRecordTab
 } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import {
+  resolveInterruptedMarker,
+  resumeRecordChangeKeepingHandle
+} from '../../../../shared/agent-session/lifecycle/resume/retained-resume-record'
 import {
   isPaneSleepRecord,
   normalizeAgentProviderSession,
@@ -121,7 +124,7 @@ export function hookStatusResumeCommand(args: {
     return null
   }
   const live = liveResumeRecord({
-    entry: status,
+    entry: { ...status, interrupted: resolveInterruptedMarker(status, existing) },
     retainsResumableIdentity,
     worktreeIdOf: () => worktreeId,
     tabOf: () => tab,
@@ -133,7 +136,8 @@ export function hookStatusResumeCommand(args: {
       status.state !== 'done' || retainsResumableIdentity
     )
   })
-  const change = liveResumeRecordChange(existing, live, status)
+  // SwapLabs #1: a status that names no session keeps the pane's handle.
+  const change = resumeRecordChangeKeepingHandle(existing, live, status)
   if (!change) {
     return null
   }

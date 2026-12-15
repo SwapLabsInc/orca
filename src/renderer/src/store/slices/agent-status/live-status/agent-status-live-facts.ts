@@ -12,7 +12,7 @@ import {
   isAgentCompletionState
 } from '../pane-authority/agent-status-pane-key-tab-binding'
 import { pruneMigrationUnsupportedEntries } from '../retirement/agent-status-migration-unsupported-entries'
-import { resolveInterruptedMarker } from '../sleep-recovery/agent-status-sleeping-records'
+import { resolveInterruptedMarker } from '../../../../../../shared/agent-session/lifecycle/resume/retained-resume-record'
 import { liveResumeRecord } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 

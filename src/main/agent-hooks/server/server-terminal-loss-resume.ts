@@ -183,6 +183,11 @@ export abstract class AgentHookServerTerminalLossResume extends AgentHookServerM
       // Why: the exit hook that follows finds no owner and is dropped, so record the ended
       // process here: nothing probes it again, and its late hooks cannot bring the row back.
       const presence = row.agentPresence
+      // Why here: the exit hook that would carry upstream's quit proof is dropped (above), and
+      // without the proof the exit keeps the saved record. A relay's replay proves nothing, as upstream.
+      if (!isReplay || !ended.connectionId) {
+        this.noteUserEndedAgent(paneKey, 0, { explicitQuit: true })
+      }
       this.reconcileEndedProcessForPaneKeys([paneKey], {
         userEnded: true,
         ...(presence ? { endedPresence: { ...presence, ended: true as const } } : {})

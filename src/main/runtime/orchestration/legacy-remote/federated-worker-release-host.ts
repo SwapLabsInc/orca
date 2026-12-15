@@ -5,7 +5,6 @@ import type {
   WorkerTerminalResourceRow
 } from '../terminal-authority/release/worker-terminal-ownership'
 import {
-  captureWorkerOutputReference,
   releaseCommitFieldsForCapturedArchive,
   releaseCommitFieldsForStoredArchive,
   summarizeWorkerOutputArchive
@@ -20,10 +19,7 @@ import {
 } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
 import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
-import {
-  noteClosingTurnInArchive,
-  type WorkerClosingTurn
-} from '../../rpc/methods/orchestration/worker/release/worker-release-closing-turn'
+import * as closing from '../../rpc/methods/orchestration/worker/release/worker-release-closing-turn'
 import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/worker/output/worker-output'
 import {
   closeStoppedWorkerTerminals,
@@ -40,7 +36,7 @@ type RemoteAttachmentReleaseArgs = {
   attachment: RemoteDispatchAttachmentRow
   observation: Awaited<ReturnType<typeof inspectRemoteAttachment>>
   mode?: 'interactive' | 'recovery'
-  closingTurn?: WorkerClosingTurn
+  closingTurn?: closing.WorkerClosingTurn
 }
 
 type RemoteReleaseReceipt = WorkerReleaseReceipt & { output?: unknown }
@@ -97,12 +93,19 @@ async function requestRemoteAttachmentRelease(
     }
   }
   const requested = db.requestRemoteAttachmentTerminalRelease(attachment.dispatch_id, args.mode)
-  if (requested.disposition === 'already_released') {
+  if (requested.disposition === 'released' || requested.disposition === 'already_released') {
+    if (!requested.resource) {
+      await closeWorkerBoundTerminals(runtime, db, attachment.dispatch_id)
+    }
     return {
       dispatchId: attachment.dispatch_id,
-      state: 'already_released',
+      state: requested.disposition,
       processAction: 'none',
-      archive: archiveSummary(requested.resource)
+      archive: requested.resource
+        ? archiveSummary(requested.resource)
+        : storedArchive
+          ? summarizeWorkerOutputArchive(storedArchive)
+          : null
     }
   }
   if (requested.disposition === 'retained') {
@@ -168,14 +171,11 @@ async function completeRemoteAttachmentRelease(
     const archive = storedArchive
       ? releaseCommitFieldsForStoredArchive(storedArchive)
       : releaseCommitFieldsForCapturedArchive(
-          noteClosingTurnInArchive(
-            captureWorkerOutputReference({
-              runtime,
-              terminalHandle: observation.terminal.handle,
-              attachedAtMs: orchestrationTimestampToMs(attachment.created_at)
-            }),
-            args.closingTurn ?? 'not_observed'
-          )
+          closing.captureOutputWithClosingTurn(args.closingTurn, {
+            runtime,
+            terminalHandle: observation.terminal.handle,
+            attachedAtMs: orchestrationTimestampToMs(attachment.created_at)
+          })
         )
     // Publish the archive only if the request still stands; a retain during capture keeps live output readable.
     committed = db.commitWorkerTerminalArchiveForRelease({
