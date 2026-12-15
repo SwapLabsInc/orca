@@ -155,8 +155,9 @@ and upstream's files call into it at the few places that name a repository:
   app version (`<base>-swaplabs.<stamp>[.<delta>]`). The feed holds ten entries, so
   after a run of copied tags it may list no fork release at all; the check then
   reads GitHub's release list for the repository. "Up to date" is reported only when
-  a fork release was read and compared; a feed with none and an unreadable list is
-  the same retryable error as an unreachable server.
+  every list the check needed was read; a feed with no fork release and an unreadable
+  list is the same retryable error as an unreachable server. A team's minimum version
+  is kept: a fork release below it is not offered.
 - **Where a build is downloaded from.** Every download URL is built from the app
   version and the fork's download base. A tag that is not the fork's has no URL, and
   the last step before an updater receives a feed replaces anything outside that

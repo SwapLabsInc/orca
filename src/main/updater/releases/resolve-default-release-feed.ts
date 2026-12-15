@@ -77,7 +77,7 @@ export async function resolveDefaultReleaseFeed(
       ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
       ...(minimumVersion ? { minimumVersion } : {}),
       ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays), now } : {}),
-      ...forkLookupOptions(delayDays),
+      ...forkLookupOptions(delayDays, minimumVersion),
       ...(params.signal ? { signal: params.signal } : {})
     }
   )
