@@ -13,26 +13,18 @@ export const WORKFLOW_DIRECTORY = new URL('../../.github/workflows/', import.met
 export const POOL_JOBS = {
   'pr.yml': [
     'code_paths',
-    'preflight',
     'preflight_quality',
     'typecheck',
     'preflight_generated',
     'preflight_ratchets',
-    'orcad_terminal_smoke',
     'xterm_patch_sync',
     'fish_test',
     'mobile_web_app',
     'cross-version-wire',
-    'managed_hook_node18',
-    'package',
     'dependency_isolation',
     'verify'
   ],
-  'unit-plan.yml': ['plan'],
-  'unit-tests.yml': ['test'],
   'unit-selection-evidence.yml': ['selection_evidence'],
-  'e2e.yml': ['build', 'e2e', 'changed-e2e', 'changed-e2e-layout-oracle'],
-  'mobile.yml': ['verify'],
   'pr-description.yml': ['performance']
 }
 
@@ -69,6 +61,12 @@ function hostedOperand(value) {
   return `'${value}'`
 }
 
+function upstreamRunsOn(value) {
+  const operand = WRAPPED.exec(value)[1]
+  const label = /^'([^']+)'$/.exec(operand)
+  return label ? label[1] : `\${{ ${operand.slice(1, -1)} }}`
+}
+
 export function poolRunsOn(key, upstreamValue) {
   return `\${{ ${poolCondition(key)} && '${POOL_LABEL}' || ${hostedOperand(upstreamValue)} }}`
 }
@@ -85,8 +83,14 @@ export function applyPoolJobs(file, source) {
       continue
     }
     const runsOn = /^( {4}runs-on: )(.+)$/.exec(lines[index])
-    if (runsOn && pending.delete(job)) {
+    if (!runsOn) {
+      continue
+    }
+    if (pending.delete(job)) {
       lines[index] = runsOn[1] + poolRunsOn(poolJobKey(file, job), runsOn[2])
+    } else if (WRAPPED.test(runsOn[2])) {
+      // A job taken off the list gets upstream's line back.
+      lines[index] = runsOn[1] + upstreamRunsOn(runsOn[2])
     }
   }
   if (pending.size > 0) {

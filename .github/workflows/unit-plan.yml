@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   plan:
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',unit-plan-plan,') && 'swaplabs-ci-trusted' || (inputs.defer_shadow && 'ubuntu-slim' || 'ubuntu-24.04') }}
+    runs-on: ${{ inputs.defer_shadow && 'ubuntu-slim' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     env:
       DEFER_SHADOW: ${{ inputs.defer_shadow }}

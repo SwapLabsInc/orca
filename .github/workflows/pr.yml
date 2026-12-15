@@ -200,7 +200,7 @@ jobs:
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.managed_hook_node18 == 'true'
     # Free hosted ARM: no job on the gate's critical path waits for preflight.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-preflight,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     outputs:
       managed_hook_node18: ${{ steps.managed_hook_node18.outcome }}
@@ -646,7 +646,7 @@ jobs:
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true'
     # Its own runner: the ~90s bundle and boot were static analysis's tail.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-orcad_terminal_smoke,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
 
     steps:
@@ -891,7 +891,7 @@ jobs:
       needs.code_paths.outputs.managed_hook_node18 == 'true' &&
       needs.preflight.result == 'success'
     # Retain the required check while sharing preflight's checkout and built packages.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-managed_hook_node18,') && 'swaplabs-ci-trusted' || 'ubuntu-slim' }}
+    runs-on: ubuntu-slim
     timeout-minutes: 5
 
     steps:
@@ -908,7 +908,7 @@ jobs:
     name: package
     needs: [code_paths]
     if: needs.code_paths.outputs.package == 'true'
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-package,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     # Let the serial Docker gates reach their own deadlines and report cleanup failures.
     timeout-minutes: 90
 
