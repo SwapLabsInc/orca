@@ -152,18 +152,25 @@ type ForkLookupOptions = {
   includePrerelease?: true
   releaseFilter?: undefined
   minimumVersion?: string
+  failOnHistoryError?: true
 }
 
-/** Every fork release is a prerelease. A minimum sends upstream's lookup to GitHub's release list when the feed names none. */
-export function forkLookupOptions(delayDays: number): ForkLookupOptions {
+/** Every fork release is a prerelease. A minimum sends upstream's lookup to GitHub's release list when the feed names no release to offer. */
+export function forkLookupOptions(delayDays: number, policyMinimum?: string): ForkLookupOptions {
   if (!isSwapLabsBuild()) {
     return {}
+  }
+  if (delayDays > 0) {
+    // A delayed lookup already reads that list, and a minimum of the fork's own would waive the delay.
+    return { includePrerelease: true, releaseFilter: undefined }
   }
   return {
     includePrerelease: true,
     releaseFilter: undefined,
-    // A delayed lookup already reads that list, and a minimum would waive the delay.
-    ...(delayDays > 0 ? {} : { minimumVersion: '0.0.0' })
+    // Why: "nothing newer" is then never the answer to a list that could not be read.
+    failOnHistoryError: true,
+    // Why not over a team's minimum: a release below it must stay ineligible.
+    ...(policyMinimum ? {} : { minimumVersion: '0.0.0' })
   }
 }
 
@@ -173,12 +180,13 @@ type ReleaseLookup = {
   releaseDelay?: { heldRelease: unknown; hasTag?: (tag: string) => boolean }
 }
 
-/** Whether "nothing newer" compared a real fork release, rather than finding none to compare. */
+/** Whether "nothing newer" is an answer: an undelayed lookup fails on a list it could not read, a delayed one must have read a fork release. */
 export function comparedForkRelease(lookup: ReleaseLookup, currentVersion: string): boolean {
   return (
     lookup.state === 'no-newer' &&
-    (lookup.hadChannelCandidates === true ||
-      Boolean(lookup.releaseDelay?.heldRelease) ||
-      lookup.releaseDelay?.hasTag?.(`v${currentVersion}`) === true)
+    (lookup.releaseDelay === undefined ||
+      lookup.hadChannelCandidates === true ||
+      Boolean(lookup.releaseDelay.heldRelease) ||
+      lookup.releaseDelay.hasTag?.(`v${currentVersion}`) === true)
   )
 }

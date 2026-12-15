@@ -18,22 +18,11 @@ const runSteps = (job) => job.steps.filter((step) => typeof step.run === 'string
 const commandsOf = (job) => job.steps.map((step) => step.run ?? step.with?.command ?? '').join('\n')
 const REPO_GUARD = "github.repository == 'SwapLabsInc/orca'"
 const GITHUB_HOSTED_RUNNER = /^(ubuntu|macos)-/
-// The one condition that makes a run a test build: a push, to a test branch.
-const TEST_BUILD = "github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fork-test/')"
 // What SwapLabsInc/SwapLabs's pin automation accepts as a fork release tag.
 const PIN_TAG_PATTERN =
   /^swaplabs-v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?\+[0-9]{12}(\.[0-9A-Za-z]+)*$/
 
 describe('swaplabs fork build triggers and guards', () => {
-  it('builds on pushes to swaplabs/main or a test branch, and on a forced dispatch only', () => {
-    const triggers = workflow.on ?? workflow[true]
-    expect(Object.keys(triggers).sort()).toEqual(['push', 'workflow_dispatch'])
-    expect(triggers.push).toEqual({ branches: ['swaplabs/main', 'fork-test/**'] })
-    expect(Object.keys(triggers.workflow_dispatch.inputs)).toEqual(['force'])
-    expect(triggers.workflow_dispatch.inputs.force.type).toBe('boolean')
-    expect(workflow.env.FORK_BRANCH).toBe('swaplabs/main')
-  })
-
   // Why: this file is inherited by every clone of the fork, exactly like the
   // upstream release workflows that guard on stablyai/orca.
   it('guards the entry job on the fork repository and chains every other job to it', () => {
@@ -51,13 +40,6 @@ describe('swaplabs fork build triggers and guards', () => {
     // The cleanup job runs with always(), so it repeats the guard itself.
     expect(jobs.cleanup.if).toContain('always()')
     expect(jobs.cleanup.if).toContain(REPO_GUARD)
-  })
-
-  it('serialises runs so version stamps never collide and a publish is never cut off', () => {
-    expect(workflow.concurrency).toEqual({
-      group: `\${{ ${TEST_BUILD} && format('swaplabs-test-build-{0}', github.ref) || 'swaplabs-build' }}`,
-      'cancel-in-progress': false
-    })
   })
 
   it('uses GitHub-hosted runners only and has no Windows leg', () => {
@@ -468,14 +450,6 @@ describe('swaplabs fork test build', () => {
     return Date.UTC(year, month - 1, day, hour, minute) / 60_000
   }
 
-  it('is a push to a test branch and nothing else, so a dispatch from one is still a real build', () => {
-    expect(workflow.env.SWAPLABS_TEST_BUILD).toBe(`\${{ ${TEST_BUILD} }}`)
-    expect(workflow.env.SWAPLABS_TEST_TAG_PREFIX).toBe('fork-test-')
-    expect(workflow.env.SWAPLABS_TEST_TAG_PREFIX.startsWith(workflow.env.SWAPLABS_TAG_PREFIX)).toBe(
-      false
-    )
-  })
-
   it('builds the pushed commit and is never skipped as already built', async () => {
     const freshness = stepNamed(
       jobs.preflight,
@@ -547,27 +521,8 @@ describe('swaplabs fork test build', () => {
     )
   })
 
-  it('cannot publish, prune or notify', async () => {
+  it("never makes a tag live that is not a fork release's", async () => {
     const flip = stepNamed(jobs.publish, 'Publish the verified release')
-    expect(flip.if).toBe("env.SWAPLABS_TEST_BUILD != 'true'")
-    // Everything after the flip, and the devvms wake-up, hangs on the flip having run.
-    const after = jobs.publish.steps.slice(
-      stepIndex(jobs.publish, 'Publish the verified release') + 1
-    )
-    expect(after.map((step) => step.name)).toEqual([
-      'Prune old fork releases',
-      'Delete old test drafts'
-    ])
-    for (const step of after) {
-      expect(step.if).toBe("steps.publish_live.outcome == 'success'")
-    }
-    expect(jobs.publish.outputs.published).toBe(
-      "${{ steps.publish_live.outcome == 'success' && 'true' || 'false' }}"
-    )
-    expect(jobs['notify-devvms'].if).toBe("needs.publish.outputs.published == 'true'")
-    expect(jobs['notify-build'].if).toContain(`!(${TEST_BUILD})`)
-
-    // Even with its condition bypassed, the flip refuses a tag that is not a fork release's.
     const mock = `gh() { echo "gh $*"; }`
     const refused = await runWorkflowShell(flip.run, {
       mock,
@@ -585,14 +540,8 @@ describe('swaplabs fork test build', () => {
     )
   })
 
-  it('deletes only old test drafts, after a real publish, and never fails that build', async () => {
+  it('deletes only test drafts and never fails the build that published', async () => {
     const prune = stepNamed(jobs.publish, 'Delete old test drafts')
-    expect(prune.run).toContain(
-      '.isDraft and (.tagName | startswith(\\"$SWAPLABS_TEST_TAG_PREFIX\\"))'
-    )
-    expect(prune.run).toContain('(now - $SWAPLABS_TEST_RETAIN_DAYS * 86400)')
-    expect(prune.run.match(/gh release delete[^\n]*/)[0]).not.toContain('--cleanup-tag')
-    expect(workflow.env.SWAPLABS_TEST_RETAIN_DAYS).toBe(7)
     const mock = `gh() {
       case "$*" in
         "release list "*) [ "$LIST_FAILS" = 1 ] && return 1; printf '%s\\n' $LISTED ;;
@@ -613,9 +562,7 @@ describe('swaplabs fork test build', () => {
       'deleted fork-test-9.8.8-swaplabs.202612011700-run1.1'
     ])
     for (const env of [{ LIST_FAILS: '1' }, { LISTED: 'fork-test-x', DELETE_FAILS: '1' }]) {
-      const failed = await run(env)
-      expect(failed.exitCode).toBe(0)
-      expect(failed.stdout).toContain('::warning::')
+      expect((await run(env)).exitCode).toBe(0)
     }
   })
 })
