@@ -55,12 +55,6 @@ env:
   # Pushes to swaplabs/main are bursty but the series is linear; 30 covers weeks of
   # syncs and stays well under the 100-entry REST page the build picker reads.
   SWAPLABS_RETAIN_COUNT: 30
-  # Why here, at workflow level: the value is a compile-time define read by
-  # `pnpm build:release` and again by electron-builder's config, and both steps
-  # must see exactly the same registry. The updater parses this shape.
-  ORCA_RELEASE_SOURCES: '[{"id":"upstream","label":"Orca upstream","repo":"stablyai/orca","prereleaseIdentifier":null},{"id":"swaplabs","label":"SwapLabs","repo":"SwapLabsInc/orca","prereleaseIdentifier":"swaplabs"}]'
-  ORCA_PUBLISH_OWNER: SwapLabsInc
-  ORCA_PUBLISH_REPO: orca
   # Why every leg, and why a variable rather than a secret: the app compiles this
   # public key in as a define and refuses any macOS update manifest it does not
   # verify. It is public by nature, and the Linux legs must carry the same value
@@ -256,12 +250,14 @@ jobs:
             runner: ubuntu-latest
             manifest: latest-linux.yml
             appimage: orca-linux.AppImage
+            unpacked: dist/linux-unpacked
             deb_arch: amd64
             rpm_arch: x86_64
           - arch: arm64
             runner: ubuntu-24.04-arm
             manifest: latest-linux-arm64.yml
             appimage: orca-linux-arm64.AppImage
+            unpacked: dist/linux-arm64-unpacked
             deb_arch: arm64
             rpm_arch: aarch64
     runs-on: ${{ matrix.runner }}
@@ -341,9 +337,9 @@ jobs:
       - name: Install Linux computer-use provider dependencies
         run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
 
-      # Why: a checkout whose config predates the release-sources change ignores
-      # every identity variable above and packages an app that re-points itself
-      # at upstream. Fail here, not after a 20-minute build.
+      # Why: the stamped version is what makes the packaged app a fork build. One
+      # that reaches users with the bare upstream version updates from upstream.
+      # Fail here, not after a 20-minute build.
       - name: Verify the fork packaging identity
         run: node config/scripts/verify-swaplabs-packaging.mjs
 
@@ -358,8 +354,14 @@ jobs:
           retry_wait_seconds: 30
           # Why --publish never: the upload goes through `gh release upload` below,
           # into the orca-fork-ops tag the draft was created under. electron-builder
-          # still writes the update manifest next to the artifacts.
-          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --${{ matrix.arch }} --publish never
+          # still writes the update manifest next to the artifacts. The owner it writes
+          # into the app's app-update.yml is passed here so its config stays upstream's file.
+          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --${{ matrix.arch }} --publish never -c.publish.owner=SwapLabsInc
+
+      # Why after packaging: the check before the build reads the config; this one reads the
+      # version and the update target back out of the app that will be uploaded.
+      - name: Verify the packaged fork identity
+        run: node config/scripts/verify-swaplabs-packaging.mjs --packaged "${{ matrix.unpacked }}/resources"
 
       # Why: `gh release upload` refuses a missing release, but a clear sentence
       # beats its error. The draft is discarded by the cleanup job when another
@@ -602,7 +604,10 @@ jobs:
           timeout_minutes: 30
           max_attempts: 2
           retry_wait_seconds: 30
-          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg --${{ matrix.arch }} --publish never
+          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg --${{ matrix.arch }} --publish never -c.publish.owner=SwapLabsInc
+
+      - name: Verify the packaged fork identity
+        run: node config/scripts/verify-swaplabs-packaging.mjs --packaged "${{ matrix.app }}/Contents/Resources"
 
       # This leg's slice: zip the signed bundle the DMG was built from, then write the
       # manifest (size, sha512, designated-requirement hash) and sign it. The

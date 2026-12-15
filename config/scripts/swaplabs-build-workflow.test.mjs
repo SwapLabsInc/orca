@@ -104,29 +104,31 @@ describe('swaplabs fork build identity', () => {
     expect(stepNamed(jobs.draft, 'Create the draft release').run).toContain('--target "$SHA"')
   })
 
-  // The compile-time source registry and the publish target are what make a
-  // fork build update from the fork; both must reach the app build and the
-  // packaging step unchanged, which the workflow-level env guarantees.
-  it('compiles every leg with the SwapLabs release sources and publish target', () => {
-    const sources = JSON.parse(workflow.env.ORCA_RELEASE_SOURCES)
-    expect(sources).toEqual([
-      { id: 'upstream', label: 'Orca upstream', repo: 'stablyai/orca', prereleaseIdentifier: null },
-      {
-        id: 'swaplabs',
-        label: 'SwapLabs',
-        repo: 'SwapLabsInc/orca',
-        prereleaseIdentifier: 'swaplabs'
-      }
+  // The stamped version is what makes a build a fork build, so the app that will be
+  // uploaded is read back after packaging; the owner goes on electron-builder's command
+  // line because its config is upstream's file.
+  it('names the fork as publish owner and checks the packaged app before uploading', () => {
+    for (const [name, packageStep, resources] of [
+      ['build-linux', 'Package Linux artifacts', '${{ matrix.unpacked }}/resources'],
+      ['build-mac', 'Package macOS artifacts', '${{ matrix.app }}/Contents/Resources']
+    ]) {
+      const job = jobs[name]
+      expect(stepNamed(job, packageStep).with.command).toContain('-c.publish.owner=SwapLabsInc')
+      const verify = stepIndex(job, 'Verify the packaged fork identity')
+      expect(verify).toBeGreaterThan(stepIndex(job, packageStep))
+      expect(job.steps[verify].run).toBe(
+        `node config/scripts/verify-swaplabs-packaging.mjs --packaged "${resources}"`
+      )
+      expect(
+        job.steps.findIndex((step) => /gh release upload/.test(step.with?.command ?? ''))
+      ).toBeGreaterThan(verify)
+    }
+    expect(jobs['build-linux'].strategy.matrix.include.map((leg) => leg.unpacked)).toEqual([
+      'dist/linux-unpacked',
+      'dist/linux-arm64-unpacked'
     ])
-    expect(workflow.env.ORCA_PUBLISH_OWNER).toBe('SwapLabsInc')
-    expect(workflow.env.ORCA_PUBLISH_REPO).toBe('orca')
-    for (const job of Object.values(jobs)) {
-      for (const key of ['ORCA_RELEASE_SOURCES', 'ORCA_PUBLISH_OWNER', 'ORCA_PUBLISH_REPO']) {
-        expect(job.env?.[key]).toBeUndefined()
-        for (const step of job.steps) {
-          expect(step.env?.[key]).toBeUndefined()
-        }
-      }
+    for (const key of ['ORCA_RELEASE_SOURCES', 'ORCA_PUBLISH_OWNER', 'ORCA_PUBLISH_REPO']) {
+      expect(workflow.env[key]).toBeUndefined()
     }
   })
 
