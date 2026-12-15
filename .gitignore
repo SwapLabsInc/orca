@@ -108,7 +108,7 @@ docs/**
 !docs/agents-md-refs/
 !docs/agents-md-refs/**
 !docs/reference/
-!docs/reference/swaplabs-fork-builds.md
+!docs/reference/swaplabs-*.md
 !docs/mobile-terminal-shortcut-bar.md
 !docs/connectors/
 !docs/connectors/**
