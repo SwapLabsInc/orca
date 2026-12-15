@@ -1,7 +1,8 @@
 import { CloudOff } from 'lucide-react'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useNow } from '@/lib/window-activity/use-now'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { cn } from '@/lib/class-names'
 import { formatTokens } from '@/components/stats/usage-formatters'
@@ -14,6 +15,7 @@ const BOARD_GRID_CLASS =
   'grid grid-cols-[1rem_minmax(0,1fr)_2.75rem_2.75rem] items-center gap-x-1.5'
 
 function LeaderboardRow({ entry }: { entry: TeamClaudeLeaderboardEntry }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <HoverCard>
       <HoverCardTrigger asChild>
@@ -49,11 +51,7 @@ function LeaderboardRow({ entry }: { entry: TeamClaudeLeaderboardEntry }): React
           </div>
         ))}
         <div className="text-muted-foreground">
-          {translate(
-            'teamclaudeLeaderboard.rawTotal',
-            '{{tokens}} raw tokens, cache reads included',
-            { tokens: formatTokens(entry.totalTokens) }
-          )}
+          {swapLabsString(t, 'leaderboardRawTotal', { tokens: formatTokens(entry.totalTokens) })}
         </div>
       </HoverCardContent>
     </HoverCard>
@@ -67,9 +65,10 @@ function ReadTimeFooter({
   fetchedAt: number
   staleSince: number | null
 }): React.JSX.Element {
+  const t = useTranslate()
   const now = useNow(READ_TIME_TICK_MS)
   // Why: a host clock ahead of this one must not render a future read.
-  const updated = translate('teamclaudeLeaderboard.updated', 'Updated {{age}}', {
+  const updated = swapLabsString(t, 'leaderboardUpdated', {
     age: formatUiRelativeTime(Math.min(0, fetchedAt - now))
   })
   return (
@@ -80,9 +79,7 @@ function ReadTimeFooter({
       {staleSince === null ? null : (
         <>
           <CloudOff className="size-3 shrink-0 text-status-warning" aria-hidden="true" />
-          <span className="shrink-0 font-medium">
-            {translate('teamclaudeLeaderboard.stale', 'Stale')}
-          </span>
+          <span className="shrink-0 font-medium">{swapLabsString(t, 'leaderboardStale')}</span>
           <span aria-hidden="true">·</span>
         </>
       )}
@@ -98,20 +95,18 @@ export function TeamClaudeLeaderboardBoard({
   snapshot: TeamClaudeLeaderboardOkSnapshot
   staleSince: number | null
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="pb-1 pt-1.5">
       <div className="px-1.5 pb-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-        {translate('teamclaudeLeaderboard.title', 'TeamClaude today')}
+        {swapLabsString(t, 'leaderboardTitle')}
       </div>
       {snapshot.entries.length === 0 ? (
         <div className="px-1.5 py-1 text-xs text-muted-foreground">
-          {translate('teamclaudeLeaderboard.empty', 'No usage today yet')}
+          {swapLabsString(t, 'leaderboardEmpty')}
         </div>
       ) : (
-        <div
-          role="table"
-          aria-label={translate('teamclaudeLeaderboard.ariaLabel', 'TeamClaude leaderboard')}
-        >
+        <div role="table" aria-label={swapLabsString(t, 'leaderboardAriaLabel')}>
           <div
             role="row"
             className={cn(
@@ -121,13 +116,13 @@ export function TeamClaudeLeaderboardBoard({
           >
             <span role="columnheader">#</span>
             <span role="columnheader" className="truncate">
-              {translate('teamclaudeLeaderboard.person', 'Person')}
+              {swapLabsString(t, 'leaderboardPerson')}
             </span>
             <span role="columnheader" className="truncate text-right">
-              {translate('teamclaudeLeaderboard.freshTokens', 'Fresh')}
+              {swapLabsString(t, 'leaderboardFreshTokens')}
             </span>
             <span role="columnheader" className="truncate text-right">
-              {translate('teamclaudeLeaderboard.outputTokens', 'Output')}
+              {swapLabsString(t, 'leaderboardOutputTokens')}
             </span>
           </div>
           <div role="rowgroup" className="worktree-sidebar-scrollbar max-h-56 overflow-y-auto">

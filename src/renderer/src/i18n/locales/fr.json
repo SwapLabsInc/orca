@@ -3119,7 +3119,7 @@
       "df1d56bf87": "Le shell de l'espace de travail a rencontré une erreur.",
       "9e0b441a91": "Basculer la barre latérale droite",
       "e81217c1b7": "Masquer le nom de l'app",
-      "5096cbbc86": "Forca{{value0}} (SwapLabs{{value1}})",
+      "5096cbbc86": "Orca",
       "8b0b8eb54f": "Menu de l'application",
       "caea5b51b9": "Redémarrer maintenant",
       "0a9e810705": "Les modifications ne seront enregistrées qu'après redémarrage. Vos onglets précédents sont en sécurité sur le disque.",
@@ -14712,9 +14712,7 @@
           "olderThanClient": "Plus ancien que cette application",
           "pinnedUpdateUnsupportedHelp": "Ce serveur est trop ancien pour appliquer la politique de mise à jour de votre équipe. Mettez Orca à jour une fois sur le serveur pour activer les mises à jour automatiques.",
           "updatesDisabledByPolicyHelp": "Votre équipe a désactivé les mises à jour d’Orca.",
-          "oldOrcadUpdateHelp": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici.",
-          "managedByDeploymentHelp": "Les mises à jour de ce serveur sont gérées par son déploiement.",
-          "howToUpdate": "Comment mettre à jour"
+          "oldOrcadUpdateHelp": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Ouvre les liens http(s) de tout Orca dans son navigateur intégré. Les pages de connexion et {{shortcut}} utilisent toujours votre navigateur système.",
