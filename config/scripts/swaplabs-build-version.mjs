@@ -7,15 +7,14 @@ import {
   resolveDevChannelBaseVersion
 } from './release/versioning/dev-channel-base-version.mjs'
 
-// LOCAL: SwapLabs fork build identity. Emits the two forms of one identity that
-// `orca-fork-ops build-version` also produces — the app version the packaged app
-// reports and the git tag the release is published under — plus a minute stamp
-// so fork builds order by time. Its unit test pins both strings so the CI script
-// and the skill cannot drift apart silently.
+// LOCAL: SwapLabs fork build identity. Emits two spellings of one identity, the app
+// version the packaged app reports and the git tag its release is published under,
+// each with a minute stamp so fork builds order by time. `orca-fork-ops` does not
+// emit the same strings today (no stamp); SwapLabsInc/SwapLabs#608 tracks that.
 
 /** Prerelease identifier every SwapLabs build carries; the app is a fork build by it. */
 export const SWAPLABS_PRERELEASE_IDENTIFIER = 'swaplabs'
-/** `swaplabs-v1.4.197+202609241530` — the orca-fork-ops tag form; `+` stays on the tag only. */
+/** `swaplabs-v1.4.197+202609241530`; `+` stays on the tag only. */
 export const SWAPLABS_TAG_PREFIX = 'swaplabs-v'
 
 const SEMVER = /^(\d+\.\d+\.\d+)(?:-([0-9A-Za-z.-]+))?$/
@@ -50,12 +49,17 @@ function requirePrereleaseIdentifiers(value, what) {
   }
 }
 
-/** Reject a delta that would make the app version invalid semver. Mirrors orca-fork-ops. */
+/** Reject a delta that would make the app version invalid semver, or a tag the host pin does not match: it takes no dash. */
 export function requireSwaplabsDelta(delta) {
   if (typeof delta !== 'string' || !delta) {
     throw new Error('delta is empty; pass something like resume.1')
   }
   requirePrereleaseIdentifiers(delta, 'delta')
+  if (delta.includes('-')) {
+    throw new Error(
+      `delta parts must be alphanumerics without a dash, separated by dots (e.g. resume.1): ${JSON.stringify(delta)}`
+    )
+  }
 }
 
 /**
@@ -71,8 +75,7 @@ export function parseSwaplabsBaseVersion(baseVersion) {
   const [, core, prerelease] = match
   if (prerelease !== undefined) {
     requirePrereleaseIdentifiers(prerelease, 'package version prerelease')
-    // Why: a package.json that already carries the fork identifier would stamp it
-    // twice, and the updater classifies the build by the first occurrence.
+    // Why: a package.json that already carries the fork identifier would be stamped twice.
     if (prerelease.split('.').includes(SWAPLABS_PRERELEASE_IDENTIFIER)) {
       throw new Error(
         `Package version already carries the ${SWAPLABS_PRERELEASE_IDENTIFIER} identifier: ${baseVersion}`
@@ -116,12 +119,7 @@ export function createSwaplabsBuildVersion(baseVersion, date, delta = '') {
   return base.prerelease ? `${baseVersion}.${identifiers}` : `${baseVersion}-${identifiers}`
 }
 
-/**
- * `swaplabs-v1.4.197+202609241530`, or `swaplabs-v1.4.197+202609241530.resume.1` when a
- * delta names the build. Why always the stamp: the app maps this tag to the build's
- * version and back (`src/shared/updater/swaplabs-release.ts`) and the devvms pin matches
- * the same form, so a tag without it is a release nothing offers.
- */
+/** Why always the stamp, before any delta: the app and the host pin read a tag without one as no release. */
 export function createSwaplabsReleaseTag(baseVersion, { stamp, delta = '' }) {
   parseSwaplabsBaseVersion(baseVersion)
   if (!BUILD_STAMP.test(String(stamp ?? ''))) {
@@ -133,11 +131,7 @@ export function createSwaplabsReleaseTag(baseVersion, { stamp, delta = '' }) {
   return `${SWAPLABS_TAG_PREFIX}${baseVersion}+${stamp}${delta ? `.${delta}` : ''}`
 }
 
-/**
- * `1.4.197-swaplabs.202609241530 • Sep 24, 8:30AM • abc1234` — the release title.
- * The full app version leads because older fork builds read a release's version
- * from its title; newer ones map it from the tag.
- */
+/** Why the version leads the title: older fork builds read a release's version there. */
 export function formatSwaplabsReleaseName(version, commit, date) {
   if (!/^[0-9a-f]{7,40}$/.test(String(commit ?? ''))) {
     throw new Error(`Commit must be a hex SHA of at least 7 characters: ${commit}`)
@@ -158,11 +152,9 @@ function compareIdentifiers(left, right) {
 }
 
 /**
- * Whether a version is one `createSwaplabsBuildVersion` could have emitted and the app
- * takes for a fork build: semver whose prerelease is the fork identifier and a minute
- * stamp, directly after the base or its `rc.N`, with every identifier legal. Why the
- * position: the app looks nowhere else, and a build it does not recognise updates from
- * upstream. Why the whole string is parsed: this gates packaging and
+ * Whether a version is one `createSwaplabsBuildVersion` could have emitted: semver
+ * whose prerelease carries the fork identifier followed by a minute stamp, with
+ * every identifier legal. Why the whole string is parsed: this gates packaging and
  * the manifest, so a tail electron-updater's semver parser would refuse (`foo bar`,
  * `resume.1+extra`, `resume..1`, a leading zero) has to fail here, not at install time.
  */
@@ -172,6 +164,7 @@ export function isSwaplabsBuildVersion(version) {
     return false
   }
   const identifiers = prerelease.split('.')
+  // Why only after the base or its `rc.N`: the app looks nowhere else, and a build it does not recognise updates from upstream.
   const marker = identifiers[0] === 'rc' && /^\d+$/.test(identifiers[1] ?? '') ? 2 : 0
   return (
     identifiers[marker] === SWAPLABS_PRERELEASE_IDENTIFIER &&

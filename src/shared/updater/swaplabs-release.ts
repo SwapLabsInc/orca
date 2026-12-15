@@ -110,10 +110,7 @@ export function releaseDownloadUrl(upstreamBase: string, tag: string): string {
   return `${DOWNLOAD_BASE}/${encodeURIComponent(forkTag)}`
 }
 
-/**
- * A release's manifest is read before anything in it is verified, so a fork build stops at the
- * size cap. An oversized one reads as empty, which no release is ready with.
- */
+/** Why a cap: the manifest is read before anything in it is verified. An oversized one reads as empty, so its release is not ready. */
 export async function readReleaseManifestText(response: Response): Promise<string> {
   if (!isSwapLabsBuild()) {
     return response.text()

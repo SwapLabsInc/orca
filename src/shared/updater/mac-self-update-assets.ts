@@ -42,5 +42,5 @@ export function getMacSelfUpdateZipName(arch: NodeJS.Architecture): string {
   return `orca-macos-${arch}.zip`
 }
 
-/** A real manifest is under 2 KiB; every reader on a fork build stops a transfer past this before buffering it. */
+/** A real manifest is under 2 KiB. The readiness probe and the macOS installer stop a read past this; electron-updater's own manifest read is not capped. */
 export const MAC_SELF_UPDATE_MAX_MANIFEST_BYTES = 64 * 1024

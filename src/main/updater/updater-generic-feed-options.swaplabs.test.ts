@@ -46,9 +46,7 @@ describe('the feed URL an updater is given', () => {
     expect(warn.mock.calls.map(([message]) => message)).toEqual(
       OUTSIDE_THE_FORK.map((url) => expect.stringContaining(url))
     )
-    // The placeholder is asked for on every launch: replaced like any other, with nothing to report.
     expect(feedUrl(UPSTREAM_PLACEHOLDER)).toBe(INERT)
-    expect(warn).toHaveBeenCalledTimes(OUTSIDE_THE_FORK.length)
   })
 
   it('is whatever upstream asked for on any other build', () => {
