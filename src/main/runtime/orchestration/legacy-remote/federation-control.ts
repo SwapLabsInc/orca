@@ -80,9 +80,9 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         authenticatedCallerFingerprint
       )
       // Before observation, so the release judges the terminal the closing turn left behind.
-      const closingTurn = await awaitFederatedClosingTurn(runtime, params.dispatchId, attachment)
+      await awaitFederatedClosingTurn(runtime, params.dispatchId, attachment)
       const observation = await inspectRemoteAttachment(runtime, params.dispatchId)
-      return releaseRemoteAttachment({ runtime, attachment, observation, closingTurn })
+      return releaseRemoteAttachment({ runtime, attachment, observation })
     }
   }),
   defineOrchestrationMethod({
