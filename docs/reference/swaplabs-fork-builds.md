@@ -23,16 +23,22 @@ a sync that changed nothing costs a few seconds.
 
 Legs:
 
-| Leg                                                   | Runner             | Required    | Signing                                                                                                                                   |
-| ----------------------------------------------------- | ------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux x64 (AppImage, deb, rpm)                        | `ubuntu-latest`    | yes         | n/a                                                                                                                                       |
-| Linux arm64 (AppImage, deb, rpm)                      | `ubuntu-24.04-arm` | yes         | n/a                                                                                                                                       |
-| macOS x64 + arm64 (DMG, update zip + signed manifest) | `macos-15`         | best-effort | SwapLabs self-signed certificate, not notarized; ad-hoc and download-only when the [signing material](#macos-signing-material) is missing |
+| Leg                                                   | Runner                       | Required    | Signing                                                                                                                                   |
+| ----------------------------------------------------- | ---------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux x64 (AppImage, deb, rpm)                        | `ubuntu-latest`              | yes         | n/a                                                                                                                                       |
+| Linux arm64 (AppImage, deb, rpm)                      | `ubuntu-24.04-arm`           | yes         | n/a                                                                                                                                       |
+| macOS x64 + arm64 (DMG, update zip + signed manifest) | `macos-15-intel`, `macos-15` | best-effort | SwapLabs self-signed certificate, not notarized; ad-hoc and download-only when the [signing material](#macos-signing-material) is missing |
 
 There is no Windows leg. macOS builds carry no Apple signature, so Gatekeeper
 prompts on the first launch of a DMG install either way. Nothing runs tests;
 upstream PR CI already gated every mirrored commit, and local changes are
 reviewed on their fork PR.
+
+Upstream's Wayland clipboard build image (`native/wayland-clipboard/Dockerfile`)
+installs its packages from `mirrors.mit.edu` only. The Linux legs build that
+image before the app. When it does not build, they rewrite their checkout's copy
+to install from `archive.ubuntu.com` and `ports.ubuntu.com`, build it again (up
+to three attempts), and the run carries a warning.
 
 ## Where it lands
 
