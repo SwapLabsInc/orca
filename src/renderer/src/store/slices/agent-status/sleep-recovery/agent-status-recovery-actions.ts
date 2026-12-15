@@ -25,6 +25,7 @@ export function createAgentStatusRecoveryActions(
   | 'rememberSleepingAgentSession'
   | 'clearSleepingAgentSessionsByPaneKey'
   | 'clearSleepingAgentSessionsByWorktree'
+  | 'pruneSleepingAgentSessions'
 > {
   const { set, clearSleepingAgentSessionsByPaneKey } = runtime
   return {
@@ -116,6 +117,36 @@ export function createAgentStatusRecoveryActions(
           worktreeId
         )) {
           if (record.worktreeId === worktreeId) {
+            changed = true
+            removed.push(paneKey)
+          }
+        }
+        if (!changed) {
+          return s
+        }
+        const nextLaunch =
+          removed.length > 0 ? { ...s.agentLaunchConfigByPaneKey } : s.agentLaunchConfigByPaneKey
+        for (const paneKey of removed) {
+          delete nextLaunch[paneKey]
+        }
+        return {
+          sleepingAgentSessionsByPaneKey: replaceRecordEntries<SleepingAgentSessionRecord>(
+            s.sleepingAgentSessionsByPaneKey,
+            removed.map((key) => [key, null] as const)
+          ),
+          ...(nextLaunch !== s.agentLaunchConfigByPaneKey
+            ? { agentLaunchConfigByPaneKey: nextLaunch }
+            : {})
+        }
+      })
+    },
+
+    pruneSleepingAgentSessions: (validWorktreeIds) => {
+      set((s) => {
+        let changed = false
+        const removed: string[] = []
+        for (const [paneKey, record] of Object.entries(s.sleepingAgentSessionsByPaneKey)) {
+          if (!validWorktreeIds.has(record.worktreeId)) {
             changed = true
             removed.push(paneKey)
           }

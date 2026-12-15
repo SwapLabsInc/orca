@@ -9,7 +9,7 @@ import {
   type RelayHookAdmissionOptions
 } from '../status/agent-hook-event-admission'
 import { RelayProviderHookNormalization } from '../status/agent-hook-provider-normalization'
-import { RelayAgentHookUserEndedSessionServer } from './agent-hook-user-ended-session-server'
+import { RelayAgentHookCanonicalStatus } from '../status/agent-hook-canonical-status'
 import type {
   RelayHookForward,
   RelayHookServerOptions,
@@ -49,7 +49,7 @@ import { AgentHookResultRetryScheduler } from '../results/agent-hook-result-retr
 import type { CachedPaneEnvelopeMeta } from '../status/agent-hook-cached-pane-status'
 import { createRelayClaudeTerminalInterrupts } from '../status/claude-terminal-interrupt-status'
 
-export class RelayAgentHookServer extends RelayAgentHookUserEndedSessionServer {
+export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   private server: ReturnType<typeof createServer> | null = null
   private readonly startup = new AgentHookStartup()
   private port = 0
@@ -88,7 +88,7 @@ export class RelayAgentHookServer extends RelayAgentHookUserEndedSessionServer {
     this.endpointFilePath = join(this.endpointDir, getEndpointFileName())
     this.fixedToken = options.token
     this.preferredPort = options.preferredPort ?? 0
-    this.forward = this.forwardReportingUserEndedSessions(options, this)
+    this.forward = options.forward
     this.forwardClaudeAgentView = options.forwardClaudeAgentView
     this.isPaneSurfaceRetired = options.isPaneSurfaceRetired ?? (() => false)
     this.getAgentLaunchToken = options.getAgentLaunchToken ?? (() => undefined)
@@ -127,7 +127,7 @@ export class RelayAgentHookServer extends RelayAgentHookUserEndedSessionServer {
     this.token = this.fixedToken ?? randomUUID()
     this.endpointFileWritten = false
     this.portFallbackApplied = false
-    await this.drainSpool(this.spoolBacklog, this.endpointDir, this.state, this.env, (record) => ({
+    await this.spoolBacklog.drain(this.endpointDir, this.state, this.env, (record) => ({
       providerNormalization: this.providerNormalization,
       checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
       readHookRootEvidence: this.readHookRootEvidence,
@@ -161,8 +161,7 @@ export class RelayAgentHookServer extends RelayAgentHookUserEndedSessionServer {
           applyEvent: (...args) => this.applyEvent(...args),
           ingestTmuxHook: (source, body) => this.ingestCanonicalTmuxHook(source, body, this.env),
           retryScheduler: this.retryScheduler,
-          transportInterference: this.transportInterference,
-          userEndedSessions: this.userEndedSessions
+          transportInterference: this.transportInterference
         }),
       setServer: (server) => {
         this.server = server

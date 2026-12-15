@@ -15,7 +15,6 @@ import {
   type WorkerTranscriptSnapshotArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import { readReleasedWorkerOriginal } from './worker-original-read'
-import { withClosingTurnWarning } from '../release/worker-release-closing-turn'
 import { pageWorkerTranscriptMessages } from '../../../../../orchestration/workers/transcripts/worker-transcript-payload'
 import {
   createWorkerOutputSourceIdentity,
@@ -48,7 +47,7 @@ export async function readArchivedWorkerOutput(args: {
   }
   // Releases now record where the original lives; rows from before keep the copy read below.
   if (isWorkerOutputReference(archive)) {
-    return withClosingTurnWarning(archive, await readReleasedWorkerOriginal(args, archive))
+    return readReleasedWorkerOriginal(args, archive)
   }
   if (archive.kind === 'structured_journal') {
     if (args.source === 'terminal') {

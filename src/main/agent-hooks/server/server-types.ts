@@ -2,7 +2,6 @@ import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import type { RowAgentIdentity } from '../identity/pane-agent-identities'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { PersistedAgentExitEvidence } from './agent-exit-evidence'
-import type { RetainedIdentityCause } from './server-retained-identity'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentStatusClearIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -11,10 +10,7 @@ import type { AgentKind } from '../../../shared/telemetry/schemas/telemetry-prop
 import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
 import type { CodexRemoteRosterAuthority } from '../../../shared/agent-hook-listener/providers/codex/codex-state'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type {
-  AgentProcessIdentity,
-  AgentProcessPresence
-} from '../../../shared/agent-status/process/agent-process-presence'
+import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
 
 export type HookServerStartOptions = {
   env?: string
@@ -77,12 +73,6 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   restoredUnconfirmed?: true
   /** User-hidden resume identity retained solely for destructive liveness checks. */
   retainedForLiveness?: true
-  /** A retained identity whose terminal was lost while its agent still owned the pane, so the host
-   *  may resume it when it re-creates that pane. Absent on an identity kept after the agent ended. */
-  resumeAfterTerminalLoss?: true
-  /** The relay that produced this row reports a session the user ended, so its row can say whether
-   *  the agent is still owed a resume. Absent on local rows and rows from older relays. */
-  reportsUserEndedSessions?: true
   /** OSC 7501 facet stitched at publication, never persisted. */
   programStatus?: ProgramStatusFacet
   /** Facet-only publication; state readers must not infer a transition. */
@@ -216,29 +206,6 @@ export type NormalizedLocalHook = {
   stopTranscriptPath?: string
   /** A Droid Stop's transcript, read off the event loop for the turn verdict Droid appends after it. */
   droidVerdictTranscriptPath?: string
-  /** A hook that says the user ended the pane's agent session: no status row, or the owner's exit. */
-  userEndedSession?: UserEndedAgentSession
-}
-
-export type UserEndedAgentSession = {
-  paneKey: string
-  sessionId: string
-  launchToken?: string
-  /** The relay route it arrived on; absent for the local hook server. */
-  connectionId?: string
-  /** The ending hook's own process, when the hook reports one. */
-  sender?: AgentProcessIdentity
-}
-
-export type ClearPaneStateOptions = {
-  /** Why the pane keeps its resume identity (default: its terminal was lost); false keeps none. */
-  retainIdentity?: RetainedIdentityCause | false
-  /** The owner's process, marked ended; the retained identity carries it. */
-  endedPresence?: AgentProcessPresence
-  preserveTmuxInnerSubjects?: boolean
-  statusUnavailable?: true
-  /** The pane's PTY is retired, not just its agent. */
-  forgetAgentExit?: true
 }
 
 export type ServerStatusLineListener = ((event: ClaudeStatusLineRateLimits) => void) | null

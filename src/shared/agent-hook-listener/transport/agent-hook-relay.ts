@@ -107,9 +107,6 @@ export type AgentHookRelayEnvelope = {
   turnEndDisposition?: TurnEndDisposition
   /** Claude live work the child list does not show (a shell, a cron, an owed task notification), for input-interrupt inference on the receiving host. */
   claudeRunningNonAgentTask?: boolean
-  /** Stamped by a relay that forwards user-ended sessions: only its rows prove the user did not
-   *  quit the agent, so only they may be resumed after the pane's terminal is lost. */
-  reportsUserEndedSessions?: true
   /** Forward CLI env; the relay default remote names location, not build type. */
   env?: string
   /** Forward CLI version so remote protocol mismatches remain diagnosable. */
@@ -119,34 +116,6 @@ export type AgentHookRelayEnvelope = {
   /** Guest-clock age of a spooled event handed over on attach; absent on live and cached-row envelopes. */
   spooledAgeMs?: number
   payload: ParsedAgentStatusPayload
-}
-
-/** Payload state of a user-ended-session notice. No host admits it as a status, so a host that
- *  predates the notice drops it at payload validation instead of applying it. */
-export const AGENT_HOOK_USER_ENDED_SESSION_STATE = 'user-ended-session' as const
-
-/** Relay → Orca notice that the user ended a pane's Claude session. Claude reports that only in
- *  `SessionEnd`, which yields no status row, so it rides `agent.hook` as its own envelope. */
-export type AgentHookRelayUserEndedSessionEnvelope = {
-  source: 'claude'
-  paneKey: string
-  launchToken?: string
-  connectionId: null
-  hookEventName: 'SessionEnd'
-  userEndedSessionId: string
-  reportsUserEndedSessions: true
-  isReplay?: true
-  env?: string
-  version?: string
-  payload: { state: typeof AGENT_HOOK_USER_ENDED_SESSION_STATE }
-}
-
-/** The stored row a new hook completes. A retained resume identity (`providerSessionOnly`) is what
- *  a retired pane leaves behind, so the next hook in that pane builds on no row. */
-export function statusRowToComplete<T extends { providerSessionOnly?: boolean }>(
-  row: T | undefined
-): T | undefined {
-  return row?.providerSessionOnly ? undefined : row
 }
 
 /** Older clients ignore the null payload; newer clients clear only the selected projection. */

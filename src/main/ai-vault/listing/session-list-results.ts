@@ -8,8 +8,7 @@ import type { AiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-
 import { sessionSortTime } from '../parsing/session-scanner-accumulator'
 import {
   requestedAiVaultSessionDepth,
-  truncateAiVaultListResult,
-  type AiVaultSessionDepth
+  truncateAiVaultListResult
 } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
 
 export function aiVaultScanIssueResult({
@@ -57,31 +56,8 @@ export function restampAiVaultListResult(
     ),
     ...(result.hiddenRowCount ? { hiddenRowCount: result.hiddenRowCount } : {}),
     issues: result.issues.map((issue) => ({ ...issue, executionHostId })),
-    scannedAt: result.scannedAt,
-    ...(result.appliedSessionDepth === undefined
-      ? {}
-      : { appliedSessionDepth: result.appliedSessionDepth })
+    scannedAt: result.scannedAt
   }
-}
-
-/** The tightest bound any leg applied, or undefined when a leg did not say — one unprovable leg
- *  makes the merged answer unprovable, because the rows it withheld are the ones this merge is
- *  missing. */
-function mergedAppliedSessionDepth(
-  results: readonly AiVaultListResult[],
-  ownDepth: AiVaultSessionDepth
-): AiVaultSessionDepth | undefined {
-  let tightest = ownDepth
-  for (const result of results) {
-    const depth = result.appliedSessionDepth
-    if (depth === undefined) {
-      return undefined
-    }
-    if (depth !== 'unlimited' && (tightest === 'unlimited' || depth < tightest)) {
-      tightest = depth
-    }
-  }
-  return tightest
 }
 
 export function mergeAiVaultListResults(
@@ -101,23 +77,19 @@ export function mergeAiVaultListResults(
     issues.push(...result.issues)
     hiddenRowCount += result.hiddenRowCount ?? 0
   }
-  return {
-    ...truncateAiVaultListResult(
-      {
-        sessions: [...byId.values()].sort(
-          (left, right) => sessionSortTime(right) - sessionSortTime(left)
-        ),
-        ...(hiddenRowCount > 0 ? { hiddenRowCount } : {}),
-        issues,
-        // Reuse accepted scan times so unchanged host results cannot fabricate freshness.
-        scannedAt: latestAiVaultScannedAt(results)
-      },
-      depth,
-      scopePaths
-    ),
-    // After the spread: the truncation stamps its own bound, which cannot vouch for the legs.
-    appliedSessionDepth: mergedAppliedSessionDepth(results, depth)
-  }
+  return truncateAiVaultListResult(
+    {
+      sessions: [...byId.values()].sort(
+        (left, right) => sessionSortTime(right) - sessionSortTime(left)
+      ),
+      ...(hiddenRowCount > 0 ? { hiddenRowCount } : {}),
+      issues,
+      // Reuse accepted scan times so unchanged host results cannot fabricate freshness.
+      scannedAt: latestAiVaultScannedAt(results)
+    },
+    depth,
+    scopePaths
+  )
 }
 
 function latestAiVaultScannedAt(results: readonly AiVaultListResult[]): string {

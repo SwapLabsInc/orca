@@ -25,16 +25,22 @@ a sync that changed nothing costs a few seconds.
 
 Legs:
 
-| Leg                                                   | Runner             | Required    | Signing                                                                                                                                   |
-| ----------------------------------------------------- | ------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux x64 (AppImage, deb, rpm)                        | `ubuntu-latest`    | yes         | n/a                                                                                                                                       |
-| Linux arm64 (AppImage, deb, rpm)                      | `ubuntu-24.04-arm` | yes         | n/a                                                                                                                                       |
-| macOS x64 + arm64 (DMG, update zip + signed manifest) | `macos-15`         | best-effort | SwapLabs self-signed certificate, not notarized; ad-hoc and download-only when the [signing material](#macos-signing-material) is missing |
+| Leg                                                   | Runner                       | Required    | Signing                                                                                                                                   |
+| ----------------------------------------------------- | ---------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux x64 (AppImage, deb, rpm)                        | `ubuntu-latest`              | yes         | n/a                                                                                                                                       |
+| Linux arm64 (AppImage, deb, rpm)                      | `ubuntu-24.04-arm`           | yes         | n/a                                                                                                                                       |
+| macOS x64 + arm64 (DMG, update zip + signed manifest) | `macos-15-intel`, `macos-15` | best-effort | SwapLabs self-signed certificate, not notarized; ad-hoc and download-only when the [signing material](#macos-signing-material) is missing |
 
 There is no Windows leg. macOS builds carry no Apple signature, so Gatekeeper
 prompts on the first launch of a DMG install either way. Nothing runs tests;
 upstream PR CI already gated every mirrored commit, and local changes are
 reviewed on their fork PR.
+
+Upstream's Wayland clipboard build image (`native/wayland-clipboard/Dockerfile`)
+installs its packages from `mirrors.mit.edu` only. The Linux legs build that
+image before the app. When it does not build, they rewrite their checkout's copy
+to install from `archive.ubuntu.com` and `ports.ubuntu.com`, build it again (up
+to three attempts), and the run carries a warning.
 
 ## Where it lands
 
@@ -102,11 +108,11 @@ runtime, notarization and `forceCodeSigning` stay off (`ORCA_MAC_RELEASE` unset)
 emits three spellings of one identity; its unit test pins them against what
 `orca-fork-ops build-version` produces so the two cannot drift.
 
-| Form          | Example                                                    | Notes                                                                                                         |
-| ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| App version   | `1.4.197-swaplabs.202609241530`                            | `<base>-swaplabs.<YYYYMMDDHHMM>[.<delta>]`; the base is the patch after upstream's newest release tag (below) |
-| Release tag   | `swaplabs-v1.4.197+202609241530`                           | `swaplabs-v<base>+<stamp>[.<delta>]`; the updater maps it to the app version and back (see below)             |
-| Release title | `1.4.197-swaplabs.202609241530 • Sep 24, 8:30AM • abc1234` | builds from before 2026-12-16 read the version here; keep it leading the title                                |
+| Form          | Example                                                    | Notes                                                                                                 |
+| ------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| App version   | `1.4.197-swaplabs.202609241530`                            | `<base>-swaplabs.<YYYYMMDDHHMM>[.<delta>]`; the base comes from upstream's newest release tag (below) |
+| Release tag   | `swaplabs-v1.4.197+202609241530`                           | `swaplabs-v<base>+<stamp>[.<delta>]`; the updater maps it to the app version and back (see below)     |
+| Release title | `1.4.197-swaplabs.202609241530 • Sep 24, 8:30AM • abc1234` | builds from before 2026-12-16 read the version here; keep it leading the title                        |
 
 The stamp precedes the delta so builds order by time. `ORCA_BUILD_IDENTITY` stays
 unset, so fork builds are silent in telemetry like the dev channels.
@@ -116,7 +122,9 @@ upstream on every sync, with `package.json` only as a floor: upstream bumps its
 version on each release's tag, so `package.json` on `main` falls behind what it
 shipped (1.4.214 while v1.4.247 was out). `resolveDevChannelBaseVersion`, which
 upstream's hourly and daily builds use for the same reason, returns the patch
-after the newest stable tag, without an `-rc.N` tail. A sync stopped for a
+after the highest tagged version once it has shipped stable (the version itself
+while only its prereleases exist), without an `-rc.N` tail; a lookup that fails
+or finds no release version fails the build. A sync stopped for a
 decision has already copied the new tags, so a build in that window carries the
 next base without all of that release's code; the commit in the release body
 says what a build contains.

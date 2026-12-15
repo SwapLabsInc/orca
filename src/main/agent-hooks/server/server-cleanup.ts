@@ -1,5 +1,5 @@
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { AgentHookServerRetainedPaneIdentity } from './server-retained-pane-identity'
+import { AgentHookServerPaneSleep } from './server-pane-sleep'
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import {
   admitLegacyAgentStatus,
@@ -20,24 +20,32 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { endedPresenceOf } from './agent-exit-evidence'
 
 export type EndedProcessReconciliationOptions = {
-  /** The owner's process, marked ended: its own exit hook, or a probe that found it gone. */
   endedPresence?: AgentProcessPresence
   /** The pane's shell is back: a process-less owner ended. 'proven' when the host's process
    *  table found the shell alone, not only a command mark standing. */
   confirmedExit?: boolean | 'proven'
-  /** The pane's PTY outlived its agent (a confirmed shell foreground): keep the identity for a
-   *  manual resume, never an automatic one. Without it the PTY itself ended, which a paired
-   *  host re-creates, so the identity stays resumable. */
+  /** Keep resume identity when the pane survives the agent. */
   preserveResumeIdentity?: boolean
-  /** The pane's terminal died while Orca was down (the boot sweep): the identity stays resumable. */
-  terminalLost?: boolean
-  /** The user ended the session: keep the identity for a manual resume only. */
-  userEnded?: boolean
   /** One pane's identity, already read while its row stayed unchanged. */
   known?: { paneKey: string; identity: ReturnType<AgentHookServerCleanup['paneAgentIdentity']> }
 }
 
-export abstract class AgentHookServerCleanup extends AgentHookServerRetainedPaneIdentity {
+export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
+  /** Resume identity survives teardown without claiming live work. */
+  protected toRetainedProviderSessionRow(
+    entry: EnrichedAgentHookEventPayload | null | undefined
+  ): EnrichedAgentHookEventPayload | null {
+    if (
+      !entry?.providerSession ||
+      !entry.payload.agentType ||
+      entry.payload.agentType === 'unknown'
+    ) {
+      return null
+    }
+    const { launchToken: _launchToken, paneSleep: _paneSleep, ...resumeIdentity } = entry
+    return { ...resumeIdentity, providerSessionOnly: true, retainedForLiveness: true }
+  }
+
   /** Dismiss the row while preserving the live agent's caches; PTY teardown uses clearPaneState. */
   dropStatusEntry(
     paneKey: string,
@@ -64,12 +72,11 @@ export abstract class AgentHookServerCleanup extends AgentHookServerRetainedPane
     this.emitStatusDropped(deleted.paneKey)
   }
 
-  /** Reconcile dead panes whose restored PTYs may never rebuild the spawn-time ptyPaneKey mapping.
-   *  A `clearPane` that returns true owns the row: the identity it retains and its mutation. */
+  /** Reconcile dead panes whose restored PTYs may never rebuild the spawn-time ptyPaneKey mapping. */
   protected reconcileEndedProcess(
     paneKeys: Iterable<string>,
     options: EndedProcessReconciliationOptions | undefined,
-    clearPane: (paneKey: string, endedPresence?: AgentProcessPresence) => true | void
+    clearPane: (paneKey: string) => void
   ): { cleared: number; untouched: string[] } {
     const untouched: string[] = []
     let cleared = 0
@@ -109,14 +116,18 @@ export abstract class AgentHookServerCleanup extends AgentHookServerRetainedPane
         ? this.toRetainedProviderSessionRow(previous)
         : null
       const retained = resumeRow && recorded ? { ...resumeRow, agentPresence: recorded } : resumeRow
-      if (clearPane(resolvedPaneKey, recorded) !== true) {
-        if (retained) {
-          this.admitRetainedIdentity(retained)
-          this.scheduleStatusPersist()
-          this.notifyStatusChangeListeners()
-        }
-        this.commitStatusRowMutation(previous, retained)
+      clearPane(resolvedPaneKey)
+      if (retained) {
+        admitLegacyAgentStatus(
+          this.state,
+          'main-status-cleanup',
+          retained,
+          AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+        )
+        this.scheduleStatusPersist()
+        this.notifyStatusChangeListeners()
       }
+      this.commitStatusRowMutation(previous, retained)
       cleared += 1
     }
     return { cleared, untouched }

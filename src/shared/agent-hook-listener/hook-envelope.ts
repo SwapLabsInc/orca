@@ -20,6 +20,8 @@ const CLAUDE_EXIT_SESSION_END_REASONS = new Set([
 ])
 // Only a user's quit or logout ends the conversation, retiring the pane's saved resume.
 const CLAUDE_USER_END_SESSION_END_REASONS = new Set(['prompt_input_exit', 'logout'])
+// SwapLabs: Claude quit a mode it may not run in; a resume would only quit again.
+CLAUDE_USER_END_SESSION_END_REASONS.add('bypass_permissions_disabled')
 
 /** A main agent's SessionEnd that ends its process, not a subagent's or a session switch. */
 export function isProcessExitSessionEnd(

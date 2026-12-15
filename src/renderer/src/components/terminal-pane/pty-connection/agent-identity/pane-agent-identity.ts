@@ -26,7 +26,6 @@ import {
 } from './pane-launch-agent-candidate'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { clearStaleAgentTabTitleOnConfirmedShell } from './confirmed-shell-agent-title'
-import { installPaneScopedTuiAgent } from './pane-scoped-tui-agent'
 import {
   agentUsesWindowsConptyCsiURouting,
   createVisibleForegroundSampler
@@ -55,7 +54,6 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     const candidate = resolveLaunchAgentCandidate(useAppStore.getState())
     return isTuiAgent(candidate) ? candidate : null
   }
-  installPaneScopedTuiAgent(session)
   // jcode themes itself; early OSC color replies can appear as composer text, so both main and renderer skip them.
   session.shouldAnswerPaneOscColorQueries = (): boolean =>
     paneShouldAnswerOscColorQueries(useAppStore.getState(), panePane())

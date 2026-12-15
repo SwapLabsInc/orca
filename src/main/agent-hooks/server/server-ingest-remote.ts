@@ -13,6 +13,7 @@ import {
 } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-compact-completion'
 import { launchTokenHash } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import type { IncomingAgentHookEvent } from './server-types'
 import {
   AGENT_STATUS_LEGACY_UNADVERTISED_PEER_CAPABILITIES,
   canAdmitLegacyAgentStatus,
@@ -124,7 +125,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         previous.launchToken === envelope.launchToken &&
         this.getAgentStatusDisposition(paneKey) !== 'suppress'
       ) {
-        this.clearPaneState(paneKey, { statusUnavailable: true, retainIdentity: false })
+        this.clearPaneState(paneKey, { statusUnavailable: true })
       }
       return
     }
@@ -135,8 +136,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     const shownRow = this.state.lastStatusByPaneKey.get(paneKey)
     const validatedPayload = resolveStatedPayload(envelope, fields, shownRow, trimmedConnectionId)
     if (!validatedPayload) {
-      // No status admits a relay's user-ended notice, so it is read where every host drops it.
-      return this.retireRelayUserEndedSession(envelope, physicalPaneKey, trimmedConnectionId)
+      return
     }
     if (
       envelope.source !== undefined &&
@@ -206,7 +206,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       // Rebind the resolved stable key so a new session cannot inherit retired observation order.
       this.observations.rebind(paneKey)
     }
-    const previousStatus = this.readStatusRowToComplete(paneKey)
+    const previousStatus = this.state.lastStatusByPaneKey.get(paneKey)
     let acceptedCompactCompletion = false
     if (hookEventName === 'PreCompact' || hookEventName === 'PostCompact') {
       // PreCompact alone proves no completed compact, including on older peers.
@@ -263,7 +263,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       env: envelope.env,
       expectedEnv: this.env
     })
-    const event = this.withRelayUserEndedSessionReports(envelope, {
+    const event: IncomingAgentHookEvent = {
       ...envelopeFields,
       ...hostTurnEnd,
       ...remoteRootProof,
@@ -293,7 +293,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         envelope.shedFields
       ),
       payload: normalizedPayload
-    })
+    }
     this.recordCurrentAuthorityObservation(event)
     const tasks = this.state.claudeRunningNonAgentTasksByPaneKey
     this.applyNormalizedStatus(

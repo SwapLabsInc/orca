@@ -98,11 +98,9 @@ it('applies Pi changes from a restarted relay only to the row the desktop holds 
     model: 'm-3'
   })
 
-  // A dismissed row stays gone. LOCAL: only its resume identity is kept (#30), and the post leaves that as it was.
+  // A dismissed row stays gone.
   desktop.clearPaneState(PANE)
-  const dismissed = desktop.getStatusSnapshotForPane(PANE)[0]
-  expect(dismissed).toMatchObject({ providerSessionOnly: true })
-  expect(await post(update('child-2'))).toEqual(dismissed)
+  expect(await post(update('child-2'))).toBeUndefined()
 })
 
 it('refreshes the row without restarting its turn or losing the identity it is matched by', async () => {

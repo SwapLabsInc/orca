@@ -33,7 +33,6 @@ import {
   withPrefetchedAntigravityTranscriptReads,
   type PrefetchedAntigravityTranscriptReads
 } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
-import type { RelayUserEndedSessionReporter } from './agent-hook-user-ended-session'
 
 const MAX_SPOOL_BACKLOG = 1024
 const CLAUDE_TOOL_HOOK_EVENTS = new Set([
@@ -188,8 +187,6 @@ type RelayHookSpoolHost = {
   onIgnoredDshHook?: (body: unknown, env?: string, version?: string) => void
   isPaneSurfaceRetired: (paneKey: string) => boolean
   getAgentLaunchToken: (paneKey: string) => string | undefined
-  /** LOCAL: reads a spooled hook that may say the user ended its Claude session. */
-  userEndedSessions?: RelayUserEndedSessionReporter
 }
 
 export function ingestRelayHookSpoolRecord(
@@ -220,9 +217,6 @@ export function ingestRelayHookSpoolRecord(
         ? host.providerNormalization.normalize(state, source, body, env, options)
         : normalizeHookPayload(state, source, body, env, options)
     )
-    if (!event || event.agentPresence?.ended) {
-      host.userEndedSessions?.report({ ...host, state, env }, source, body, true)
-    }
     if (event) {
       host.apply(event, source, hookBodyEnv(body), hookBodyVersion(body), {
         isReplay: true,

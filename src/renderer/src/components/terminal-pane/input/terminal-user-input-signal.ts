@@ -1,5 +1,4 @@
 import type { Terminal } from '@xterm/xterm'
-import { isXtermMouseReport } from './pointer/terminal-pointer-input-sequences'
 
 // Public onData mixes typing/paste/mouse with synthetic query replies; only the private core user-input signal preserves provenance.
 type TerminalWithCoreUserInput = {
@@ -29,11 +28,6 @@ export function subscribeToTerminalUserInput(
   } catch {
     return null
   }
-}
-
-/** Keystrokes, IME and paste. xterm flags mouse reports as user input too, so they are told apart by shape. */
-export function isRealUserTerminalInput(data: string, wasUserInput: boolean): boolean {
-  return wasUserInput && !isXtermMouseReport(data)
 }
 
 /** Preserve xterm's input provenance across deferred PTY forwarding. */

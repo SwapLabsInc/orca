@@ -19,7 +19,6 @@ import {
   relayHookRootAcquisition,
   type RelayHookAdmissionOptions
 } from '../status/agent-hook-event-admission'
-import type { RelayUserEndedSessionReporter } from './agent-hook-user-ended-session'
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { withPrefetchedAntigravityTranscriptReads } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
 import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
@@ -48,8 +47,6 @@ export async function handleRelayHookRequest(
     ingestTmuxHook?: (source: AgentHookSource, body: unknown) => Promise<boolean>
     retryScheduler: AgentHookResultRetryScheduler
     transportInterference: ReturnType<typeof createHookTransportInterferenceTracker>
-    /** LOCAL: reads a hook that may say the user ended its Claude session, before its exit applies. */
-    userEndedSessions?: RelayUserEndedSessionReporter
   }
 ): Promise<void> {
   if (req.method !== 'POST') {
@@ -141,10 +138,6 @@ export async function handleRelayHookRequest(
           : normalize()
     } finally {
       antigravityPrefetch?.release()
-    }
-    // Why first: the host must retire a user-ended session before the owner's exit reaches it.
-    if (!event || event.agentPresence?.ended) {
-      options.userEndedSessions?.report(options, source, hookBody)
     }
     if (source === 'muse' && !event) {
       options.retryScheduler.rearmIgnoredMuseHook(hookBody)

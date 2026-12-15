@@ -22,8 +22,6 @@ type DaemonEndpointLifecycleOptions = {
   log: DaemonFileLog
   isServing: () => boolean
   onOwnershipLost: () => void
-  /** A live incumbent the launcher handed the endpoint over from; see publishDaemonEndpoint. */
-  handedOverEndpoint?: DaemonSocketIdentity | null
 }
 
 export class DaemonEndpointLifecycle {
@@ -121,13 +119,8 @@ export class DaemonEndpointLifecycle {
   }
 
   async publish(bindPath: string, options?: { isCancelled?: () => boolean }): Promise<void> {
-    const { socketPath, tokenPath, pidPath, launchNonce, token, handedOverEndpoint } = this.options
-    const outcome = await publishDaemonEndpoint(
-      bindPath,
-      socketPath,
-      probeSocketConnect,
-      handedOverEndpoint ?? null
-    )
+    const { socketPath, tokenPath, pidPath, launchNonce, token } = this.options
+    const outcome = await publishDaemonEndpoint(bindPath, socketPath, probeSocketConnect)
     if (options?.isCancelled?.()) {
       this.abandonBindPath(bindPath)
       return

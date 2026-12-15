@@ -86,7 +86,7 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       return {}
     }
     const rows = this.getAgentProviderSessionRowsForPaneFn?.(stablePaneKey) ?? []
-    const hookRecord = stored
+    const fromHookRows = stored
       ? null
       : // Resume the hook store's conversation, never replay the pane's original launch.
         hookRowPaneResumeRecord({
@@ -96,11 +96,6 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
             (candidate) => candidate.id === tab.parentTabId
           )
         })
-    // SwapLabs #30: a hook-row resume follows the host's terminal-loss rules; one it refuses is a plain shell.
-    const fromHookRows = hookRecord && this.admitHostPaneAgentResume(tab, hookRecord)
-    if (hookRecord && !fromHookRows) {
-      return {}
-    }
     // Why last, and only with no provider row at all: a host that lost its own state (#9827) still
     // resumes what the opening client saved, but any row it holds (relayed, ineligible) outranks it.
     const fromHint =

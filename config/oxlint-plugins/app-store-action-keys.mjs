@@ -122,7 +122,7 @@ const ACTION_KEY_LIST = [
   'patchProjectIssueOrPr patchProjectRowContent patchProjectRowIssueType patchWorkItem pinFile',
   'pinTab prefetchLinearIssues prefetchWorkItems prefetchWorktreeCreateBase',
   'previewDragActiveTab probeUnprobedRuntimeEnvironments pruneCommitMessageGenerationRecords',
-  'pruneLastVisitedTimestamps prunePullRequestGenerationRecords',
+  'pruneLastVisitedTimestamps prunePullRequestGenerationRecords pruneSleepingAgentSessions',
   'pullBranch purgeStaleRuntimeHostState purgeWorktreeTerminalState pushBranch',
   'queuePaneAccountRestarts queueTabInitialCwd queueTabIssueCommandSplit queueTabStartupCommand',
   'readJiraStatus readLocalAgentInventory readLocalAgentInventoryRefusal readOnScreenAttention',

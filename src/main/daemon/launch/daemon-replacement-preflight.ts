@@ -6,7 +6,6 @@ import {
   relaxAdoptedDaemonScopeTasksMax
 } from '../process-scopes/daemon-scope-tasks-max'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
-import * as staleDrain from './daemon-drain-preflight'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
 import {
@@ -56,7 +55,7 @@ type ReplacementPreflightOptions = {
 }
 
 export async function prepareDaemonReplacement(
-  options: ReplacementPreflightOptions & staleDrain.StaleDaemonDrain
+  options: ReplacementPreflightOptions
 ): Promise<DaemonProcessHandle | null> {
   const {
     runtimeDir,
@@ -122,10 +121,6 @@ export async function prepareDaemonReplacement(
         recoveryDeadlineMs
       )
       if (liveSessionCount !== 0) {
-        // Why drain first: fresh terminals keep daemon persistence instead of the local fallback.
-        if (await staleDrain.drainSeveredImageDaemon(options)) {
-          return null
-        }
         console.warn(
           liveSessionCount === null
             ? '[daemon] Keeping daemon whose AppImage files are gone because live session state could not be verified'
@@ -198,12 +193,6 @@ export async function prepareDaemonReplacement(
           }
           // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
           if (handover?.status !== 'incumbent-exited') {
-            // Why only a stale bundle: a different app path alone does not show a different build,
-            // and each drain leaves one more daemon running until its sessions end.
-            if (stalePackagedBundle && (await staleDrain.drainStaleBundle(options, incumbentPid))) {
-              // Nothing to kill: the fresh daemon's launch completes the hand-over.
-              return null
-            }
             console.warn(
               `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
             )

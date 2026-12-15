@@ -401,6 +401,35 @@ jobs:
       - name: Verify the fork packaging identity
         run: node config/scripts/verify-swaplabs-packaging.mjs
 
+      # Why: upstream's Wayland clipboard image installs from mirrors.mit.edu alone, so an outage there fails both Linux legs.
+      - name: Use Ubuntu's own archives when the build image's mirror is down
+        run: |
+          context=native/wayland-clipboard
+          if docker build "$context"; then
+            exit 0
+          fi
+          if ! grep -q 'mirrors\.mit\.edu' "$context/Dockerfile"; then
+            echo "::error::The Wayland clipboard image did not build, and its Dockerfile names no mirror this step can replace."
+            exit 1
+          fi
+          echo "::warning::The Wayland clipboard image did not build; retrying with Ubuntu's own archives in place of mirrors.mit.edu."
+          sed -i -E \
+            -e 's#https?://mirrors\.mit\.edu/ubuntu-ports([^-[:alnum:]_]|$)#http://ports.ubuntu.com/ubuntu-ports\1#g' \
+            -e 's#https?://mirrors\.mit\.edu/ubuntu([^-[:alnum:]_]|$)#http://archive.ubuntu.com/ubuntu\1#g' \
+            "$context/Dockerfile"
+          if grep -q 'mirrors\.mit\.edu' "$context/Dockerfile"; then
+            echo "::error::The Dockerfile still names mirrors.mit.edu after the rewrite."
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            if docker build "$context"; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::The Wayland clipboard image did not build from Ubuntu's own archives either; the build output above has the cause."
+          exit 1
+
       - name: Build app
         run: pnpm build:release
 

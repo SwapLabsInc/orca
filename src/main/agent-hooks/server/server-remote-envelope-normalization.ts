@@ -63,10 +63,6 @@ export type RemoteAgentStatusEnvelope = {
   /** Fields shed to fit the relay frame; validate before restoration. */
   shedFields?: unknown
   claudeRunningNonAgentTask?: unknown
-  /** Set on a relay's notice that the user ended the pane's Claude session; it carries no status. */
-  userEndedSessionId?: unknown
-  /** The relay reports user-ended sessions, so its rows may be resumed after terminal loss. */
-  reportsUserEndedSessions?: unknown
   /** Producing peer capabilities; absent on older peers, which use legacy defaults. */
   advertisedAgentStatusCapabilities?: readonly string[]
   statusUnavailable?: unknown
