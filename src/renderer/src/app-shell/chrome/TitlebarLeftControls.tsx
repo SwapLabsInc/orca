@@ -22,7 +22,7 @@ import { showWorkspaceListThen } from '../../components/app-rail/app-rail-naviga
 import { selectAppRailVisible } from '../../components/app-rail/app-rail-layout'
 import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
 import type { AppChromeLayout } from './use-app-chrome-layout'
-import { useTitlebarAppVersion } from './titlebar-app-version'
+import { useTitlebarAppName } from './titlebar-app-version'
 import {
   registerTitlebarSidebarToggle,
   unregisterTitlebarSidebarToggle
@@ -108,11 +108,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const leftSidebarShortcutLabel = useShortcutLabel('sidebar.left.toggle')
   const historyBackShortcutLabel = useShortcutLabel('worktree.history.back')
   const historyForwardShortcutLabel = useShortcutLabel('worktree.history.forward')
-  const appVersion = useTitlebarAppVersion()
-  const appName = t('auto.App.5096cbbc86', 'Forca{{value0}} (SwapLabs{{value1}})', {
-    value0: appVersion ? ` ${appVersion.upstream}` : '',
-    value1: appVersion?.revision ? `/${appVersion.revision}` : ''
-  })
+  const appName = useTitlebarAppName()
   const [appNameMenuOpen, setAppNameMenuOpen] = useState(false)
   const hasOpenedAppNameMenu = useLatchedOpen(appNameMenuOpen)
   // Owned reference for focus fallbacks (the app rail), instead of a shared CSS-class query.

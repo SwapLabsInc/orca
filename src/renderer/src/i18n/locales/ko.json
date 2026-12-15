@@ -2442,7 +2442,7 @@
       "df1d56bf87": "워크스페이스 셸에 오류가 발생했습니다.",
       "9e0b441a91": "오른쪽 사이드바 표시/숨기기",
       "e81217c1b7": "앱 이름 숨기기",
-      "5096cbbc86": "Forca{{value0}} (SwapLabs{{value1}})",
+      "5096cbbc86": "Orca",
       "8b0b8eb54f": "애플리케이션 메뉴",
       "caea5b51b9": "지금 다시 시작",
       "0a9e810705": "다시 시작할 때까지 변경사항이 저장되지 않습니다. 이전 탭은 디스크에 안전합니다.",
@@ -13894,9 +13894,7 @@
           "olderThanClient": "이 앱보다 오래된 버전",
           "pinnedUpdateUnsupportedHelp": "이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Orca를 한 번 업데이트하세요.",
           "updatesDisabledByPolicyHelp": "팀에서 Orca 업데이트를 비활성화했습니다.",
-          "oldOrcadUpdateHelp": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다.",
-          "managedByDeploymentHelp": "이 서버의 업데이트는 배포 환경에서 관리됩니다.",
-          "howToUpdate": "업데이트 방법"
+          "oldOrcadUpdateHelp": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca 어디에서든 http(s) 링크를 내장 브라우저에서 엽니다. 로그인 페이지와 {{shortcut}}은(는) 항상 시스템 브라우저를 사용합니다.",

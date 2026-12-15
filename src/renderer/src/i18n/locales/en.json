@@ -3504,7 +3504,7 @@
       "df1d56bf87": "The workspace shell hit an error.",
       "9e0b441a91": "Toggle right sidebar",
       "e81217c1b7": "Hide App Name",
-      "5096cbbc86": "Forca{{value0}} (SwapLabs{{value1}})",
+      "5096cbbc86": "Orca",
       "8b0b8eb54f": "Application menu",
       "caea5b51b9": "Restart now",
       "0a9e810705": "Changes won't be saved until restart. Your previous tabs are safe on disk.",
@@ -14954,9 +14954,7 @@
           "devBuildHelp": "This server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Update Orca on the server host.",
           "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.",
-          "olderThanClient": "Older than this app",
-          "managedByDeploymentHelp": "Updates for this server are managed by its deployment.",
-          "howToUpdate": "How to update"
+          "olderThanClient": "Older than this app"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
@@ -35517,26 +35515,5 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
-  },
-  "teamclaudeLeaderboard": {
-    "rawTotal": "{{tokens}} raw tokens, cache reads included",
-    "updated": "Updated {{age}}",
-    "stale": "Stale",
-    "title": "TeamClaude today",
-    "empty": "No usage today yet",
-    "ariaLabel": "TeamClaude leaderboard",
-    "person": "Person",
-    "freshTokens": "Fresh",
-    "outputTokens": "Output",
-    "rankUp": "Up from #{{rank}}",
-    "rankDown": "Down from #{{rank}}",
-    "ahead": "{{tokens}} ahead",
-    "behind": "{{tokens}} behind #{{rank}}",
-    "tied": "tied for #{{rank}}",
-    "notRanked": "No usage today",
-    "leader": "{{person}} leads with {{tokens}}",
-    "rank": "#{{rank}} of {{of}} today",
-    "selfTokens": "{{tokens}} tokens",
-    "unavailable": "Leaderboard unavailable"
   }
 }

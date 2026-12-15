@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 
 export function getRemoteServerUpdatePhaseLabel(
   phase: RemoteServerUpdatePhase,
@@ -123,10 +124,7 @@ export function getRemoteServerManualUpdateHelp(
   t: Translate = translate
 ): string {
   if (getRemoteServerManualUpdateHelpUrl(entry)) {
-    return t(
-      'auto.components.settings.RemoteServerUpdateStatus.managedByDeploymentHelp',
-      'Updates for this server are managed by its deployment.'
-    )
+    return swapLabsString(t, 'serverUpdateManagedByDeployment')
   }
   if (entry.managedOverSsh) {
     return t(
@@ -215,7 +213,7 @@ export function RemoteServerManualUpdateHelpLink({
         className="h-auto align-baseline"
         onClick={() => void window.api.shell.openUrl(helpUrl)}
       >
-        {t('auto.components.settings.RemoteServerUpdateStatus.howToUpdate', 'How to update')}
+        {swapLabsString(t, 'serverUpdateHowToUpdate')}
       </Button>
     </>
   )

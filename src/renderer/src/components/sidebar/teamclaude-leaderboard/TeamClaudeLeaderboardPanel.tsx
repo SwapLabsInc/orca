@@ -1,7 +1,8 @@
 import { ChevronUp, CloudOff } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { formatTokens } from '@/components/stats/usage-formatters'
-import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { cn } from '@/lib/class-names'
 import { TeamClaudeLeaderboardBoard } from './TeamClaudeLeaderboardBoard'
 import {
@@ -20,41 +21,35 @@ type OkView = Extract<TeamClaudeLeaderboardView, { kind: 'ok' }>
 
 const SECTION_CLASS = 'shrink-0 border-t border-worktree-sidebar-border px-2 py-1'
 
-function sectionLabel(): string {
-  return translate('teamclaudeLeaderboard.ariaLabel', 'TeamClaude leaderboard')
-}
-
-function gapLabel(gap: TeamClaudeLeaderboardGap): string {
+function gapLabel(t: Translate, gap: TeamClaudeLeaderboardGap): string {
   switch (gap.kind) {
     case 'leading':
-      return translate('teamclaudeLeaderboard.ahead', '{{tokens}} ahead', {
-        tokens: formatTokens(gap.tokens)
-      })
+      return swapLabsString(t, 'leaderboardAhead', { tokens: formatTokens(gap.tokens) })
     case 'behind':
-      return translate('teamclaudeLeaderboard.behind', '{{tokens}} behind #{{rank}}', {
+      return swapLabsString(t, 'leaderboardBehind', {
         tokens: formatTokens(gap.tokens),
         rank: gap.rank
       })
     case 'tied':
-      return translate('teamclaudeLeaderboard.tied', 'tied for #{{rank}}', { rank: gap.rank })
+      return swapLabsString(t, 'leaderboardTied', { rank: gap.rank })
   }
 }
 
-function standingLines(view: OkView): { headline: string; detail: string | null } {
+function standingLines(t: Translate, view: OkView): { headline: string; detail: string | null } {
   const { snapshot } = view
   if (!snapshot.self) {
     const leader = snapshot.entries[0]
     return {
-      headline: translate('teamclaudeLeaderboard.notRanked', 'No usage today'),
+      headline: swapLabsString(t, 'leaderboardNotRanked'),
       detail: leader
-        ? translate('teamclaudeLeaderboard.leader', '{{person}} leads with {{tokens}}', {
+        ? swapLabsString(t, 'leaderboardLeader', {
             person: leader.person,
             tokens: formatTokens(leader.tokens)
           })
         : null
     }
   }
-  const headline = translate('teamclaudeLeaderboard.rank', '#{{rank}} of {{of}} today', {
+  const headline = swapLabsString(t, 'leaderboardRank', {
     rank: snapshot.self.rank,
     of: snapshot.self.of
   })
@@ -62,25 +57,24 @@ function standingLines(view: OkView): { headline: string; detail: string | null 
   if (!selfEntry) {
     return { headline, detail: null }
   }
-  const tokens = translate('teamclaudeLeaderboard.selfTokens', '{{tokens}} tokens', {
+  const tokens = swapLabsString(t, 'leaderboardSelfTokens', {
     tokens: formatTokens(selfEntry.tokens)
   })
   const gap = getTeamClaudeLeaderboardGap(snapshot.entries, selfEntry)
-  return { headline, detail: gap ? `${tokens} · ${gapLabel(gap)}` : tokens }
+  return { headline, detail: gap ? `${tokens} · ${gapLabel(t, gap)}` : tokens }
 }
 
 function UnavailableLine({ message }: { message: string }): React.JSX.Element {
+  const t = useTranslate()
   return (
-    <section aria-label={sectionLabel()} className={SECTION_CLASS}>
+    <section aria-label={swapLabsString(t, 'leaderboardAriaLabel')} className={SECTION_CLASS}>
       <div
         data-teamclaude-leaderboard="unavailable"
         className="flex min-w-0 items-start gap-2 px-1 py-0.5 text-2xs text-muted-foreground"
       >
         <TeamClaudeLeaderboardTrophy rank={null} />
         <span className="min-w-0">
-          <span className="block truncate">
-            {translate('teamclaudeLeaderboard.unavailable', 'Leaderboard unavailable')}
-          </span>
+          <span className="block truncate">{swapLabsString(t, 'leaderboardUnavailable')}</span>
           <span className="block break-words text-3xs">{message}</span>
         </span>
       </div>
@@ -97,13 +91,14 @@ export function TeamClaudeLeaderboardPanel({
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   if (view.kind === 'unavailable') {
     return <UnavailableLine message={view.message} />
   }
-  const { headline, detail } = standingLines(view)
+  const { headline, detail } = standingLines(t, view)
   const stale = view.staleSince !== null
   return (
-    <section aria-label={sectionLabel()} className={SECTION_CLASS}>
+    <section aria-label={swapLabsString(t, 'leaderboardAriaLabel')} className={SECTION_CLASS}>
       <Collapsible open={expanded} onOpenChange={onExpandedChange}>
         {/* Opens upward so the row stays put above the toolbar. */}
         <CollapsibleContent animation="height">
@@ -125,9 +120,7 @@ export function TeamClaudeLeaderboardPanel({
                 {stale ? (
                   <>
                     <CloudOff className="size-3 shrink-0 text-status-warning" aria-hidden="true" />
-                    <span className="sr-only">
-                      {translate('teamclaudeLeaderboard.stale', 'Stale')}
-                    </span>
+                    <span className="sr-only">{swapLabsString(t, 'leaderboardStale')}</span>
                   </>
                 ) : null}
               </span>

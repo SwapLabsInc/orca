@@ -2442,7 +2442,7 @@
       "df1d56bf87": "工作区界面遇到错误",
       "9e0b441a91": "切换右侧边栏",
       "e81217c1b7": "隐藏应用名称",
-      "5096cbbc86": "Forca{{value0}} (SwapLabs{{value1}})",
+      "5096cbbc86": "Orca",
       "8b0b8eb54f": "应用菜单",
       "caea5b51b9": "立即重启",
       "0a9e810705": "重新启动之前不会保存更改，你以前的选项卡在磁盘上是安全的",
@@ -13894,9 +13894,7 @@
           "olderThanClient": "版本低于此应用",
           "pinnedUpdateUnsupportedHelp": "此服务器版本过旧，无法执行你团队的更新策略。请在服务器上更新一次 Orca，以启用自动更新。",
           "updatesDisabledByPolicyHelp": "你的团队已禁用 Orca 更新。",
-          "oldOrcadUpdateHelp": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。",
-          "managedByDeploymentHelp": "此服务器的更新由其部署管理。",
-          "howToUpdate": "如何更新"
+          "oldOrcadUpdateHelp": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 内置浏览器中打开 Orca 各处的 http(s) 链接。登录页面和 {{shortcut}} 始终使用系统浏览器",

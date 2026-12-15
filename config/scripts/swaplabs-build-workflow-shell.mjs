@@ -4,21 +4,13 @@ import { join } from 'node:path'
 import { parse } from 'yaml'
 import { runProcess } from '@orca/process-host'
 
-// LOCAL: what the fork build workflow's contract tests share — the parsed
-// workflow, step lookups, and a runner that executes one step's bash against a
-// mocked `gh` the way the hourly preflight test does, so the decision logic is
-// exercised rather than eyeballed.
+// LOCAL: what the fork build workflow's tests share: the parsed workflow, a step lookup, and a
+// runner that executes one step's bash against a stand-in `gh`.
 
-export const WORKFLOW_TEXT = readFileSync(
-  new URL('../../.github/workflows/swaplabs-build.yml', import.meta.url),
-  'utf8'
+export const { jobs } = parse(
+  readFileSync(new URL('../../.github/workflows/swaplabs-build.yml', import.meta.url), 'utf8')
 )
-// Comments may name what is deliberately absent; only real references count.
-export const WORKFLOW_CODE = WORKFLOW_TEXT.replace(/^\s*#.*$/gm, '')
-export const workflow = parse(WORKFLOW_TEXT)
-export const jobs = workflow.jobs
 export const stepNamed = (job, name) => job.steps.find((step) => step.name === name)
-export const stepIndex = (job, name) => job.steps.findIndex((step) => step.name === name)
 
 // The mac leg's steps run under the runner's /bin/bash 3.2; point this at such a
 // binary to run the contract under it instead of the host's bash.
