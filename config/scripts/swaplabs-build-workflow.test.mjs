@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { swapLabsTagToVersion } from '../../src/shared/updater/swaplabs-release'
 import {
   WORKFLOW_CODE,
   jobs,
@@ -17,12 +18,17 @@ const runSteps = (job) => job.steps.filter((step) => typeof step.run === 'string
 const commandsOf = (job) => job.steps.map((step) => step.run ?? step.with?.command ?? '').join('\n')
 const REPO_GUARD = "github.repository == 'SwapLabsInc/orca'"
 const GITHUB_HOSTED_RUNNER = /^(ubuntu|macos)-/
+// The one condition that makes a run a test build: a push, to a test branch.
+const TEST_BUILD = "github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fork-test/')"
+// What SwapLabsInc/SwapLabs's pin automation accepts as a fork release tag.
+const PIN_TAG_PATTERN =
+  /^swaplabs-v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?\+[0-9]{12}(\.[0-9A-Za-z]+)*$/
 
 describe('swaplabs fork build triggers and guards', () => {
-  it('builds on pushes to swaplabs/main and on a forced dispatch only', () => {
+  it('builds on pushes to swaplabs/main or a test branch, and on a forced dispatch only', () => {
     const triggers = workflow.on ?? workflow[true]
     expect(Object.keys(triggers).sort()).toEqual(['push', 'workflow_dispatch'])
-    expect(triggers.push).toEqual({ branches: ['swaplabs/main'] })
+    expect(triggers.push).toEqual({ branches: ['swaplabs/main', 'fork-test/**'] })
     expect(Object.keys(triggers.workflow_dispatch.inputs)).toEqual(['force'])
     expect(triggers.workflow_dispatch.inputs.force.type).toBe('boolean')
     expect(workflow.env.FORK_BRANCH).toBe('swaplabs/main')
@@ -48,7 +54,10 @@ describe('swaplabs fork build triggers and guards', () => {
   })
 
   it('serialises runs so version stamps never collide and a publish is never cut off', () => {
-    expect(workflow.concurrency).toEqual({ group: 'swaplabs-build', 'cancel-in-progress': false })
+    expect(workflow.concurrency).toEqual({
+      group: `\${{ ${TEST_BUILD} && format('swaplabs-test-build-{0}', github.ref) || 'swaplabs-build' }}`,
+      'cancel-in-progress': false
+    })
   })
 
   it('uses GitHub-hosted runners only and has no Windows leg', () => {
@@ -437,5 +446,175 @@ describe('swaplabs fork build draft cleanup', () => {
     const gone = await runWorkflowShell(discard.run, { mock, env: { TAG: 't', IS_DRAFT: '' } })
     expect(gone.exitCode).toBe(0)
     expect(gone.stdout).not.toContain('deleted')
+  })
+})
+
+// A push to fork-test/** builds that branch through the same legs and checks, and leaves a draft.
+// What must hold: a real build is untouched, and a test build can never reach an installed build.
+describe('swaplabs fork test build', () => {
+  const pushed = '9876543210'.repeat(4)
+  const testEnv = {
+    SWAPLABS_TEST_BUILD: 'true',
+    GITHUB_SHA: pushed,
+    GITHUB_REF_NAME: 'fork-test/single-source-updater',
+    GITHUB_RUN_ID: '4242',
+    GITHUB_RUN_ATTEMPT: '2'
+  }
+  const stampMinutes = (output) => {
+    const [, year, month, day, hour, minute] = output
+      .match(/^version=.*-swaplabs\.(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/m)
+      .map(Number)
+    return Date.UTC(year, month - 1, day, hour, minute) / 60_000
+  }
+
+  it('is a push to a test branch and nothing else, so a dispatch from one is still a real build', () => {
+    expect(workflow.env.SWAPLABS_TEST_BUILD).toBe(`\${{ ${TEST_BUILD} }}`)
+    expect(workflow.env.SWAPLABS_TEST_TAG_PREFIX).toBe('fork-test-')
+    expect(workflow.env.SWAPLABS_TEST_TAG_PREFIX.startsWith(workflow.env.SWAPLABS_TAG_PREFIX)).toBe(
+      false
+    )
+  })
+
+  it('builds the pushed commit and is never skipped as already built', async () => {
+    const freshness = stepNamed(
+      jobs.preflight,
+      'Check whether swaplabs/main moved since the last fork build'
+    )
+    const mock = `gh() {
+      case "$*" in
+        "api repos/SwapLabsInc/orca/git/ref/heads/swaplabs/main "*) echo "${'abcdef0123'.repeat(4)}" ;;
+        "api repos/SwapLabsInc/orca/git/ref/heads/main "*) echo "${'0123456789'.repeat(4)}" ;;
+        *) return 1 ;;
+      esac
+    }`
+    const result = await runWorkflowShell(freshness.run, {
+      mock,
+      env: { ...testEnv, FORCED: 'false' }
+    })
+    expect(result.exitCode, `${result.stdout} ${result.stderr}`).toBe(0)
+    expect(result.output).toBe(
+      `head_sha=${pushed}\nmirror_sha=${'0123456789'.repeat(4)}\nshould_build=true\n`
+    )
+  })
+
+  // Why a day back: the newest published fork build must be an update for a test build.
+  it('stamps its version 24 hours before a real build of the same base, under a tag no reader takes for a release', async () => {
+    const identity = stepNamed(jobs.preflight, 'Compute the fork build identity')
+    const mock = `gh() {
+      case "$*" in
+        "release list "*) echo "9.8.8-swaplabs.209912312359" ;;
+        "api repos/SwapLabsInc/orca/git/matching-refs/tags/v "*) printf 'v9.8.6\\nv9.8.7\\n' ;;
+        *) return 1 ;;
+      esac
+    }`
+    const test = await runWorkflowShell(identity.run, { mock, env: testEnv })
+    expect(test.exitCode, `${test.stdout} ${test.stderr}`).toBe(0)
+    const real = await runWorkflowShell(identity.run, {
+      mock: mock.replace('9.8.8-swaplabs.209912312359', ''),
+      env: {}
+    })
+    expect(real.output).toMatch(/^tag=swaplabs-v9\.8\.8\+\d{12}$/m)
+    // The two runs are moments apart, so a minute boundary may fall between them.
+    expect(
+      Math.abs(stampMinutes(real.output) - stampMinutes(test.output) - 24 * 60)
+    ).toBeLessThanOrEqual(1)
+
+    const version = test.output.match(/^version=(.*)$/m)[1]
+    expect(version).toMatch(/^9\.8\.8-swaplabs\.\d{12}$/)
+    const tag = test.output.match(/^tag=(.*)$/m)[1]
+    expect(tag).toBe(`fork-test-${version}-run4242.2`)
+    expect(tag).not.toMatch(PIN_TAG_PATTERN)
+    expect(swapLabsTagToVersion(tag)).toBeNull()
+    expect(test.output).toMatch(
+      /^name=TEST build of fork-test\/single-source-updater at [0-9a-f]{7}$/m
+    )
+  })
+
+  it("leaves a real build's draft notes as they were and marks a test build's", async () => {
+    const draft = stepNamed(jobs.draft, 'Create the draft release')
+    const mock = `gh() { printf '%s\\n' "$@"; }`
+    const env = { TAG: 't', NAME: 'n', VERSION: 'v', SHA: pushed, MIRROR_SHA: '' }
+    const real = await runWorkflowShell(draft.run, { mock, env })
+    expect(real.stdout).toContain(
+      '--draft\n--notes\nSwapLabs fork build `v` of `swaplabs/main` at commit `987654321098`.'
+    )
+    expect(real.stdout).not.toContain('TEST')
+    const test = await runWorkflowShell(draft.run, { mock, env: { ...env, ...testEnv } })
+    expect(test.stdout).toContain('--draft\n--notes\n**TEST build, not a release.**')
+    expect(test.stdout).toContain(
+      'SwapLabs fork build `v` of `fork-test/single-source-updater` at commit `987654321098`.'
+    )
+  })
+
+  it('cannot publish, prune or notify', async () => {
+    const flip = stepNamed(jobs.publish, 'Publish the verified release')
+    expect(flip.if).toBe("env.SWAPLABS_TEST_BUILD != 'true'")
+    // Everything after the flip, and the devvms wake-up, hangs on the flip having run.
+    const after = jobs.publish.steps.slice(
+      stepIndex(jobs.publish, 'Publish the verified release') + 1
+    )
+    expect(after.map((step) => step.name)).toEqual([
+      'Prune old fork releases',
+      'Delete old test drafts'
+    ])
+    for (const step of after) {
+      expect(step.if).toBe("steps.publish_live.outcome == 'success'")
+    }
+    expect(jobs.publish.outputs.published).toBe(
+      "${{ steps.publish_live.outcome == 'success' && 'true' || 'false' }}"
+    )
+    expect(jobs['notify-devvms'].if).toBe("needs.publish.outputs.published == 'true'")
+    expect(jobs['notify-build'].if).toContain(`!(${TEST_BUILD})`)
+
+    // Even with its condition bypassed, the flip refuses a tag that is not a fork release's.
+    const mock = `gh() { echo "gh $*"; }`
+    const refused = await runWorkflowShell(flip.run, {
+      mock,
+      env: { TAG: 'fork-test-9.8.8-swaplabs.202612141700-run4242.2', NAME: 'TEST build' }
+    })
+    expect(refused.exitCode).not.toBe(0)
+    expect(refused.stdout).not.toContain('gh release edit')
+    const published = await runWorkflowShell(flip.run, {
+      mock,
+      env: { TAG: 'swaplabs-v9.8.8+202612151700', NAME: 'n' }
+    })
+    expect(published.exitCode).toBe(0)
+    expect(published.stdout).toContain(
+      'gh release edit swaplabs-v9.8.8+202612151700 --repo SwapLabsInc/orca --draft=false --prerelease --title n'
+    )
+  })
+
+  it('deletes only old test drafts, after a real publish, and never fails that build', async () => {
+    const prune = stepNamed(jobs.publish, 'Delete old test drafts')
+    expect(prune.run).toContain(
+      '.isDraft and (.tagName | startswith(\\"$SWAPLABS_TEST_TAG_PREFIX\\"))'
+    )
+    expect(prune.run).toContain('(now - $SWAPLABS_TEST_RETAIN_DAYS * 86400)')
+    expect(prune.run.match(/gh release delete[^\n]*/)[0]).not.toContain('--cleanup-tag')
+    expect(workflow.env.SWAPLABS_TEST_RETAIN_DAYS).toBe(7)
+    const mock = `gh() {
+      case "$*" in
+        "release list "*) [ "$LIST_FAILS" = 1 ] && return 1; printf '%s\\n' $LISTED ;;
+        "release delete "*) echo "deleted $3"; [ "$DELETE_FAILS" != 1 ] ;;
+        *) return 1 ;;
+      esac
+    }`
+    const run = (env) =>
+      runWorkflowShell(prune.run, {
+        mock,
+        env: { LISTED: '', LIST_FAILS: '0', DELETE_FAILS: '0', ...env }
+      })
+    const listed = await run({
+      LISTED: 'fork-test-9.8.8-swaplabs.202612011700-run1.1 swaplabs-v9.8.8+202612011700 v9.8.7'
+    })
+    expect(listed.exitCode).toBe(0)
+    expect(listed.stdout.match(/^deleted .*$/gm)).toEqual([
+      'deleted fork-test-9.8.8-swaplabs.202612011700-run1.1'
+    ])
+    for (const env of [{ LIST_FAILS: '1' }, { LISTED: 'fork-test-x', DELETE_FAILS: '1' }]) {
+      const failed = await run(env)
+      expect(failed.exitCode).toBe(0)
+      expect(failed.stdout).toContain('::warning::')
+    }
   })
 })

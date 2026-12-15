@@ -42,6 +42,10 @@ export async function runWorkflowShell(script, { env = {}, mock }) {
         UPSTREAM_REPO: 'stablyai/orca',
         SWAPLABS_TAG_PREFIX: 'swaplabs-v',
         SWAPLABS_RETAIN_COUNT: '30',
+        // What the workflow-level env holds on a real build; a test-build case overrides it.
+        SWAPLABS_TEST_BUILD: 'false',
+        SWAPLABS_TEST_TAG_PREFIX: 'fork-test-',
+        SWAPLABS_TEST_RETAIN_DAYS: '7',
         ...env
       }
     })

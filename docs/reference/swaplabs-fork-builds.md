@@ -14,6 +14,8 @@ skill, and the manual build procedure in `orca-fork-ops`.
 runs on every push to `swaplabs/main`. A mirror sync ends with a push there, so a
 sync is a build. The workflow only runs when `github.repository` is
 `SwapLabsInc/orca`, like upstream's release workflows only run on `stablyai/orca`.
+A push to a `fork-test/**` branch runs it too, as a [test build](#test-builds)
+that never becomes a release.
 
 Runs are serialised in one concurrency group: a burst of pushes collapses to the
 newest queued run, and a run that is already uploading is never cancelled. The
@@ -373,6 +375,54 @@ To build by hand, follow `orca-fork-ops` §2. Its `ORCA_LOCAL_BUILD_VERSION` is 
 makes the result a fork build that updates from the fork; a hand build without it
 is upstream's app. Add `-c.publish.owner=SwapLabsInc` to the electron-builder call
 and run the packaging check with `--packaged` on the result.
+
+## Test builds
+
+A test build runs a branch through the whole pipeline before it reaches
+`swaplabs/main`, and gives a signed build to try on one machine. Start one by
+pushing the branch under `fork-test/`:
+
+```sh
+git push swaplabs HEAD:refs/heads/fork-test/<name>
+```
+
+Only a push starts one; a `workflow_dispatch` from such a branch is still a real
+build of `swaplabs/main`. A test build differs from a real one in these ways and
+no others:
+
+- It builds the pushed commit, and is never skipped as already built.
+- Its version is stamped 24 hours in the past, in the same form
+  (`<base>-swaplabs.<stamp>`). The newest published fork build is therefore an
+  update for it, provided that build has the same base or a later one and was
+  built after the stamp. A test build is never newer than a real build of the
+  same day.
+- Its artifacts go into a draft release titled `TEST build of <branch> at <sha>`,
+  under the tag name `fork-test-<version>-run<run id>.<attempt>`. The draft is
+  never published, so no git tag exists for it and no installed build is offered
+  it: a draft is in neither the feed nor the release list other accounts see, and
+  the tag name is not a fork release tag for the updater or for the devvms pin.
+- The flip to live, the prune, the devvms wake-up and the Slack note are skipped.
+- It runs in a concurrency group of its own per branch, apart from real builds.
+
+Every leg and check is the real one: the packaging identity, the packaged-app
+check, both Linux manifests and their version, and the macOS signing, manifest and
+download-back verification with the fork's own material.
+
+The artifacts are on the draft, visible to accounts with write access under
+**Releases → Drafts**, or:
+
+```sh
+gh release download <tag> --repo SwapLabsInc/orca --pattern 'orca-macos-arm64.dmg'
+```
+
+A test build whose Linux legs fail discards its own draft. One that built keeps
+it: the next real build deletes test drafts older than 7 days. To remove one
+sooner, and the branch with it:
+
+```sh
+gh release delete <tag> --repo SwapLabsInc/orca --yes
+git push swaplabs --delete fork-test/<name>
+```
 
 ## First-run checklist
 
