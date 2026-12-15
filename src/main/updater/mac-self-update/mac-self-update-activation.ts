@@ -7,7 +7,7 @@ import {
   getMacSelfUpdateSignatureName,
   getMacSelfUpdateZipName
 } from '../../../shared/updater/mac-self-update-assets'
-import { isSwapLabsVersion } from '../../../shared/updater/swaplabs-release'
+import { isSwapLabsBuild, isSwapLabsVersion } from '../../../shared/updater/swaplabs-release'
 import { getMainHttpClient } from '../../network/http-client'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
@@ -74,7 +74,10 @@ export function getMacSelfUpdateSupport(): MacSelfUpdateSupport {
 
 /** The manifest that says whether a release is installable by this engine, or null when electron-updater's decides. */
 export function macSelfUpdateReleaseManifest(): string | null {
-  return getMacSelfUpdateSupport().supported ? getMacSelfUpdateManifestName(process.arch) : null
+  // Why the version first: a build that is not the fork's never consults this installer.
+  return isSwapLabsBuild() && getMacSelfUpdateSupport().supported
+    ? getMacSelfUpdateManifestName(process.arch)
+    : null
 }
 
 /**
