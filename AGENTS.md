@@ -61,6 +61,10 @@ If changing code around `git`, `gh`, source-control, or review behavior read [`d
 
 # SwapLabs Fork
 
+## CI runners
+
+Some pull request jobs run on the organisation's self-hosted runners. Never write `swaplabs-ci-trusted` by hand: edit `POOL_JOBS` and run `node config/scripts/swaplabs-ci-pool.mjs --write`, also after a sync conflict in a `runs-on` line. See [`docs/reference/swaplabs-ci-pool.md`](./docs/reference/swaplabs-ci-pool.md).
+
 ## Code Review Rules
 
 ### Upstream sync pull requests
