@@ -58,8 +58,6 @@ export type DaemonChildSpawnOptions = {
   spawnAdmission?: 'observe' | 'enforce'
   /** Defaults to 10 s; a cold first exec on Windows can need longer. */
   startupTimeoutMs?: number
-  /** `<dev>:<ino>` of a live incumbent this launch drains rather than replaces (daemon-drain.ts). */
-  handedOverEndpoint?: string
   /** Linux: the helper that execs the outermost command with only stdio and the IPC fd. */
   fdClosingExec?: string
   /** Resolved `orca-terminal-host` path passed to external Bun AOT daemons (which lack Electron's resourcesPath). */
@@ -80,8 +78,7 @@ export function buildDaemonScriptArgs(
     entryPath,
     appImage,
     extractedGeneration,
-    macosLoginSessionWatch,
-    handedOverEndpoint
+    macosLoginSessionWatch
   } = options
   if (!pidPath.trim() || !launchNonce.trim()) {
     throw new Error('Daemon launch requires non-empty pidPath and launchNonce')
@@ -104,7 +101,6 @@ export function buildDaemonScriptArgs(
     spawnerExecPath,
     ...(macosLoginSessionWatch ? ['--login-session-watch'] : []),
     ...(options.spawnAdmission === 'enforce' ? [TERMINAL_SPAWN_ADMISSION_ARG, 'enforce'] : []),
-    ...(handedOverEndpoint ? ['--handed-over-endpoint', handedOverEndpoint] : []),
     ...daemonLogArgs()
   ]
 }

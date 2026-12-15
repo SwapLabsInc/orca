@@ -1,4 +1,3 @@
-import type { DaemonSocketIdentity } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { TerminalHostOptions } from '../terminal-host/terminal-host-options'
 import type { TerminalSpawnAdmissionMode } from '../admission/terminal-spawn-admission-mode'
@@ -11,8 +10,6 @@ export type DaemonServerOptions = {
   launchNonce?: string
   startedAtMs?: number
   publishEndpointOwnership?: (targetPidPath?: string) => void
-  /** A live incumbent the launcher handed the endpoint over from; see publishDaemonEndpoint. */
-  handedOverEndpoint?: DaemonSocketIdentity
   entryPath?: string
   appVersion?: string
   spawnerExecPath?: string

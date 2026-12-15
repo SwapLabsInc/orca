@@ -62,45 +62,41 @@ function readCurrentDaemonIdentity(): DaemonEndpointIdentity | null {
   return provider ? getCurrentDaemonAdapter(provider).getDaemonIdentity() : null
 }
 
-// Why the owner rides along: a drained daemon shares the current one's protocol version, so the
-// version no longer identifies which adapter holds a session.
-type OwnedDaemonSession = DaemonSessionInfo & { owner: DaemonPtyAdapter }
-// Why: the adapter is main-only state and must not cross IPC with the listing.
-const withoutOwner = ({ owner: _owner, ...session }: OwnedDaemonSession): DaemonSessionInfo =>
-  session
-
 // A generation that failed to list may still own sessions, so its silence is not "none".
 async function listSessionsOfEveryAdapter(
   adapters: DaemonPtyAdapter[]
-): Promise<{ sessions: OwnedDaemonSession[]; unlistedAdapters: Set<DaemonPtyAdapter> }> {
+): Promise<{ sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }> {
   const results = await Promise.allSettled(
     adapters.map(async (adapter) => {
       const sessions = await adapter.listSessions()
-      return sessions.map<OwnedDaemonSession>((s) => ({
+      return sessions.map<DaemonSessionInfo>((s) => ({
         ...s,
-        protocolVersion: adapter.protocolVersion,
-        owner: adapter
+        protocolVersion: adapter.protocolVersion
       }))
     })
   )
   return {
     sessions: results.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])),
-    unlistedAdapters: new Set(adapters.filter((_, index) => results[index].status === 'rejected'))
+    unlistedVersions: new Set(
+      adapters
+        .filter((_, index) => results[index].status === 'rejected')
+        .map((adapter) => adapter.protocolVersion)
+    )
   }
 }
 
 // With no adapter (failed startup) or a held newer-build daemon, unlisted sessions can survive.
 function listedEveryGeneration(
   adapters: DaemonPtyAdapter[],
-  unlistedAdapters: Set<DaemonPtyAdapter>
+  unlistedVersions: Set<number>
 ): boolean {
-  return adapters.length > 0 && unlistedAdapters.size === 0 && !isHoldingForNewerProtocolDaemon()
+  return adapters.length > 0 && unlistedVersions.size === 0 && !isHoldingForNewerProtocolDaemon()
 }
 
 // The owner manages their own sessions; a teammate's own terminals are not theirs to list or kill.
 async function collectOwnerSessions(
   adapters: DaemonPtyAdapter[]
-): Promise<{ sessions: OwnedDaemonSession[]; unlistedAdapters: Set<DaemonPtyAdapter> }> {
+): Promise<{ sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }> {
   const listed = await listSessionsOfEveryAdapter(adapters)
   return { ...listed, sessions: listed.sessions.filter((s) => !isTeammatePty(s.sessionId)) }
 }
@@ -115,8 +111,8 @@ export async function confirmNoDaemonSessionsRemain(): Promise<boolean> {
   }
   const pollDeadline = Date.now() + POLL_WINDOW_MS
   do {
-    const { sessions, unlistedAdapters } = await listSessionsOfEveryAdapter(adapters)
-    if (sessions.length === 0 && listedEveryGeneration(adapters, unlistedAdapters)) {
+    const { sessions, unlistedVersions } = await listSessionsOfEveryAdapter(adapters)
+    if (sessions.length === 0 && listedEveryGeneration(adapters, unlistedVersions)) {
       return true
     }
     await sleep(POLL_INTERVAL_MS)
@@ -206,7 +202,7 @@ export function registerDaemonManagementHandlers(
     'pty:management:listSessions',
     async (): Promise<{ sessions: DaemonSessionInfo[]; degraded: boolean }> => {
       const { sessions } = await collectOwnerSessions(getDaemonAdapters())
-      return { sessions: sessions.map(withoutOwner), degraded: isDaemonDegraded() }
+      return { sessions, degraded: isDaemonDegraded() }
     }
   )
 
@@ -221,10 +217,10 @@ export function registerDaemonManagementHandlers(
     }> => {
       const adapters = getDaemonAdapters()
       // Exclude panes respawned after the user requested killAll.
-      const { sessions: initial, unlistedAdapters } = await collectOwnerSessions(adapters)
+      const { sessions: initial, unlistedVersions } = await collectOwnerSessions(adapters)
       const initialIds = new Set(initial.map((s) => s.sessionId))
       const initialCount = initial.length
-      const incomplete = listedEveryGeneration(adapters, unlistedAdapters)
+      const incomplete = listedEveryGeneration(adapters, unlistedVersions)
         ? {}
         : { listingIncomplete: true }
 
@@ -235,8 +231,13 @@ export function registerDaemonManagementHandlers(
       // Each session owns its kill ladder; one rejection must not abort the others.
       await Promise.allSettled(
         initial.map(async (session) => {
+          // Current and legacy protocol versions must remain distinct to route to the owning adapter.
+          const owner = adapters.find((a) => a.protocolVersion === session.protocolVersion)
+          if (!owner) {
+            return
+          }
           // Legacy/future adapters may use immediate; stuck sessions are reported by remainingCount.
-          await session.owner.shutdown(session.sessionId, { immediate: true }).catch(() => {})
+          await owner.shutdown(session.sessionId, { immediate: true }).catch(() => {})
         })
       )
 
@@ -252,7 +253,8 @@ export function registerDaemonManagementHandlers(
             .filter(
               (session) =>
                 remainingOriginalIds.has(session.sessionId) &&
-                (polled.unlistedAdapters.has(session.owner) || listedIds.has(session.sessionId))
+                (polled.unlistedVersions.has(session.protocolVersion) ||
+                  listedIds.has(session.sessionId))
             )
             .map((session) => session.sessionId)
         )
@@ -286,8 +288,12 @@ export function registerDaemonManagementHandlers(
       if (!match) {
         return { success: false }
       }
+      const owner = adapters.find((a) => a.protocolVersion === match.protocolVersion)
+      if (!owner) {
+        return { success: false }
+      }
       try {
-        await match.owner.shutdown(args.sessionId, { immediate: true })
+        await owner.shutdown(args.sessionId, { immediate: true })
         return { success: true }
       } catch {
         return { success: false }

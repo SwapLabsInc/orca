@@ -13,14 +13,7 @@ import {
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
 import {
-  listDaemonDrainSlots,
-  readDaemonDrainSlotIdentity,
-  removeDeadDaemonDrainSlot
-} from '../../launch/daemon-drain'
-import { readDaemonEndpointEntryIdentity } from '../../endpoint/publication/daemon-endpoint-ownership'
-import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
-  PROTOCOL_VERSION,
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
 import { tryCrossProtocolDaemonHandover } from '../../launch/daemon-live-handover'
@@ -157,7 +150,7 @@ export async function createLegacyDaemonAdapters(
   }
   // Preserve old-protocol sessions without respawning into new code and environment semantics.
   // Cleanup history so a later protocol reusing the session ID cannot restore stale scrollback.
-  const adapters = remaining.map(
+  return remaining.map(
     ({ socketPath, tokenPath, pidPath, protocolVersion }) =>
       new DaemonPtyAdapter({
         socketPath,
@@ -169,51 +162,4 @@ export async function createLegacyDaemonAdapters(
         historyPath
       })
   )
-  return [...adapters, ...(await createDrainedDaemonAdapters(runtimeDir, historyPath))]
-}
-
-/**
- * Daemons drained for a newer bundle keep their live sessions until those end; like legacy ones
- * they never respawn. A slot whose daemon is proven gone is removed; one that cannot be classified
- * is left for the next launch, never dropped.
- */
-async function createDrainedDaemonAdapters(
-  runtimeDir: string,
-  historyPath: string
-): Promise<DaemonPtyAdapter[]> {
-  const adapters: DaemonPtyAdapter[] = []
-  // Why by inode: a name aliasing one already registered (the current endpoint, after a drain a
-  // killed launch never finished, or another slot) is the same daemon, and registering it twice
-  // would report every session twice and leave its owner unresolvable.
-  const seen = [readDaemonEndpointEntryIdentity(getDaemonSocketPath(runtimeDir))]
-  for (const slot of listDaemonDrainSlots(runtimeDir)) {
-    const identity = readDaemonDrainSlotIdentity(slot)
-    if (
-      identity &&
-      seen.some((other) => other?.dev === identity.dev && other.ino === identity.ino)
-    ) {
-      continue
-    }
-    const speaksProtocol =
-      slot.protocolVersion === PROTOCOL_VERSION ||
-      PREVIOUS_DAEMON_PROTOCOL_VERSIONS.some((version) => version === slot.protocolVersion)
-    if (!speaksProtocol || !(await probeSocket(slot.socketPath))) {
-      await removeDeadDaemonDrainSlot(slot)
-      continue
-    }
-    adapters.push(
-      new DaemonPtyAdapter({
-        socketPath: slot.socketPath,
-        tokenPath: slot.tokenPath,
-        pidPath: slot.pidPath,
-        profileScope: runtimeDir,
-        runtimeDir,
-        protocolVersion: slot.protocolVersion,
-        historyPath,
-        draining: true
-      })
-    )
-    seen.push(identity)
-  }
-  return adapters
 }
