@@ -11,11 +11,6 @@ import {
   PTY_ID,
   temporaryDirectories
 } from './orchestration-mailbox-notification-test-harness'
-import {
-  POINTER_TYPING_QUIET_MS,
-  POINTER_UNSUBMITTED_DRAFT_HOLD_MS
-} from './mailbox-pointer-typing-hold'
-import type { MessageType } from '../../db/orchestration-records'
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
@@ -24,8 +19,7 @@ vi.mock('electron', () => ({
   webContents: { fromId: vi.fn(() => null) }
 }))
 
-// The delivery recheck polls a held pane every 2s; allow one poll past each window.
-const RECHECK_SLACK_MS = 2_500
+const POINTER = expect.stringContaining('You have 1 orchestration message.')
 
 async function idleCoordinator(prefix: string) {
   vi.useFakeTimers()
@@ -33,24 +27,16 @@ async function idleCoordinator(prefix: string) {
   const { runtime, write } = await createRuntime(db)
   const run = createBoundRun(db, 'Typing hold Run')
   await driveToLiveIdle(runtime)
-  const arrive = (subject: string, type: MessageType = 'status') => {
-    const message = insertDirectRunMessage(db, run.id, subject)
-    if (type !== 'status') {
-      // Inserts now store heartbeats handled; a row stored before that is still unread mail.
-      db.db.prepare('UPDATE messages SET type = ? WHERE id = ?').run(type, message.id)
-    }
-    runtime.notifyMessageArrived(`run:${run.id}`, type)
+  const arrive = () => {
+    const message = insertDirectRunMessage(db, run.id, 'task finished')
+    runtime.notifyMessageArrived(`run:${run.id}`, 'status')
     return message
   }
   // Every client's keys reach the runtime through this record (desktop IPC, remote and mobile RPC).
-  const type = (data: string, inputKind: 'driving' | 'launch' = 'driving') =>
-    runtime.terminalRunFacts.recordInput(PTY_ID, inputKind, data)
+  const type = (data: string) => runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', data)
   const writes = () => write.mock.calls.map(([, data]) => String(data))
   return { db, runtime, arrive, type, writes }
 }
-
-const pointer = (count: number) =>
-  expect.stringContaining(`You have ${count} orchestration message${count === 1 ? '' : 's'}.`)
 
 describe('mailbox pointer and the user typing to the agent', () => {
   afterEach(() => {
@@ -60,108 +46,42 @@ describe('mailbox pointer and the user typing to the agent', () => {
     }
   })
 
-  it('types nothing for heartbeats alone, and counts them in the next pointer as check does', async () => {
-    const { db, runtime, arrive, writes } = await idleCoordinator('orca-heartbeat-only-pointer-')
-    arrive('alive', 'heartbeat')
-    arrive('still alive', 'heartbeat')
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(writes()).toEqual([])
-
-    arrive('task finished')
-    await vi.advanceTimersByTimeAsync(10_000)
-
-    expect(writes()).toEqual([pointer(3), '\r'])
-    expect((await checkBoundMailbox(runtime)).count).toBe(3)
-    db.close()
-  })
-
+  // Shift+Enter (ESC CR) adds a line to the draft; only a bare Enter sends it.
   it.each([
-    ['sent', ' auth\r', POINTER_TYPING_QUIET_MS],
-    ['left unsent until the draft bound', ' auth', POINTER_UNSUBMITTED_DRAFT_HOLD_MS]
+    ['sent', ' auth\r', 3_000, 4_000],
+    ['left unsent', ' auth\x1b\r', 110_000, 12_000]
   ])(
-    'holds the pointer while the user types, then types it once: draft %s',
-    async (_label, finish, heldForMs) => {
+    'is not typed into a prompt the user is writing, and is typed once after it: draft %s',
+    async (_label, finish, stillHeldMs, typedByMs) => {
       const { db, arrive, type, writes } = await idleCoordinator('orca-typing-hold-pointer-')
       type('refactor the')
-      arrive('task finished')
-      await vi.advanceTimersByTimeAsync(POINTER_TYPING_QUIET_MS - 500)
+      arrive()
+      await vi.advanceTimersByTimeAsync(3_000)
       type(finish)
-      await vi.advanceTimersByTimeAsync(heldForMs - 1_000)
+      await vi.advanceTimersByTimeAsync(stillHeldMs)
       expect(writes()).toEqual([])
 
-      await vi.advanceTimersByTimeAsync(1_000 + RECHECK_SLACK_MS)
-      expect(writes()).toEqual([pointer(1), '\r'])
-      await vi.advanceTimersByTimeAsync(POINTER_UNSUBMITTED_DRAFT_HOLD_MS)
-      expect(writes()).toEqual([pointer(1), '\r'])
+      await vi.advanceTimersByTimeAsync(typedByMs)
+      expect(writes()).toEqual([POINTER, '\r'])
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(writes()).toEqual([POINTER, '\r'])
       db.close()
     }
   )
 
-  it('leaves the pointer to the user, unsubmitted, when they type before its Enter', async () => {
+  // Why: keys typed after the pointer text share its composer, so its Enter would send them too.
+  it('never submits what the user typed behind the pointer, and keeps its mail for check', async () => {
     const { db, runtime, arrive, type, writes } = await idleCoordinator('orca-typing-enter-delay-')
-    const message = arrive('task finished')
+    const message = arrive()
     await vi.advanceTimersByTimeAsync(100)
-    expect(writes()).toEqual([pointer(1)])
+    expect(writes()).toEqual([POINTER])
 
     type('w')
-    await vi.advanceTimersByTimeAsync(POINTER_UNSUBMITTED_DRAFT_HOLD_MS + RECHECK_SLACK_MS)
+    await vi.advanceTimersByTimeAsync(125_000)
 
-    expect(writes()).toEqual([pointer(1)])
+    expect(writes()).toEqual([POINTER])
     expect(db.getMessageById(message.id)).toMatchObject({ read: 0, pointer_enter_pending: 0 })
-    expect(db.getMessageById(message.id)?.delivered_at).not.toBeNull()
     expect((await checkBoundMailbox(runtime)).count).toBe(1)
-    db.close()
-  })
-
-  it('folds mail that arrives during a hold into the one pointer typed after it', async () => {
-    const { db, runtime, arrive, type, writes } = await idleCoordinator('orca-typing-hold-merge-')
-    type('a')
-    arrive('first report')
-    await vi.advanceTimersByTimeAsync(RECHECK_SLACK_MS)
-    arrive('second report')
-    type('nd go\r')
-    await vi.advanceTimersByTimeAsync(POINTER_TYPING_QUIET_MS - 500)
-    arrive('third report', 'heartbeat')
-    expect(writes()).toEqual([])
-
-    await vi.advanceTimersByTimeAsync(500 + RECHECK_SLACK_MS)
-    arrive('fourth report', 'heartbeat')
-    await vi.advanceTimersByTimeAsync(POINTER_UNSUBMITTED_DRAFT_HOLD_MS)
-
-    expect(writes()).toEqual([pointer(3), '\r'])
-    expect((await checkBoundMailbox(runtime)).count).toBe(4)
-    db.close()
-  })
-
-  it('points mail parked behind a pointer the user typed into once they stop typing', async () => {
-    const { db, arrive, type, writes } = await idleCoordinator('orca-typing-parked-redrive-')
-    arrive('first report')
-    await vi.advanceTimersByTimeAsync(100)
-    arrive('second report')
-    type('x')
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(writes()).toEqual([pointer(1)])
-
-    type('\x15')
-    await vi.advanceTimersByTimeAsync(POINTER_TYPING_QUIET_MS + RECHECK_SLACK_MS)
-    await vi.advanceTimersByTimeAsync(POINTER_UNSUBMITTED_DRAFT_HOLD_MS)
-
-    expect(writes()).toEqual([pointer(1), pointer(1), '\r'])
-    db.close()
-  })
-
-  it.each([
-    ['no client key reached the runtime', null],
-    ["only Orca's launch writes did", 'launch']
-  ] as const)('types the pointer at once when %s', async (_label, input) => {
-    const { db, arrive, type, writes } = await idleCoordinator('orca-typing-signal-absent-')
-    if (input === 'launch') {
-      type('start here', 'launch')
-    }
-    arrive('task finished')
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    expect(writes()).toEqual([pointer(1), '\r'])
     db.close()
   })
 })

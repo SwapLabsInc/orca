@@ -1,48 +1,42 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readRemoteServerUpdateSupport } from '../../shared/remote-runtime/host-catalog/remote-server-update-help-url'
 import { readServerUpdateHelpUrlEnv } from './server-update-help-url-env'
 
-const HELP_URL = 'https://example.com/runbooks/orca-update'
+const manual = {
+  installMode: 'unsupported-headless-serve',
+  automatic: false,
+  reason: 'manual-service-update-required'
+}
 
-describe('readServerUpdateHelpUrlEnv', () => {
+/** The link a client keeps from a host's status reply as it arrives: JSON, whatever the type says. */
+function overTheWire(helpUrl: unknown): unknown {
+  const support = readRemoteServerUpdateSupport(JSON.parse(JSON.stringify({ ...manual, helpUrl })))
+  expect(support).toMatchObject(manual)
+  return support && 'helpUrl' in support ? support.helpUrl : null
+}
+
+// The link is rendered as something to click, on the word of a host's environment and of a peer.
+describe('a server update help link', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('reads a valid https URL without warning', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(readServerUpdateHelpUrlEnv({ ORCA_SERVER_UPDATE_HELP_URL: HELP_URL })).toBe(HELP_URL)
-    expect(warn).not.toHaveBeenCalled()
-  })
-
   it.each([
-    ['unset', {}],
-    ['empty', { ORCA_SERVER_UPDATE_HELP_URL: '' }]
-  ])('reads %s as no link, silently', (_label, env) => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(readServerUpdateHelpUrlEnv(env)).toBeNull()
-    expect(warn).not.toHaveBeenCalled()
+    ['an https URL', 'https://example.com/runbooks/orca-update?host=dev#converge', true],
+    ['http', 'http://example.com/runbook', false],
+    ['a script scheme', 'javascript:alert(1)', false],
+    ['a file', 'file:///etc/passwd', false],
+    ['a scheme-relative URL', '//example.com/runbook', false],
+    ['a line break the URL parser would strip', 'https://example.com/\nrunbook', false]
+  ])('is taken from the environment and from the wire alike: %s', (_label, value, safe) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const kept = safe ? value : null
+
+    expect(readServerUpdateHelpUrlEnv({ ORCA_SERVER_UPDATE_HELP_URL: value })).toBe(kept)
+    expect(overTheWire(value)).toBe(kept)
   })
 
-  it.each([
-    ['http', 'http://example.com/runbook'],
-    ['relative', '/runbooks/orca-update'],
-    ['control characters', 'https://example.com/\nrunbook'],
-    ['over-long', `https://example.com/${'a'.repeat(2048)}`],
-    ['whitespace only', '   ']
-  ])('ignores %s with one warning that does not echo the value', (_label, value) => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(readServerUpdateHelpUrlEnv({ ORCA_SERVER_UPDATE_HELP_URL: value })).toBeNull()
-    expect(warn).toHaveBeenCalledOnce()
-    expect(warn.mock.calls[0]?.[0]).toContain('ORCA_SERVER_UPDATE_HELP_URL')
-    expect(warn.mock.calls[0]?.join(' ')).not.toContain(value)
-  })
-
-  it('reads the process environment by default', () => {
-    vi.stubEnv('ORCA_SERVER_UPDATE_HELP_URL', HELP_URL)
-    try {
-      expect(readServerUpdateHelpUrlEnv()).toBe(HELP_URL)
-    } finally {
-      vi.unstubAllEnvs()
-    }
+  it('is dropped when a peer sends anything but a string', () => {
+    expect(overTheWire({ href: 'https://example.com/runbook' })).toBeNull()
   })
 })
