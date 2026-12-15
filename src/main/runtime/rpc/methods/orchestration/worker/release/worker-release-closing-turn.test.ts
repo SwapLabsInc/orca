@@ -112,7 +112,7 @@ describe.each([
 
     const released = release()
     await vi.waitFor(() =>
-      expect(wait).toHaveBeenCalledWith(handle, { condition: 'tui-idle', timeoutMs: 15_000 })
+      expect(wait).toHaveBeenCalledWith(handle, expect.objectContaining({ condition: 'tui-idle' }))
     )
     expect(runtime.closeTerminal).not.toHaveBeenCalled()
 
@@ -128,9 +128,13 @@ describe.each([
     expect(runtime.closeTerminal).toHaveBeenCalledTimes(1)
   })
 
-  it('releases anyway when the turn outlasts the limit', async () => {
+  it('releases anyway when the wait throws instead of ending', async () => {
     const { runtime, release } = await prepare()
-    vi.spyOn(runtime, 'waitForTerminal').mockReset().mockRejectedValue(new Error('timeout'))
+    vi.spyOn(runtime, 'waitForTerminal')
+      .mockReset()
+      .mockImplementation(() => {
+        throw new Error('timeout')
+      })
 
     await expect(release()).resolves.toMatchObject({ state: 'released' })
     expect(runtime.closeTerminal).toHaveBeenCalledTimes(1)

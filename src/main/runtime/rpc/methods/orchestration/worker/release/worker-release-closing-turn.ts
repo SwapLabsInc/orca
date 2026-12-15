@@ -22,13 +22,14 @@ async function awaitWorkerClosingTurn(
   if (!(await runtime.isTerminalRunningAgent(terminalHandle).catch(() => false))) {
     return
   }
-  // A timeout or a vanished handle ends the wait; the release's identity checks judge what is left.
-  await runtime
-    .waitForTerminal(terminalHandle, {
+  try {
+    await runtime.waitForTerminal(terminalHandle, {
       condition: 'tui-idle',
       timeoutMs: WORKER_RELEASE_CLOSING_TURN_TIMEOUT_MS
     })
-    .catch(() => {})
+  } catch {
+    // A timeout or a vanished handle ends the wait; the release's identity checks judge what is left.
+  }
 }
 
 export async function awaitClosingTurnForMode(
