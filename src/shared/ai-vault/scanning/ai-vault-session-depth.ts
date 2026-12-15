@@ -1,13 +1,9 @@
 import { aiVaultSessionInScope, createAiVaultScopeCwdMatcher } from './ai-vault-scope-cwd-match'
-import type {
-  AiVaultListArgs,
-  AiVaultListResult,
-  AiVaultSessionDepth
-} from '../contracts/ai-vault-types'
+import type { AiVaultListArgs, AiVaultListResult } from '../contracts/ai-vault-types'
 
 export const DEFAULT_AI_VAULT_SCAN_LIMIT = 1000
 
-export type { AiVaultSessionDepth }
+export type AiVaultSessionDepth = number | 'unlimited'
 
 export function requestedAiVaultSessionDepth(
   args?: Pick<AiVaultListArgs, 'limit' | 'unlimited'>
@@ -60,9 +56,6 @@ export function truncateAiVaultListResult(
   return {
     ...result,
     sessions,
-    // The narrowing bound is now the one this answer was actually cut to. An `unchanged` marker
-    // carries no answer to bound, so it stays exactly as the host sent it.
-    ...(result.unchanged ? {} : { appliedSessionDepth: depth }),
     ...(sessions.length !== result.sessions.length ? { fingerprint: undefined } : {})
   }
 }

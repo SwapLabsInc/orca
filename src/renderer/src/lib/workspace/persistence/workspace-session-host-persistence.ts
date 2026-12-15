@@ -23,7 +23,6 @@ import {
   type HostSessionSlices,
   type HostIdByWorktreeId
 } from './workspace-session-host-split'
-import { sleepingOriginSplitOptions } from './sleeping-record-origin-routing'
 import {
   buildWorktreeIdByTabId,
   extendWorktreeIdByTabId
@@ -112,23 +111,12 @@ export function splitWorkspaceSessionForWrite(
   const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
   const slices = splitByHost(payload, hostIdByWorktreeId, {
     worktreeIdByTabId,
-    emptyContainerHostIds,
-    ...sleepingOriginSplitOptions(payload, state)
+    emptyContainerHostIds
   })
   attachHostSessionShadow(slices, state.contestedHostWorkspaceSessions, routing.claims, mode)
   return withoutTeammateViewSlices(slices)
 }
 
-/** KNOWN LIMITATION, deliberately unfixed: a patch names only the hosts this split routes rows to,
- *  so once the LAST row of a keyed field leaves a non-local partition, that partition keeps its
- *  stale copy and the next boot's merge reads it back. Emitting `{ field: {} }` to close that gap
- *  is what an earlier revision did, and it cannot be made safe: a field-level patch replaces the
- *  whole record, and this renderer's view of a partition is incomplete by construction — the boot
- *  merge PARKS rows it declines to adopt, and main's own migrations rewrite the same field. Such a
- *  clear therefore deletes resume handles nobody here ever saw, which docs/reference/
- *  ssh-execution-boundary.md forbids: leak is the safe direction, never kill. A stale row costs one
- *  resurrected entry the pane's own evidence check discards; a wrong clear is unrecoverable.
- *  Closing it properly needs a key-scoped delete in the persistence API, not a renderer-side guess. */
 export function patchWorkspaceSessionByHost(
   api: SessionApi,
   rawPatch: WorkspaceSessionPatch,

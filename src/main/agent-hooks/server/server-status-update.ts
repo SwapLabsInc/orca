@@ -25,7 +25,6 @@ import { isForeignTurnHook } from './server-foreign-turn-hook'
 import { resolveCancelVerdictLatch } from '../../../shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
 
 import { claimsPaneAfterExit } from './agent-exit-evidence'
-import { readStatusRowsForUpdate } from './server-retained-identity'
 import { resolvedHookAgentType } from './pane-agent-turn-continuity'
 
 export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusRowMutation {
@@ -85,8 +84,11 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     ) {
       this.forgetAgentExit(payload.paneKey)
     }
-    const { stored, previous } = readStatusRowsForUpdate(this.state, payload.paneKey)
-    const rowBefore = mutationBefore ?? stored
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
+    const previous = this.state.lastStatusByPaneKey.get(payload.paneKey) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    const rowBefore = mutationBefore ?? previous
     if (
       previous?.paneSleep &&
       !rootContext.acquired &&
@@ -120,7 +122,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     const connectionClearWatermark = terminalOwnedPayload.connectionId
       ? this.connectionTimestampWatermarkById.get(terminalOwnedPayload.connectionId)
       : undefined
-    const restoredStatusWatermark = stored?.restoredUnconfirmed ? stored.receivedAt : undefined
+    const restoredStatusWatermark = previous?.restoredUnconfirmed ? previous.receivedAt : undefined
     // Delivery ordering and identity freshness must use the same clock across rollback.
     const now = Math.max(
       Date.now(),

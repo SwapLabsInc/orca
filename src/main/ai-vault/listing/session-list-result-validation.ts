@@ -135,13 +135,7 @@ const aiVaultListResultEnvelopeSchema = lazyZodSchema(() =>
         .string()
         .regex(/^[0-9a-f]{64}$/)
         .optional(),
-      unchanged: z.literal(true).optional(),
-      // Absent from a host older than the field, and that absence is the answer: the caller reads it
-      // as "coverage unprovable". A malformed value is the same thing, so it is dropped, not coerced.
-      appliedSessionDepth: z
-        .union([z.literal('unlimited'), z.number().int().positive()])
-        .optional()
-        .catch(undefined)
+      unchanged: z.literal(true).optional()
     })
     .refine(
       (value) =>
@@ -209,9 +203,6 @@ export function parseAiVaultListResult(value: unknown): AiVaultListResult {
     issues,
     scannedAt: envelope.data.scannedAt,
     ...(envelope.data.fingerprint ? { fingerprint: envelope.data.fingerprint } : {}),
-    ...(envelope.data.unchanged ? { unchanged: true as const } : {}),
-    ...(envelope.data.appliedSessionDepth === undefined
-      ? {}
-      : { appliedSessionDepth: envelope.data.appliedSessionDepth })
+    ...(envelope.data.unchanged ? { unchanged: true as const } : {})
   }
 }

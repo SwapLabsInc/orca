@@ -184,10 +184,8 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const nextRunningTask = this.state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
     const nextActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
     this.setClaudeBackgroundEvidence(paneKey, previousRunningTask, previousActiveCron)
-    // Why: an identified owner's SessionEnd also arrives as its exit; only the user's reason
-    // read here keeps that exit from leaving the session resumable after a terminal loss.
-    if (!event || event.agentPresence?.ended || event.paneKey !== paneKey) {
-      return this.withClaudeUserEndedSession(event, body)
+    if (!event || event.paneKey !== paneKey) {
+      return { event }
     }
     // Nested CLIs inherit pane keys; rejected status must not change the owner's background-work gate.
     return {
@@ -201,7 +199,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     source: AgentHookSource,
     aliasedBody: unknown
   ): NormalizedLocalHook['event'] {
-    const normalized = this.normalizeLiveLocalHookPayload(source, aliasedBody)
+    const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
     if (source === 'muse' && !normalized.event) {
       this.rearmIgnoredMuseHook(aliasedBody)
     }
@@ -288,7 +286,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     if (!isAgentHookSource(record.source)) {
       return
     }
-    const normalized = this.normalizeReplayedLocalHookPayload(record.source, body)
+    const normalized = this.normalizeLocalHookPayload(record.source, body, true)
     if (!normalized.event) {
       return
     }

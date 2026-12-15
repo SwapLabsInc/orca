@@ -4,7 +4,7 @@ import {
 } from '../../../shared/agent-hook-listener/listener-state'
 import { paneCacheKeyMatchesTab } from './server-status-identity'
 import { AgentHookServerCleanup, type EndedProcessReconciliationOptions } from './server-cleanup'
-import type { ClearPaneStateOptions, EnrichedAgentHookEventPayload } from './server-types'
+import type { EnrichedAgentHookEventPayload } from './server-types'
 import { releaseAgentExitKey } from './agent-exit-evidence'
 import type { AgentProcessVerdict } from '../../../shared/agent-status/process/agent-process-presence'
 import { paneHasStateClaims } from '../../../shared/agent-hook-listener/pane-state-claims'
@@ -119,8 +119,8 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
     paneKeys: Iterable<string>,
     options?: EndedProcessReconciliationOptions
   ): number {
-    return this.reconcileEndedProcess(paneKeys, options, (key, endedPresence) =>
-      this.clearEndedPaneState(key, options, endedPresence)
+    return this.reconcileEndedProcess(paneKeys, options, (key) =>
+      this.clearPaneState(key, { emitStatusRowMutation: false })
     ).cleared
   }
 
@@ -269,9 +269,16 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
     }
   }
 
-  /** PTY teardown: every live claim of the pane goes. Its resume identity stays, resumable unless
-   *  the caller knows the agent ended before its terminal did. */
-  clearPaneState(paneKey: string, options?: ClearPaneStateOptions): void {
+  clearPaneState(
+    paneKey: string,
+    options?: {
+      emitStatusRowMutation?: boolean
+      preserveTmuxInnerSubjects?: boolean
+      statusUnavailable?: true
+      /** The pane's PTY is retired, not just its agent. */
+      forgetAgentExit?: true
+    }
+  ): void {
     const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
     this.unprovenExits.forget(resolvedPaneKey)
     if (options?.forgetAgentExit) {
@@ -286,7 +293,6 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
       | EnrichedAgentHookEventPayload
       | undefined
     const hadStatus = previousStatus !== undefined
-    const retained = this.retainedPaneIdentity(previousStatus, options)
     this.clearPaneProcessState(resolvedPaneKey)
     clearPaneStatusCacheState(this.state, resolvedPaneKey)
     let clearedAlias = false
@@ -304,10 +310,9 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
     if (clearedAlias) {
       this.notifyPaneKeyAliasPersistenceListener()
     }
-    if (retained) {
-      this.admitRetainedIdentity(retained)
+    if (options?.emitStatusRowMutation !== false) {
+      this.commitStatusRowMutation(previousStatus, undefined)
     }
-    this.commitStatusRowMutation(previousStatus, retained ?? undefined)
     if (hadStatus || authorityChanged) {
       this.runtimeObservedStatusPaneKeys.delete(resolvedPaneKey)
       this.scheduleStatusPersist()

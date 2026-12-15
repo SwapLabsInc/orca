@@ -138,10 +138,6 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
       // Late stale spawn callbacks cannot consume startup now owned by a successor pane.
       return
     }
-    // Why here and not only on a visibility flip: the primary case is a tab that is already
-    // active when Orca opens, which never transitions hidden -> visible. The attempt latch
-    // keeps the two entry points from running twice.
-    void session.attemptAgentResumeRecovery?.()
     // Spend queued startup only after this pane owns a concrete PTY.
     try {
       session.deps.onQueuedStartupSpawned?.()

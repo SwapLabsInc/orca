@@ -3,7 +3,7 @@ import { isInheritedHookStatus } from '../presence/agent-hook-presence-transitio
 import { readHookProcessAdmission } from '../presence/agent-hook-owner-presence'
 import { normalizeAgentStatusPayload } from '../../agent-status/contracts/agent-status-types'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
-import { statusRowToComplete, type AgentHookSource } from '../transport/agent-hook-relay'
+import type { AgentHookSource } from '../transport/agent-hook-relay'
 import {
   canAcceptClaudeCompactCompletion,
   isClaudeCompactCompletionConsumed,
@@ -143,8 +143,7 @@ export function normalizeHookPayload(
   ) {
     return null
   }
-  // Why before the guard: a retained resume identity lends the next agent in the pane nothing.
-  const previousStatus = statusRowToComplete(state.lastStatusByPaneKey.get(paneKey))
+  const previousStatus = state.lastStatusByPaneKey.get(paneKey)
   const agentProcess = readHookAgentProcess(source, record.agentProcess)
   const admissionStatus =
     hasSeparateHookSessionAdmission(source) && options.bindingStatusByPaneKey

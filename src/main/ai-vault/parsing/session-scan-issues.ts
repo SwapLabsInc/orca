@@ -1,7 +1,4 @@
-import {
-  AI_VAULT_SCAN_ISSUE_LIMIT,
-  type AiVaultScanIssue
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultScanIssueText,
   type AiVaultScanIssueText
@@ -10,8 +7,7 @@ import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/ws
 import { errorMessage } from '../../../shared/errors/error-message'
 
 // Bound IPC payloads when an unreachable host produces one issue per transcript.
-// Shared, because a list AT the bound is how a reader tells that issues were dropped.
-export const SCAN_ISSUE_LIMIT = AI_VAULT_SCAN_ISSUE_LIMIT
+export const SCAN_ISSUE_LIMIT = 500
 
 export function recordSessionScanIssue(issues: AiVaultScanIssue[], issue: AiVaultScanIssue): void {
   if (issues.length < SCAN_ISSUE_LIMIT - 1) {

@@ -71,7 +71,7 @@ import {
 import { bindHiddenPaneMode2031Facts } from './emulation/pane-mode-2031-state'
 
 import { installPaneViewportClaim } from './geometry/pane-viewport-claim'
-import { installPtyInputAndAgentResumeRecovery } from './lifecycle/pty-input-and-agent-resume-recovery'
+import { installPtyInputRecovery } from './lifecycle/pty-input-recovery'
 import { installAgentPreReadyTypedDraft } from './startup/agent-pre-ready-typed-draft'
 import { installPtyInputForward } from './input/pty-input-forward'
 import { installPtyResizeForward } from './geometry/pty-resize-forward'
@@ -307,7 +307,7 @@ export function connectPanePty(
   session.deps.paneTransportsRef.current.set(session.pane.id, session.transport)
   installPaneCapabilityReplies(session)
   installPaneViewportClaim(session)
-  installPtyInputAndAgentResumeRecovery(session)
+  installPtyInputRecovery(session)
   installAgentPreReadyTypedDraft(session)
   // Async callbacks may outlive PaneManager; use durable leaf identity and require current transport ownership.
   const isCurrentPaneTransport = (): boolean =>
