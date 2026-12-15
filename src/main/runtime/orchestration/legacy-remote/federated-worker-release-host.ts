@@ -5,6 +5,7 @@ import type {
   WorkerTerminalResourceRow
 } from '../terminal-authority/release/worker-terminal-ownership'
 import {
+  captureWorkerOutputReference,
   releaseCommitFieldsForCapturedArchive,
   releaseCommitFieldsForStoredArchive,
   summarizeWorkerOutputArchive
@@ -19,7 +20,6 @@ import {
 } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
 import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
-import * as closing from '../../rpc/methods/orchestration/worker/release/worker-release-closing-turn'
 import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/worker/output/worker-output'
 import {
   closeStoppedWorkerTerminals,
@@ -36,7 +36,6 @@ type RemoteAttachmentReleaseArgs = {
   attachment: RemoteDispatchAttachmentRow
   observation: Awaited<ReturnType<typeof inspectRemoteAttachment>>
   mode?: 'interactive' | 'recovery'
-  closingTurn?: closing.WorkerClosingTurn
 }
 
 type RemoteReleaseReceipt = WorkerReleaseReceipt & { output?: unknown }
@@ -171,7 +170,7 @@ async function completeRemoteAttachmentRelease(
     const archive = storedArchive
       ? releaseCommitFieldsForStoredArchive(storedArchive)
       : releaseCommitFieldsForCapturedArchive(
-          closing.captureOutputWithClosingTurn(args.closingTurn, {
+          captureWorkerOutputReference({
             runtime,
             terminalHandle: observation.terminal.handle,
             attachedAtMs: orchestrationTimestampToMs(attachment.created_at)

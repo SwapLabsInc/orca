@@ -31,8 +31,7 @@ import {
 import { WorkerTerminalReleaseSingleFlight } from './worker-terminal-release-single-flight'
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { yieldAutoReleaseToWorkingAgent } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-working-yield'
-import { noteClosingTurnInArchive } from './worker-release-closing-turn'
-import { awaitClosingTurnForMode, type ClosingTurnMode } from './worker-release-closing-turn-mode'
+import { awaitClosingTurnForMode, type ClosingTurnMode } from './worker-release-closing-turn'
 import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
 
 export type WorkerReleaseReceipt = {
@@ -108,7 +107,7 @@ async function completeWorkerTerminalReleaseOnce(
     return retainUnproven(db, dispatchId, resource.id)
   }
   // Before the identity checks, so they judge the terminal the closing turn left behind.
-  const closingTurn = await awaitClosingTurnForMode(args, resource.terminal_handle)
+  await awaitClosingTurnForMode(args, resource.terminal_handle)
   const observation = await inspectWorkerTerminal(runtime, db, dispatchId)
   // Use inspectWorkerTerminal's proven live handle, including incarnation-fenced remints.
   const terminalHandle = observation.terminalHandle ?? resource.terminal_handle
@@ -194,9 +193,7 @@ async function completeWorkerTerminalReleaseOnce(
     if ('receipt' in capture) {
       return capture.receipt
     }
-    const { kind, content, ...fields } = releaseCommitFieldsForCapturedArchive(
-      noteClosingTurnInArchive(capture.captured, closingTurn)
-    )
+    const { kind, content, ...fields } = releaseCommitFieldsForCapturedArchive(capture.captured)
     recorded = { kind, content }
     stored = fields
   }
