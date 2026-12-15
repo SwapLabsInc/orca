@@ -3,7 +3,7 @@ import { access, mkdir, mkdtemp, readdir, rm, rmdir } from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import { join } from 'node:path'
 import type { KeyObject } from 'node:crypto'
-import type { ReleaseSource } from '../../../shared/updater/release-sources'
+import { swapLabsDownloadUrlVersion } from '../../../shared/updater/swaplabs-release'
 import {
   MAC_SELF_UPDATE_MAX_MANIFEST_BYTES,
   getMacSelfUpdateManifestName,
@@ -34,7 +34,6 @@ const MAX_SIGNATURE_BYTES = 1024
 export type RunningBundleSignature = { designatedRequirementSha256: string }
 
 export type MacSelfUpdateEngineDependencies = {
-  source: ReleaseSource
   publicKey: KeyObject
   arch: NodeJS.Architecture
   bundleId: string
@@ -50,17 +49,12 @@ export type MacSelfUpdateEngineDependencies = {
   getPid: () => number
 }
 
-type VerifiedOffer = { manifest: MacSelfUpdateManifest; feedUrl: string; manualInstallUrl: string }
+type VerifiedOffer = { manifest: MacSelfUpdateManifest; feedUrl: string }
 type StagedBundle = { appPath: string; manifest: MacSelfUpdateManifest }
 
 /** Why the checksum too: a release cut again keeps its version but is another build. */
 function isSameBuild(a: MacSelfUpdateManifest, b: MacSelfUpdateManifest): boolean {
   return a.version === b.version && a.sha512 === b.sha512
-}
-
-/** The tag's release page: the way out when the in-app path refuses. */
-function toReleasePageUrl(feedUrl: string): string {
-  return feedUrl.replace('/releases/download/', '/releases/tag/')
 }
 
 /**
@@ -182,49 +176,43 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
     if (!feed) {
       throw new MacSelfUpdateError('no-feed', 'No release feed is pinned.')
     }
-    const manualInstallUrl = toReleasePageUrl(feed.url)
-    const withManualUrl = (error: unknown): never => {
-      if (error instanceof MacSelfUpdateError && error.reason !== 'version-not-newer') {
-        throw new MacSelfUpdateError(error.reason, error.message, {
-          ...error.presentation,
-          manualInstallUrl
-        })
-      }
-      throw error
-    }
-    try {
-      const running = await this.deps.readRunningBundleSignature()
-      const manifestName = getMacSelfUpdateManifestName(this.deps.source, this.deps.arch)
-      const [manifestBytes, signatureBytes] = await Promise.all([
-        fetchSmallReleaseAsset(
-          this.deps.fetchAsset,
-          `${feed.url}/${manifestName}`,
-          MAC_SELF_UPDATE_MAX_MANIFEST_BYTES
-        ),
-        fetchSmallReleaseAsset(
-          this.deps.fetchAsset,
-          `${feed.url}/${getMacSelfUpdateSignatureName(manifestName)}`,
-          MAX_SIGNATURE_BYTES
-        )
-      ])
-      const manifest = verifyMacSelfUpdateManifest(
-        manifestBytes,
-        signatureBytes.toString('utf8'),
-        this.deps.publicKey,
-        {
-          source: this.deps.source,
-          arch: this.deps.arch,
-          bundleId: this.deps.bundleId,
-          currentVersion: this.deps.getCurrentVersion(),
-          expectedVersion: feed.expectedVersion ?? null,
-          allowDowngrade: this.allowDowngrade,
-          runningDesignatedRequirementSha256: running.designatedRequirementSha256
-        }
+    const feedVersion = swapLabsDownloadUrlVersion(feed.url)
+    if (feedVersion === null) {
+      throw new MacSelfUpdateError(
+        'feed-not-swaplabs',
+        'This build updates itself through its own installer, which installs only SwapLabs releases. Install any other build by hand.',
+        { retryable: false }
       )
-      return { manifest, feedUrl: feed.url, manualInstallUrl }
-    } catch (error) {
-      return withManualUrl(error)
     }
+    const running = await this.deps.readRunningBundleSignature()
+    const manifestName = getMacSelfUpdateManifestName(this.deps.arch)
+    const [manifestBytes, signatureBytes] = await Promise.all([
+      fetchSmallReleaseAsset(
+        this.deps.fetchAsset,
+        `${feed.url}/${manifestName}`,
+        MAC_SELF_UPDATE_MAX_MANIFEST_BYTES
+      ),
+      fetchSmallReleaseAsset(
+        this.deps.fetchAsset,
+        `${feed.url}/${getMacSelfUpdateSignatureName(manifestName)}`,
+        MAX_SIGNATURE_BYTES
+      )
+    ])
+    const manifest = verifyMacSelfUpdateManifest(
+      manifestBytes,
+      signatureBytes.toString('utf8'),
+      this.deps.publicKey,
+      {
+        arch: this.deps.arch,
+        bundleId: this.deps.bundleId,
+        currentVersion: this.deps.getCurrentVersion(),
+        // Only a pinned build allows a downgrade, and it installs that tag's version or nothing.
+        expectedVersion: this.allowDowngrade ? feedVersion : null,
+        allowDowngrade: this.allowDowngrade,
+        runningDesignatedRequirementSha256: running.designatedRequirementSha256
+      }
+    )
+    return { manifest, feedUrl: feed.url }
   }
 
   /**
@@ -232,7 +220,7 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
    * staging lives there too. Why a real probe: `access` answers from mode bits, and macOS ACLs
    * can still refuse.
    */
-  private async prepareStagingBesideApp(manualInstallUrl: string): Promise<void> {
+  private async prepareStagingBesideApp(): Promise<void> {
     const { paths } = this.deps
     try {
       await access(paths.appPath, fsConstants.W_OK)
@@ -243,7 +231,7 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
       throw new MacSelfUpdateError(
         'app-location-unwritable',
         `Orca cannot replace itself at ${paths.appPath} (${error instanceof Error ? error.message : String(error)}). Download the update from the release page and install it by hand.`,
-        { manualInstallUrl, retryable: false }
+        { retryable: false }
       )
     }
   }
@@ -256,12 +244,12 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
         new MacSelfUpdateError('nothing-staged', 'Check for updates first.')
       )
     }
-    const { manifest, feedUrl, manualInstallUrl } = offer
+    const { manifest, feedUrl } = offer
     const { paths } = this.deps
     const zipPath = join(paths.downloadsDir, manifest.file)
     this.staged = null
     try {
-      await this.prepareStagingBesideApp(manualInstallUrl)
+      await this.prepareStagingBesideApp()
       await downloadVerifiedReleaseZip({
         fetchAsset: this.deps.fetchAsset,
         url: `${feedUrl}/${manifest.file}`,
@@ -305,8 +293,7 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
       if (latest && !isSameBuild(latest.manifest, manifest)) {
         throw new MacSelfUpdateError(
           'offer-superseded',
-          `Orca ${latest.manifest.version} was published while ${manifest.version} was downloading. Download it instead.`,
-          { manualInstallUrl: latest.manualInstallUrl }
+          `Orca ${latest.manifest.version} was published while ${manifest.version} was downloading. Download it instead.`
         )
       }
       this.staged = { appPath: stagedAppPath, manifest }
@@ -316,20 +303,13 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
     } catch (error) {
       await rm(paths.stagingDir, { recursive: true, force: true }).catch(() => undefined)
       await rm(zipPath, { force: true }).catch(() => undefined)
-      const presented =
-        error instanceof MacSelfUpdateError
-          ? new MacSelfUpdateError(error.reason, error.message, {
-              manualInstallUrl,
-              ...error.presentation
-            })
-          : error
       // Why no error event: the state machine's download handler answers this rejection with a
       // fresh check that re-offers the newer build; an error event would put a failure card in front of it.
-      if (isSupersededOfferFailure(presented)) {
+      if (isSupersededOfferFailure(error)) {
         recordUpdaterLifecycle('mac_self_update_download_superseded', { version: manifest.version })
-        throw presented
+        throw error
       }
-      this.fail('download_refused', presented)
+      this.fail('download_refused', error)
     }
   }
 }

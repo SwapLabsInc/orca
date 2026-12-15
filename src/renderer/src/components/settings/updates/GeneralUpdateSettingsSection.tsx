@@ -20,9 +20,6 @@ import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automa
 import { getBuiltInAppIconUrl } from '../appearance/app-icon-urls'
 import { UpdateStatusRow } from './UpdateStatusRow'
 import { getUpdateStatusRowModel } from './update-status-row-model'
-import { isMultiSourceBuild } from '../../../../../shared/updater/release-sources'
-import { ReleaseSourceUpdateRow } from './ReleaseSourceUpdateRow'
-import { ManualInstallPageLink } from './ManualInstallPageLink'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
 import { getCheckForUpdatesSearchEntry } from './updates-search'
@@ -161,29 +158,14 @@ export function GeneralUpdateSettingsSection({
         keywords={getCheckForUpdatesSearchEntry().keywords}
         forceVisible={showAllRows}
       >
-        {isMultiSourceBuild() ? (
-          <ReleaseSourceUpdateRow
-            updateStatus={updateStatus}
-            appVersion={appVersion}
-            showManualRestart={showManualRestart}
-            checkFailed={nextRetainedVersion === null}
-            checksBlocked={updatesDisabledByTeam}
-            action={model.action}
-            onRestart={handleRestartToUpdate}
-          />
-        ) : (
-          <>
-            <UpdateStatusRow
-              model={model}
-              status={updateStatus}
-              appVersion={appVersion}
-              iconUrl={getBuiltInAppIconUrl(appIcon)}
-              onDownload={handleDownload}
-              onRestart={handleRestartToUpdate}
-            />
-            <ManualInstallPageLink status={updateStatus} />
-          </>
-        )}
+        <UpdateStatusRow
+          model={model}
+          status={updateStatus}
+          appVersion={appVersion}
+          iconUrl={getBuiltInAppIconUrl(appIcon)}
+          onDownload={handleDownload}
+          onRestart={handleRestartToUpdate}
+        />
       </SearchableSetting>
       {isWebClientLocation() ? null : (
         <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />

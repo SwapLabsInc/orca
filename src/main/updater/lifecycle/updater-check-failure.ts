@@ -1,6 +1,4 @@
 import { isBenignCheckFailure } from '../releases/updater-fallback'
-import { readUpdateErrorPresentation } from '../mac-self-update/mac-self-update-failure'
-import { pinnedReleaseSourceForStatus } from '../updater-error-status-fields'
 import { ReleaseFeedPreflightError } from './updater-state'
 import type { CheckFailureSource } from './updater-state'
 import { UpdaterReleaseFeed } from '../releases/updater-release-feed'
@@ -34,19 +32,9 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
     }
     if (this.isPinnedBuildActive) {
       // Restore the release feed before reporting a failed pinned jump or it blocks all future background checks.
-      const releaseSource = pinnedReleaseSourceForStatus(
-        this.activeReleaseSource,
-        this.getRunningReleaseSource()
-      )
       this.clearAvailableUpdateContext()
       this.restoreReleaseUpdateSource()
-      this.sendSettledCheckStatus({
-        state: 'error',
-        message,
-        userInitiated,
-        ...readUpdateErrorPresentation(sourceError),
-        ...(releaseSource ? { releaseSource } : {})
-      })
+      this.sendSettledCheckStatus({ state: 'error', message, userInitiated })
       return
     }
     const failureKey = this.getCheckFailureKey(message, userInitiated)
@@ -115,12 +103,7 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
       if (!userInitiated) {
         this.scheduleAutomaticUpdateCheck(this.getAutomaticRetryInterval())
       }
-      this.sendSettledCheckStatus({
-        state: 'error',
-        message,
-        userInitiated,
-        ...readUpdateErrorPresentation(sourceError)
-      })
+      this.sendSettledCheckStatus({ state: 'error', message, userInitiated })
     }
 
     this.pendingCheckFailureKey = failureKey

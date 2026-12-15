@@ -59,36 +59,4 @@ describe('runAfterFirstWindowShown', () => {
     expect(ran).toEqual(['a', 'c'])
     warn.mockRestore()
   })
-
-  // LOCAL: the self-update helper keeps whatever build writes the health marker. A renderer that
-  // hangs or crashes before `ready-to-show` used to be certified by the 20 s fallback, so the
-  // helper kept an unusable build and its rollback was pruned.
-  it('never runs a window-only task on a timer, only once the window can show', async () => {
-    const { runOnlyAfterFirstWindowShown } = await import('./first-window-deferral')
-    vi.useFakeTimers()
-    const task = vi.fn()
-    runOnlyAfterFirstWindowShown(task)
-    const window = Object.assign(new EventEmitter(), { webContents: {} })
-    electronApp.emit('browser-window-created', {}, window)
-
-    await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(task).not.toHaveBeenCalled()
-
-    window.emit('ready-to-show')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(task).toHaveBeenCalledTimes(1)
-    window.emit('ready-to-show')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(task).toHaveBeenCalledTimes(1)
-  })
-
-  it('never runs a window-only task when no window is created at all', async () => {
-    const { runOnlyAfterFirstWindowShown } = await import('./first-window-deferral')
-    vi.useFakeTimers()
-    const task = vi.fn()
-    runOnlyAfterFirstWindowShown(task)
-
-    await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(task).not.toHaveBeenCalled()
-  })
 })

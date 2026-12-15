@@ -6,12 +6,10 @@ import {
 import {
   getMacSelfUpdateZipName,
   isMacSelfUpdateArchitecture,
+  MAC_SELF_UPDATE_SOURCE,
   type MacSelfUpdateArchitecture
 } from '../../../shared/updater/mac-self-update-assets'
-import {
-  getVersionReleaseSource,
-  type ReleaseSource
-} from '../../../shared/updater/release-sources'
+import { isSwapLabsVersion } from '../../../shared/updater/swaplabs-release'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 
 export const MAC_SELF_UPDATE_MANIFEST_SCHEMA = 1
@@ -35,7 +33,6 @@ export type MacSelfUpdateManifest = {
 
 /** What the running build expects the manifest to describe; anything else is refused. */
 export type MacSelfUpdateExpectation = {
-  source: ReleaseSource
   arch: NodeJS.Architecture
   bundleId: string
   currentVersion: string
@@ -182,7 +179,7 @@ export function verifyMacSelfUpdateManifest(
   if (!isMacSelfUpdateSignatureValid(manifestBytes, signatureBase64, publicKey)) {
     throw new MacSelfUpdateError(
       'signature-invalid',
-      `The ${expected.source.label} update manifest is not signed by the ${expected.source.label} release key. Nothing was installed.`,
+      `The SwapLabs update manifest is not signed by the SwapLabs release key. Nothing was installed.`,
       { retryable: false }
     )
   }
@@ -190,12 +187,15 @@ export function verifyMacSelfUpdateManifest(
   const refuse = (reason: MacSelfUpdateError['reason'], detail: string): never => {
     throw new MacSelfUpdateError(
       reason,
-      `The ${expected.source.label} update manifest ${detail}. Nothing was installed.`,
+      `The SwapLabs update manifest ${detail}. Nothing was installed.`,
       { retryable: false }
     )
   }
-  if (manifest.source !== expected.source.id) {
-    refuse('source-mismatch', `belongs to source "${manifest.source}", not ${expected.source.id}`)
+  if (manifest.source !== MAC_SELF_UPDATE_SOURCE) {
+    refuse(
+      'source-mismatch',
+      `belongs to source "${manifest.source}", not ${MAC_SELF_UPDATE_SOURCE}`
+    )
   }
   if (manifest.arch !== expected.arch) {
     refuse('arch-mismatch', `is for ${manifest.arch}, and this Mac runs ${expected.arch}`)
@@ -203,11 +203,8 @@ export function verifyMacSelfUpdateManifest(
   if (manifest.bundleId !== expected.bundleId) {
     refuse('bundle-id-mismatch', `names bundle "${manifest.bundleId}", not ${expected.bundleId}`)
   }
-  if (getVersionReleaseSource(manifest.version) !== expected.source.id) {
-    refuse(
-      'source-mismatch',
-      `advertises ${manifest.version}, which is not a ${expected.source.label} version`
-    )
+  if (!isSwapLabsVersion(manifest.version)) {
+    refuse('source-mismatch', `advertises ${manifest.version}, which is not a SwapLabs version`)
   }
   if (expected.expectedVersion !== null) {
     if (compareAppVersions(manifest.version, expected.expectedVersion) !== 0) {

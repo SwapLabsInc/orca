@@ -11,7 +11,6 @@ import {
   rewriteUpdaterStatusResultWithClientPolicy
 } from './remote-server-release-policy'
 import type * as UpdaterReleaseBuildsModule from './updater-release-builds'
-import type * as UpdaterReleaseFeedEntriesModule from './updater-release-feed-entries'
 import type * as UpdaterReleaseReadinessModule from './updater-release-readiness'
 
 const {
@@ -84,16 +83,6 @@ vi.mock('./updater-release-readiness', async () => {
     }))
   }
 })
-
-// LOCAL: the fork reads the feed through its source-aware reader, not `fetchReleaseFeedTags`.
-vi.mock('./updater-release-feed-entries', async () => ({
-  ...(await vi.importActual<typeof UpdaterReleaseFeedEntriesModule>(
-    './updater-release-feed-entries'
-  )),
-  fetchReleaseFeedEntries: vi.fn(async () => [
-    { tag: 'v2.2.0', version: '2.2.0', releasedAt: NOW - DAY_MS }
-  ])
-}))
 
 vi.mock('./updater-release-builds', async () => {
   const actual = await vi.importActual<typeof UpdaterReleaseBuildsModule>(

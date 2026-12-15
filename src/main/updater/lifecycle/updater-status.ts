@@ -7,10 +7,8 @@ import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/u
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
-import { UpdaterReleaseSourceStatus as BaseUpdaterState } from './updater-release-source-status'
+import { UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
-
-type ErrorUpdateStatus = Extract<UpdateStatus, { state: 'error' }>
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
   protected isTeamUpdatesDisabled(): boolean {
@@ -117,8 +115,6 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     this.closeLocalBuildFeed()
     this.activeUpdateSource = 'release'
     this.isPinnedBuildActive = false
-    this.activeReleaseSource = null
-    this.pinnedAutoDownloadPending = false
     if (this.autoUpdater) {
       this.autoUpdater.allowDowngrade = false
       this.autoUpdater.disableDifferentialDownload = false
@@ -198,8 +194,6 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       process.platform === 'darwin' &&
       this.updateInstallMode === 'interactive' &&
       this.autoUpdater?.autoInstallOnAppQuit === true &&
-      // LOCAL: a staged-bundle engine installs only on its own restart, never on a plain quit.
-      this.autoUpdater.installerReadinessSource !== 'staged-bundle' &&
       this.availableVersion === version &&
       isMacInstallerReady(version)
     )
@@ -250,13 +244,10 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       status.state === 'downloaded' && this.canInstallOnNormalQuit(status.version)
         ? { ...status, installOnQuit: true }
         : status
-    const releaseSource = status.releaseSource ?? this.getStatusReleaseSource(status.state)
-    const sourcedStatus: UpdateStatus = {
-      ...(this.activeUpdateSource === 'release'
+    const sourcedStatus: UpdateStatus =
+      this.activeUpdateSource === 'release'
         ? this.decorateStatusWithDelayedUpdate(preparedStatus)
-        : { ...preparedStatus, source: this.activeUpdateSource }),
-      ...(releaseSource ? { releaseSource } : {})
-    }
+        : { ...preparedStatus, source: this.activeUpdateSource }
     const decoratedStatus = this.decorateStatusWithActiveNudge(
       this.automaticDownloadVersion !== null &&
         'version' in sourcedStatus &&
@@ -300,33 +291,10 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     }
     this.currentStatus = decoratedStatus
     this.sendToMainWindow('updater:status', decoratedStatus)
-    this.startPinnedAutoDownloadIfRequested(decoratedStatus)
-  }
-
-  /**
-   * A cross-source install asked to download as soon as its pinned check found the
-   * build. Left pending while the selection is still in progress, since
-   * downloadUpdate() refuses to run then; the selection's finally block retries.
-   */
-  protected startPinnedAutoDownloadIfRequested(status: UpdateStatus): void {
-    if (
-      status.state !== 'available' ||
-      !this.pinnedAutoDownloadPending ||
-      this.pinnedBuildSelectionInProgress
-    ) {
-      return
-    }
-    this.pinnedAutoDownloadPending = false
-    if (this.isPinnedBuildActive) {
-      this.downloadUpdate()
-    }
   }
 
   protected abstract finishActiveUpdateCheckAttempt(): void
   protected abstract isUpdateCheckResultState(state: UpdateStatus['state']): boolean
   protected abstract launchPendingUserInitiatedCheckAfterInFlight(options: UpdateCheckOptions): void
   protected abstract checkForUpdatesFromMenu(options?: UpdateCheckOptions): void
-  protected abstract downloadUpdate(): void
-  /** LOCAL: whether an error repeats the current one in its source and card presentation too. */
-  protected abstract repeatsErrorFields(current: ErrorUpdateStatus): boolean
 }

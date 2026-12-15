@@ -2,11 +2,9 @@ import { app, ipcMain } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import type {
   ReleaseBuildListResult,
-  ReleaseSourceStatus,
   UpdateCheckOptions
 } from '../../../shared/updater/update-status-types'
 import { RELEASE_CHANNELS, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { getReleaseSource } from '../../../shared/updater/release-sources'
 import { isFullTrustUIRenderer } from '../../ipc/ui'
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -25,8 +23,7 @@ const UPDATER_IPC_CHANNELS = [
   'updater:snoozeRequiredUpdate',
   'updater:getLinuxPackageInstallInstructions',
   'updater:showLinuxPackage',
-  'updater:listBuilds',
-  'updater:listSources'
+  'updater:listBuilds'
 ] as const
 
 export function registerUpdaterHandlers(): void {
@@ -71,14 +68,10 @@ export function registerUpdaterHandlers(): void {
     async (
       _event,
       channel: ReleaseChannel,
-      options?: { force?: boolean; source?: string }
+      options?: { force?: boolean }
     ): Promise<ReleaseBuildListResult> => {
       if (!RELEASE_CHANNELS.includes(channel)) {
         return { ok: false, channel, ...updaterCodedMessage('unknownReleaseChannel', { channel }) }
-      }
-      const source = options?.source
-      if (source !== undefined && getReleaseSource(source) === null) {
-        return { ok: false, channel, message: `Unknown release source "${source}".` }
       }
       try {
         return {
@@ -86,23 +79,13 @@ export function registerUpdaterHandlers(): void {
           channel,
           builds: await (
             await loadUpdaterService()
-          ).listAvailableReleaseBuilds(channel, {
-            force: options?.force === true,
-            ...(source !== undefined ? { source } : {})
-          })
+          ).listAvailableReleaseBuilds(channel, { force: options?.force === true })
         }
       } catch (error) {
         // Return expected network/rate-limit failures as data for the build picker.
         return { ok: false, channel, ...updaterErrorMessage(error) }
       }
     }
-  )
-  // Why no per-source rejection: each source reports its own list failure as data, so the
-  // Updates section can still offer the sources that answered.
-  ipcMain.handle(
-    'updater:listSources',
-    async (_event, options?: { force?: boolean }): Promise<ReleaseSourceStatus[]> =>
-      (await loadUpdaterService()).listReleaseSources({ force: options?.force === true })
   )
 }
 

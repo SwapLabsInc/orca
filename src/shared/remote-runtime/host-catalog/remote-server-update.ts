@@ -1,4 +1,3 @@
-import type { ReleaseSourceId } from '../../updater/release-sources'
 import type { UpdateStatus } from '../../updater/update-status-types'
 
 export const REMOTE_SERVER_UPDATE_CAPABILITY = 'updater.remote-control.v1' as const
@@ -53,8 +52,6 @@ export type RemoteServerUpdaterSnapshot = {
   runtimeId: string
   support: RemoteServerUpdateSupport
   status: UpdateStatus
-  /** The host's running release source. Only multi-source hosts publish it; absent is "unknown", never "upstream". */
-  releaseSource?: ReleaseSourceId
   /** Exact version pinned by updater.check({ targetTag }); callers verify download/install stay on it. */
   pinnedVersion?: string
   /** Advertised by hosts that honor targetTag + expectedVersion so updater.getStatus can be policy-gated statelessly. */

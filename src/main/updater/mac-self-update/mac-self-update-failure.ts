@@ -1,6 +1,7 @@
 /** Why one code per refusal: diagnostics and tests key on it, never on the message text. */
 export type MacSelfUpdateFailureReason =
   | 'no-feed'
+  | 'feed-not-swaplabs'
   | 'manifest-unavailable'
   | 'manifest-malformed'
   | 'signature-invalid'
@@ -24,9 +25,8 @@ export type MacSelfUpdateFailureReason =
   | 'helper-launch-failed'
   | 'install-state-unwritable'
 
-/** How an update error should reach the card: a page to fetch the build by hand, and whether retrying can help. */
+/** How an update error should reach the card: whether retrying can help. */
 export type UpdateErrorPresentation = {
-  manualInstallUrl?: string
   retryable?: boolean
 }
 
@@ -56,19 +56,9 @@ export function isMacSelfUpdateError(error: unknown): error is MacSelfUpdateErro
   )
 }
 
-/** Only the fields that are set, so an unknown verdict stays absent on the wire rather than `undefined`. */
-export function pickUpdateErrorPresentation(
-  presentation: UpdateErrorPresentation
-): UpdateErrorPresentation {
-  return {
-    ...(presentation.manualInstallUrl ? { manualInstallUrl: presentation.manualInstallUrl } : {}),
-    ...(presentation.retryable === undefined ? {} : { retryable: presentation.retryable })
-  }
-}
-
 /** Reads the card presentation off an error, or nothing for errors that carry none. */
 export function readUpdateErrorPresentation(error: unknown): UpdateErrorPresentation {
-  return isMacSelfUpdateError(error) ? pickUpdateErrorPresentation(error.presentation) : {}
+  return isMacSelfUpdateError(error) ? error.presentation : {}
 }
 
 /** A download the engine refused because a check replaced its offer mid-flight: the card needs a fresh offer, not a retry of this one. */

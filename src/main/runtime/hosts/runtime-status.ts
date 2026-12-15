@@ -80,7 +80,7 @@ import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktre
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from './platform-probe/runtime-machine-name'
 import { getManagedServerActions } from './management/managed-server-actions-registry'
 import { isRemoteServerUpdaterConfigured } from './management/remote-server-updater'
-import * as update from './management/release-source-update-capabilities'
+import * as update from './management/swaplabs-update-capabilities'
 import { getRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import { HOST_RECIPE_VM_WAKE_CAPABILITY } from '../../../shared/remote-runtime/recipe-vm-wake'
 import {

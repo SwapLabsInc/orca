@@ -2668,9 +2668,7 @@
       "keywordCooldown": "Wartezeit",
       "keywordSecurity": "Sicherheit",
       "keywordDefer": "aufschieben",
-      "keywordSupplyChain": "Lieferkette",
-      "upToDateWithHeld": "Du bist auf dem aktuellen Stand. Eine neuere Version wird bis {{date}} zurückgehalten.",
-      "heldReleaseReady": "Eine neuere Version ist verfügbar. Suche nach Updates, um sie zu erhalten."
+      "keywordSupplyChain": "Lieferkette"
     },
     "mcpServers": {
       "custom": {
@@ -5984,8 +5982,7 @@
           "statusDownloaded": "Aktualisierung zur Installation bereit",
           "statusError": "Aktualisierungsfehler"
         },
-        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen.",
-        "b3b02a9d84": "Erneut versuchen"
+        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Navigieren",
@@ -11042,19 +11039,7 @@
           "02dc082e70": "Der Update-Download konnte nicht gestartet werden.",
           "ceb579abaf": "Nach App-Updates suchen und eine neuere Orca-Version installieren.",
           "6d27bd46e3": "Nach Updates suchen",
-          "externallyManagedVersionAvailable": "Version {{version}} ist verfügbar. Aktualisiere Orca über die Paketverwaltung deines Systems. Orca kann diese Version nicht selbst installieren.",
-          "8a52ca1d02": "Versionshinweise",
-          "versionAvailable": "Version {{version}} ist verfügbar.",
-          "versionInstalling": "Version {{version}} wird installiert.",
-          "versionReadyToInstall": "Version {{version}} ist bereit zur Installation.",
-          "bd79d412f0": "Suche nach Updates fehlgeschlagen. {{value0}}",
-          "b9ad70c30d": "Update-Fehler. {{value0}}",
-          "downloadUpdate": "Update herunterladen",
-          "restartToUpdate": "Zum Aktualisieren neu starten",
-          "d69a09b672": "Beim Start wird automatisch nach Updates gesucht.",
-          "31fd7150cf": "Nach Updates wird gesucht…",
-          "f40d88390d": "Die neueste Version ist installiert.",
-          "downloadingVersion": "Version {{version}} wird heruntergeladen ({{percent}} %)…"
+          "externallyManagedVersionAvailable": "Version {{version}} ist verfügbar. Aktualisiere Orca über die Paketverwaltung deines Systems. Orca kann diese Version nicht selbst installieren."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Apps auswählen, die im Menü „Öffnen in“ eines Arbeitsbereichs verfügbar sind.",
@@ -15314,8 +15299,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Stündlich",
           "adhocLabel": "Ad hoc",
-          "devChannelPlatforms": "macOS, Windows und Linux",
-          "alreadyRunning": "Diese Version läuft bereits."
+          "devChannelPlatforms": "macOS, Windows und Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Systemstandard",

@@ -42,11 +42,7 @@ export type UpdaterHandlerContext = {
     source?: 'event' | 'promise' | 'fallback-promise',
     sourceError?: unknown
   ) => Promise<void>
-  sendErrorStatus: (
-    failure: string | UpdaterCodedMessage,
-    userInitiated?: boolean,
-    error?: unknown
-  ) => void
+  sendErrorStatus: (failure: string | UpdaterCodedMessage, userInitiated?: boolean) => void
   sendStatus: (status: UpdateStatus) => void
   publishUpdateOffer: (
     status: UpdateStatus,

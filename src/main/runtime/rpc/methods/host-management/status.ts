@@ -58,8 +58,7 @@ export const STATUS_METHODS = [
           ? { agentSessionsHidden: true }
           : {}),
         appVersion: snapshot.appVersion,
-        ...(teammate ? {} : { remoteUpdateSupport: snapshot.support }),
-        ...(!teammate && snapshot.releaseSource ? { releaseSource: snapshot.releaseSource } : {})
+        ...(teammate ? {} : { remoteUpdateSupport: snapshot.support })
       }
     }
   })

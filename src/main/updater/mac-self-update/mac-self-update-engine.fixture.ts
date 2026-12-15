@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
-import type { ReleaseSource } from '../../../shared/updater/release-sources'
 import { hashDesignatedRequirement } from './mac-self-update-bundle'
 import type { ReleaseAssetFetch, ReleaseAssetResponse } from './mac-self-update-download'
 import { MacSelfUpdateEngine, type MacSelfUpdateEngineDependencies } from './mac-self-update-engine'
@@ -18,18 +17,9 @@ import { resolveMacSelfUpdatePaths, type MacSelfUpdatePaths } from './mac-self-u
  * zip would have held; `codesign` answers from the fixture, `PlistBuddy` from the unpacked zip.
  */
 
-export const FIXTURE_SOURCE: ReleaseSource = {
-  id: 'swaplabs',
-  label: 'SwapLabs',
-  repo: 'SwapLabsInc/orca',
-  prereleaseIdentifier: 'swaplabs'
-}
 export const FIXTURE_DR = 'identifier "com.stablyai.orca" and certificate leaf = H"deadbeef"'
 export const FIXTURE_FEED_URL =
   'https://github.com/SwapLabsInc/orca/releases/download/swaplabs-v1.4.197%2B202609251200'
-export const FIXTURE_RELEASE_PAGE_URL =
-  'https://github.com/SwapLabsInc/orca/releases/tag/swaplabs-v1.4.197%2B202609251200'
-
 export type MacSelfUpdateEngineFixtureOptions = {
   currentVersion?: string
   targetVersion?: string
@@ -79,7 +69,7 @@ export function toResponseChunk(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return copy
 }
 
-/** A fake `net.fetch` response streaming `chunks`. */
+/** A fake fetch response streaming `chunks`. */
 export function createReleaseAssetResponse(
   status: number,
   chunks: readonly Uint8Array[]
@@ -122,7 +112,7 @@ export function createMacSelfUpdateEngineFixture(
     const manifestBytes = Buffer.from(
       JSON.stringify({
         schema: 1,
-        source: FIXTURE_SOURCE.id,
+        source: 'swaplabs',
         version,
         arch,
         file: `orca-macos-${arch}.zip`,
@@ -202,7 +192,6 @@ export function createMacSelfUpdateEngineFixture(
   }))
   const requestQuit = vi.fn<() => void>()
   const deps: MacSelfUpdateEngineDependencies = {
-    source: FIXTURE_SOURCE,
     publicKey: createMacSelfUpdatePublicKey(rawPublicKeyBase64(trusted.publicKey)),
     arch,
     bundleId: 'com.stablyai.orca',

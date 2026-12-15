@@ -27,7 +27,7 @@ import {
   REQUIRED_PRE_QUIT_CLEANUP_TIMEOUT_MS,
   type UpdateInstallTrigger
 } from './updater-state'
-import { UpdaterErrorStatusFieldsState } from './updater-error-status-fields-state'
+import { UpdaterCheckState } from './updater-check-state'
 import { releaseServeSupervisorPark } from './serve-supervisor-install-park'
 import { resumeWindowListAfterInstallerAbort } from './updater-installer-session-release'
 import {
@@ -37,7 +37,7 @@ import {
 } from '../releases/updater-release-policy'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
-export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsState {
+export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   protected configureTeamReleaseChannel(
     team: TeamUpdatePolicy | undefined,
     includePrerelease: boolean
@@ -83,7 +83,7 @@ export abstract class UpdaterInstallSupport extends UpdaterErrorStatusFieldsStat
   }
 
   protected shouldDeferTeamMacStaging(): boolean {
-    return this.squirrelStagesMacUpdates() && managesUpdates(this.getTeamUpdatePolicy?.())
+    return process.platform === 'darwin' && managesUpdates(this.getTeamUpdatePolicy?.())
   }
 
   protected shouldAcceptDownloadedUpdate(version: string, obsolete: boolean): boolean {

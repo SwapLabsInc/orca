@@ -1213,9 +1213,7 @@
       "1b4d825e0e": "更新延迟",
       "teamManaged": "由你的团队设置",
       "keywordDefer": "推迟",
-      "keywordSupplyChain": "供应链",
-      "upToDateWithHeld": "已是最新版本，更新的版本将暂缓至 {{date}} 提供",
-      "heldReleaseReady": "有更新的版本可用，检查更新即可获取"
+      "keywordSupplyChain": "供应链"
     },
     "breadcrumb": {
       "back": "返回{{label}}",
@@ -4922,8 +4920,7 @@
           "statusDownloaded": "更新已准备就绪，可安装",
           "statusError": "更新错误"
         },
-        "2d6c3703a9": "更新期间，你的终端会话和大多数聊天不会中断。",
-        "b3b02a9d84": "重试"
+        "2d6c3703a9": "更新期间，你的终端会话和大多数聊天不会中断。"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "移动",
@@ -9968,19 +9965,7 @@
           "02dc082e70": "无法开始更新下载",
           "ceb579abaf": "检查应用程序更新并安装较新的 Orca 版本",
           "6d27bd46e3": "检查更新",
-          "externallyManagedVersionAvailable": "版本 {{version}} 已可用。Orca 无法自行安装此版本，请通过系统软件包管理器更新",
-          "8a52ca1d02": "发行说明",
-          "versionAvailable": "版本 {{version}} 已可用",
-          "versionInstalling": "正在安装版本 {{version}}",
-          "versionReadyToInstall": "版本 {{version}} 已准备就绪，可以安装",
-          "bd79d412f0": "更新检查失败，{{value0}}",
-          "b9ad70c30d": "更新错误，{{value0}}",
-          "downloadUpdate": "下载更新",
-          "restartToUpdate": "重启并更新",
-          "d69a09b672": "启动时会自动检查更新",
-          "31fd7150cf": "正在检查更新…",
-          "f40d88390d": "你使用的是最新版本",
-          "downloadingVersion": "正在下载版本 {{version}}（{{percent}}%）…"
+          "externallyManagedVersionAvailable": "版本 {{version}} 已可用。Orca 无法自行安装此版本，请通过系统软件包管理器更新"
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "从工作区的“打开方式”菜单中选择可用的应用程序",
@@ -14354,8 +14339,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "每小时版",
           "adhocLabel": "分支版",
-          "devChannelPlatforms": "macOS、Windows 和 Linux",
-          "alreadyRunning": "当前正在运行此版本"
+          "devChannelPlatforms": "macOS、Windows 和 Linux"
         },
         "TerminalTccAttributionNotice": {
           "body": "终端守护进程由已卸载的 Orca 启动，macOS 无法正确归因权限，重启守护进程可修复(运行中会话会关闭)",

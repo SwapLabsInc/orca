@@ -1,39 +1,34 @@
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
-import { PRIMARY_RELEASE_SOURCE, type ReleaseSource } from '../../../shared/updater/release-sources'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import {
-  probeReleaseManifest,
+  getPlatformManifestStatus,
   requestReleaseHead,
   type PlatformManifestStatus
 } from './updater-release-readiness'
 import { raceWithAbort } from './updater-release-delay'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
-import { getLatestReleasePageUrl, getReleaseTagPathPattern } from '../../updater-release-urls'
 
-const inFlightLatestReleaseTags = new Map<string, Promise<string | null>>()
+const LATEST_RELEASE_URL = 'https://github.com/stablyai/orca/releases/latest'
+let inFlightLatestReleaseTag: Promise<string | null> | null = null
 
-async function resolveLatestStableTagName(
-  source: ReleaseSource,
-  signal?: AbortSignal
-): Promise<string | null> {
+async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string | null> {
   if (signal?.aborted) {
     return null
   }
-  const existing = inFlightLatestReleaseTags.get(source.id)
+  const existing = inFlightLatestReleaseTag
   if (existing) {
     return raceWithAbort(existing, signal)
   }
   const load = (async (): Promise<string | null> => {
     try {
       // Resolve only the release-page redirect; installer redirects continue on to signed storage URLs.
-      const latestUrl = getLatestReleasePageUrl(source)
-      const response = await requestReleaseHead(latestUrl, 'manual')
+      const response = await requestReleaseHead(LATEST_RELEASE_URL, 'manual')
       if (!response?.redirectUrl || response.statusCode < 300 || response.statusCode >= 400) {
         return null
       }
-      const target = new URL(response.redirectUrl, latestUrl)
-      const match = target.pathname.match(getReleaseTagPathPattern(source))
+      const target = new URL(response.redirectUrl, LATEST_RELEASE_URL)
+      const match = target.pathname.match(/^\/stablyai\/orca\/releases\/tag\/([^/]+)$/)
       if (target.origin !== 'https://github.com' || !match) {
         return null
       }
@@ -44,10 +39,10 @@ async function resolveLatestStableTagName(
       return null
     }
   })()
-  inFlightLatestReleaseTags.set(source.id, load)
+  inFlightLatestReleaseTag = load
   void load.finally(() => {
-    if (inFlightLatestReleaseTags.get(source.id) === load) {
-      inFlightLatestReleaseTags.delete(source.id)
+    if (inFlightLatestReleaseTag === load) {
+      inFlightLatestReleaseTag = null
     }
   })
   return raceWithAbort(load, signal)
@@ -65,8 +60,6 @@ export async function fetchLatestStableReleaseTag(
   currentVersion: string,
   runningDaemonProtocolVersion: number = PROTOCOL_VERSION,
   options: {
-    /** LOCAL: the source whose latest release to read; defaults to the primary. */
-    source?: ReleaseSource
     probeTagReadiness?: (tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>
     skipDaemonProtocolHold?: boolean
     signal?: AbortSignal
@@ -75,16 +68,16 @@ export async function fetchLatestStableReleaseTag(
   if (options.signal?.aborted) {
     return { tag: null }
   }
-  const source = options.source ?? PRIMARY_RELEASE_SOURCE
   try {
-    const tag = await resolveLatestStableTagName(source, options.signal)
+    const tag = await resolveLatestStableTagName(options.signal)
     if (!tag) {
       return { tag: null }
     }
     const version = normalizeTagToVersion(tag)
-    const manifest = options.probeTagReadiness
-      ? await options.probeTagReadiness(tag, options.signal)
-      : await probeReleaseManifest(tag, source.repo, undefined, null, options.signal)
+    const manifest = await (options.probeTagReadiness ?? getPlatformManifestStatus)(
+      tag,
+      options.signal
+    )
     if (manifest.readiness !== 'ready') {
       return manifest.readiness === 'not-ready' && compareVersions(version, currentVersion) > 0
         ? { tag: null, notReadyTag: tag }

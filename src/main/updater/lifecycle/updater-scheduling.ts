@@ -89,11 +89,10 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     this.teamPolicyCheckPending = false
     // Set the campaign before events; persist its ID so the card remains dismissible after relaunch.
     this.activeUpdateNudgeId = nudgeId
-    // Why after beginning the attempt: finishing the previous one clears this flag.
-    const attemptId = this.beginUpdateCheckAttempt()
     // Track launch before delayed checking events so rapid focus/resume cannot start duplicates.
     this.backgroundCheckLaunchPending = true
     this.backgroundCheckPromotedToUserInitiated = false
+    const attemptId = this.beginUpdateCheckAttempt()
     const autoUpdater = this.getAutoUpdater()
     const launch = (): Promise<unknown> | undefined => {
       if (
@@ -118,13 +117,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
       this.markUpdateCheckLaunched(attemptId)
       return autoUpdater.checkForUpdates()
     }
-    const run = this.pinDefaultReleaseFeed('default', attemptId).then((preflightResult) => {
-      if (preflightResult === 'not-available') {
-        this.settleHeldUpdateCheck(attemptId)
-        return undefined
-      }
-      return preflightResult === 'superseded' ? undefined : launch()
-    })
+    const run = this.pinDefaultReleaseFeed().then((preflightResult) =>
+      preflightResult === 'not-available' ? this.settleHeldUpdateCheck(attemptId) : launch()
+    )
     void Promise.resolve(run)
       .then(() => this.handleSettledUpdateCheckPromise(attemptId))
       .catch((err) => {
@@ -147,11 +142,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     return true
   }
 
-  /**
-   * Settles a check the release feed resolved without launching electron-updater: the update delay
-   * holds everything newer, or a non-primary source, with no /releases/latest to fall back to, has
-   * nothing newer.
-   */
+  /** Settles a check the release feed resolved without launching electron-updater (update delay). */
   protected settleHeldUpdateCheck(attemptId: number): void {
     if (!this.isActiveUpdateCheckAttempt(attemptId)) {
       return

@@ -2896,9 +2896,7 @@
       "keywordCooldown": "等待",
       "keywordSecurity": "安全性",
       "keywordDefer": "延後",
-      "keywordSupplyChain": "供應鏈",
-      "upToDateWithHeld": "目前使用的是最新可用版本。較新的版本將延至 {{date}} 提供。",
-      "heldReleaseReady": "有較新的版本可用。檢查更新即可取得。"
+      "keywordSupplyChain": "供應鏈"
     },
     "pairedServerAccess": {
       "thisServer": "此伺服器",
@@ -5984,8 +5982,7 @@
           "statusDownloaded": "更新已準備就緒，可安裝",
           "statusError": "更新錯誤"
         },
-        "2d6c3703a9": "更新期間，你的終端機工作階段和大多數聊天不會中斷。",
-        "b3b02a9d84": "重試"
+        "2d6c3703a9": "更新期間，你的終端機工作階段和大多數聊天不會中斷。"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "移動",
@@ -11045,19 +11042,7 @@
           "02dc082e70": "無法開始更新下載。",
           "ceb579abaf": "檢查應用程式更新並安裝較新的 Orca 版本。",
           "6d27bd46e3": "檢查更新",
-          "externallyManagedVersionAvailable": "版本 {{version}} 已可使用。Orca 無法自行安裝此版本，請透過系統的套件管理程式更新。",
-          "8a52ca1d02": "發行說明",
-          "versionAvailable": "版本 {{version}} 已可使用。",
-          "versionInstalling": "正在安裝版本 {{version}}。",
-          "versionReadyToInstall": "版本 {{version}} 已可安裝。",
-          "bd79d412f0": "更新檢查失敗。{{value0}}",
-          "b9ad70c30d": "更新錯誤。{{value0}}",
-          "downloadUpdate": "下載更新",
-          "restartToUpdate": "重新啟動以更新",
-          "d69a09b672": "啟動時會自動檢查更新。",
-          "31fd7150cf": "正在檢查更新…",
-          "f40d88390d": "你使用的是最新版本。",
-          "downloadingVersion": "正在下載版本 {{version}}（{{percent}}%）…"
+          "externallyManagedVersionAvailable": "版本 {{version}} 已可使用。Orca 無法自行安裝此版本，請透過系統的套件管理程式更新。"
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "選擇工作區「開啟方式」選單中可用的應用程式。",
@@ -15317,8 +15302,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "每小時版",
           "adhocLabel": "分支版",
-          "devChannelPlatforms": "macOS、Windows 和 Linux",
-          "alreadyRunning": "目前正在執行此版本。"
+          "devChannelPlatforms": "macOS、Windows 和 Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "系統預設",

@@ -8,7 +8,6 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
-import type { ReleaseSourceId } from '../../../shared/updater/release-sources'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
 import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
@@ -32,8 +31,7 @@ export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
 export type CheckFailureSource = 'event' | 'promise' | 'fallback-promise'
 export type MissingManifestPrereleaseFallbackResult = { userInitiated: boolean }
 export type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
-/** `superseded`: another check took the attempt over mid-preflight, so the feed was left alone. */
-export type ReleaseFeedPreflightResult = 'ready' | 'not-available' | 'superseded'
+export type ReleaseFeedPreflightResult = 'ready' | 'not-available'
 export type UpdateInstallMode =
   | 'interactive'
   | 'supervised-headless-serve'
@@ -145,12 +143,6 @@ export abstract class UpdaterState {
   protected pinnedBuildSelectionInProgress = false
   // Pinned release tags still represent deliberate downgrades; bypass newer-only gates.
   protected isPinnedBuildActive = false
-  // Why: the release source a pinned jump targets; null means the running build's own
-  // source, which is the only one routine checks ever read (sticky source).
-  protected activeReleaseSource: ReleaseSourceId | null = null
-  // Why: a cross-source button click asks for download too; consumed by the first
-  // 'available' the pinned check lands, so a second click cannot start a second download.
-  protected pinnedAutoDownloadPending = false
   protected getReleaseChannelOverride: (() => ReleaseChannel | null) | null = null
   protected getTeamUpdatePolicy: (() => TeamUpdatePolicy | undefined) | null = null
   protected teamUpdateApproval: TeamUpdateApproval | null = null

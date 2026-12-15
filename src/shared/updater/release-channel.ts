@@ -1,11 +1,6 @@
 import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
-import {
-  PRIMARY_RELEASE_SOURCE,
-  getReleaseSourceOrPrimary,
-  getReleaseSourceVersionPattern,
-  getVersionReleaseSource,
-  type ReleaseSourceId
-} from './release-sources'
+import { getMacSelfUpdateManifestNames } from './mac-self-update-assets'
+import { isSwapLabsBuild, isSwapLabsVersion, swapLabsReleasePageUrl } from './swaplabs-release'
 
 export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
 
@@ -21,8 +16,7 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = 
 /** Keep dev tags out of the 10-entry main releases feed, where hourlies would evict stable/RC updates. */
 export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
 export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
-/** The primary release source's repo; a fork build's own source is looked up per version instead. */
-export const MAIN_RELEASE_REPO = PRIMARY_RELEASE_SOURCE.repo
+export const MAIN_RELEASE_REPO = 'stablyai/orca'
 
 /** The dev channels, each published to its own repo rather than the main one. */
 const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
@@ -96,19 +90,8 @@ export function requiresManualDevChannelInstall(options: {
   return runningChannel === null || !hasDedicatedReleaseRepo(runningChannel)
 }
 
-/**
- * The repo that publishes `channel` for `source`. Dev channels hang off the
- * primary source only; every other source is one series in one repo.
- */
-export function getReleaseRepoForChannel(
-  channel: ReleaseChannel,
-  sourceId: ReleaseSourceId | null = null
-): string {
-  const source = getReleaseSourceOrPrimary(sourceId)
-  if (source.id === PRIMARY_RELEASE_SOURCE.id) {
-    return CHANNEL_RELEASE_REPOS[channel]
-  }
-  return source.repo
+export function getReleaseRepoForChannel(channel: ReleaseChannel): string {
+  return CHANNEL_RELEASE_REPOS[channel]
 }
 
 export function normalizeTagToVersion(tag: string): string {
@@ -164,29 +147,12 @@ export function parseDevBuildStamp(version: string): Date | null {
   return parseHourlyVersionStamp(version) ?? parseAdhocVersionStamp(version)
 }
 
-/** The minute stamp of a non-primary source build (`1.4.197-swaplabs.202609241530`), else null. */
-export function parseSourceBuildStamp(version: string): Date | null {
-  const sourceId = getVersionReleaseSource(version)
-  const pattern = sourceId
-    ? getReleaseSourceVersionPattern(getReleaseSourceOrPrimary(sourceId))
-    : null
-  return pattern ? parseStampedVersion(version, pattern) : null
-}
-
-/** Cut time of any stamped build — dev channel or source series — for ordering. */
-export function parseReleaseBuildStamp(version: string): Date | null {
-  return parseDevBuildStamp(version) ?? parseSourceBuildStamp(version)
-}
-
 export function getVersionChannel(version: string): ReleaseChannel | null {
   const normalized = normalizeTagToVersion(version)
   if (!isValidAppVersion(normalized)) {
     return null
   }
-  // Why: a non-primary source is one series with no rc/stable split, and its
-  // versions are prereleases that the catch-all below would otherwise file under rc.
-  const sourceId = getVersionReleaseSource(normalized)
-  if (sourceId !== null && sourceId !== PRIMARY_RELEASE_SOURCE.id) {
+  if (isSwapLabsVersion(normalized)) {
     return 'stable'
   }
   if (isHourlyVersion(normalized)) {
@@ -202,45 +168,22 @@ export function getVersionChannel(version: string): ReleaseChannel | null {
 
 /** Dev tags need their publishing repo or links 404. Missing versions use the releases list; latest can fail during GitHub API degradation. */
 export function getReleaseNotesUrlForVersion(version: string | null): string {
-  const sourceId = version ? getVersionReleaseSource(version) : null
+  if (version && isSwapLabsVersion(version)) {
+    return swapLabsReleasePageUrl(version)
+  }
   const channel = version ? getVersionChannel(version) : null
-  const repo = channel ? getReleaseRepoForChannel(channel, sourceId) : MAIN_RELEASE_REPO
-  // Why the listing for other sources: their tags are not `v<version>`, so a tag URL cannot be derived.
-  return version && (sourceId === null || sourceId === PRIMARY_RELEASE_SOURCE.id)
+  const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
+  return version
     ? `https://github.com/${repo}/releases/tag/v${normalizeTagToVersion(version)}`
     : `https://github.com/${repo}/releases`
 }
-
-/** The slices the Linux release legs build; each publishes its own manifest and AppImage. */
-const LINUX_RELEASE_ARCHITECTURES: readonly NodeJS.Architecture[] = ['x64', 'arm64']
 
 /** Require each platform’s updater manifest: missing/in-progress platform legs must not offer picker entries whose downloads 404. */
 const PLATFORM_UPDATE_MANIFESTS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
   darwin: ['latest-mac.yml'],
   win32: [`${WINDOWS_X64_UPDATE_CHANNEL}.yml`, `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`],
   // Both, because one release carries x64 and arm64 and either makes it installable.
-  linux: LINUX_RELEASE_ARCHITECTURES.map((arch) => getUpdateManifestName('linux', arch))
-}
-
-/**
- * The manifest the updater running on one slice fetches. electron-builder suffixes
- * only Linux manifests by architecture, and only off x64 (`latest-linux-arm64.yml`);
- * macOS lists every slice in one file, and Windows ARM64 publishes on its own channel.
- */
-export function getUpdateManifestName(
-  platform: NodeJS.Platform,
-  arch: NodeJS.Architecture
-): string {
-  if (platform === 'darwin') {
-    return 'latest-mac.yml'
-  }
-  if (platform === 'linux') {
-    return arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`
-  }
-  if (isWindowsArm64Build(platform, arch)) {
-    return `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`
-  }
-  return `${WINDOWS_X64_UPDATE_CHANNEL}.yml`
+  linux: ['latest-linux.yml', 'latest-linux-arm64.yml']
 }
 
 export function getUpdateManifestNamesForPlatform(
@@ -248,6 +191,9 @@ export function getUpdateManifestNamesForPlatform(
   arch?: string,
   channel?: ReleaseChannel
 ): readonly string[] {
+  if (platform === 'darwin' && isSwapLabsBuild()) {
+    return getMacSelfUpdateManifestNames(arch)
+  }
   if (platform === 'win32') {
     // Unsigned dev channels (hourly/adhoc) live in dedicated repos and remain on latest.yml.
     if (channel && hasDedicatedReleaseRepo(channel)) {
@@ -299,13 +245,9 @@ export function hasInstallableArtifactForPlatform(
 
 /** Match electron-builder’s runnable installer names for manual bootstrap when in-app switching cannot work. */
 const PLATFORM_INSTALLER_PATTERNS: Partial<Record<NodeJS.Platform, RegExp>> = {
-  win32: /windows-setup\.exe$/i
-}
-
-/** macOS publishes one DMG per slice (`orca-macos-<arch>.dmg`), and only the running slice's installs. */
-const MAC_SLICE_INSTALLER_PATTERNS: Partial<Record<NodeJS.Architecture, RegExp>> = {
-  arm64: /-arm64\.dmg$/i,
-  x64: /-x64\.dmg$/i
+  darwin: /\.dmg$/i,
+  win32: /windows-setup\.exe$/i,
+  linux: /\.AppImage$/i
 }
 
 /** Kept off the x64 `windows-setup.exe` suffix so shipped x64 pickers never match it. */
@@ -316,17 +258,15 @@ const LINUX_X64_INSTALLER_PATTERN = /linux\.AppImage$/i
 export function findInstallerAssetName(
   platform: NodeJS.Platform,
   assetNames: readonly string[],
-  arch: NodeJS.Architecture
+  arch?: string
 ): string | null {
   const pattern = isWindowsArm64Build(platform, arch)
     ? WINDOWS_ARM64_INSTALLER_PATTERN
-    : platform === 'darwin'
-      ? MAC_SLICE_INSTALLER_PATTERNS[arch]
-      : platform === 'linux' && arch === 'arm64'
-        ? LINUX_ARM64_INSTALLER_PATTERN
-        : platform === 'linux' && arch === 'x64'
-          ? LINUX_X64_INSTALLER_PATTERN
-          : PLATFORM_INSTALLER_PATTERNS[platform]
+    : platform === 'linux' && arch === 'arm64'
+      ? LINUX_ARM64_INSTALLER_PATTERN
+      : platform === 'linux' && arch === 'x64'
+        ? LINUX_X64_INSTALLER_PATTERN
+        : PLATFORM_INSTALLER_PATTERNS[platform]
   if (!pattern) {
     return null
   }
@@ -345,36 +285,14 @@ export type ReleaseBuild = {
   installerUrl: string | null
 }
 
-/**
- * Build-time order for two stamped versions, or null when either carries no stamp
- * or both were cut in the same minute. Dev build base versions can move backwards
- * when a branch was cut before the latest main build, and a source series orders
- * by its stamp too, so the stamp — not semver — is the meaningful "newer" signal.
- */
-function compareBuildStamps(left: string, right: string): number | null {
-  const leftStamp = parseReleaseBuildStamp(left)?.getTime() ?? null
-  const rightStamp = parseReleaseBuildStamp(right)?.getTime() ?? null
-  if (leftStamp === null || rightStamp === null || leftStamp === rightStamp) {
-    return null
-  }
-  return leftStamp - rightStamp
-}
-
-/**
- * Positive when `left` is the newer build of one series: by stamp for stamped
- * builds, by semver otherwise. Only meaningful within a source; across sources
- * the version strings do not order (a fork build is semver-below upstream stable).
- */
-export function compareReleaseVersions(left: string, right: string): number {
-  return compareBuildStamps(left, right) ?? compareAppVersions(left, right)
-}
-
 /** Newest first, so the picker's first row is always the channel's current tip. */
 export function sortReleaseBuildsNewestFirst(builds: ReleaseBuild[]): ReleaseBuild[] {
   return [...builds].sort((left, right) => {
-    const byStamp = compareBuildStamps(right.version, left.version)
-    if (byStamp !== null) {
-      return byStamp
+    // Branches can predate current main’s base version; use dev build time rather than semver for picker recency.
+    const leftStamp = parseDevBuildStamp(left.version)?.getTime() ?? null
+    const rightStamp = parseDevBuildStamp(right.version)?.getTime() ?? null
+    if (leftStamp !== null && rightStamp !== null && leftStamp !== rightStamp) {
+      return rightStamp - leftStamp
     }
 
     if (hasDedicatedReleaseRepo(left.channel) && hasDedicatedReleaseRepo(right.channel)) {

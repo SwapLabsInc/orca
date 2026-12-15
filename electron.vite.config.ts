@@ -27,7 +27,7 @@ import { createProcessHostDevRebuildPlugin } from './config/build-plugins/proces
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry-points'
 import { createPlainNodeEntryGuardPlugin } from './config/build-plugins/plain-node-entry-guard'
-import { createDevServeConfig, withSwaplabsUpdateDefines } from './config/build-plugins/vite-wraps'
+import { createDevServeConfig } from './config/build-plugins/dev-serve-config'
 import {
   ignoreIneffectiveDynamicImport,
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
@@ -178,7 +178,7 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
 const MAIN_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
 const mainChunkGrouping = createMainChunkGrouping()
 
-export const electronViteConfig: UserConfig = withSwaplabsUpdateDefines({
+export const electronViteConfig: UserConfig = {
   main: {
     // A Vite `pre` plugin: Rollup-level plugins only see ids Vite's resolver leaves unresolved.
     plugins: [createSucraseUnusedTransformersPlugin()],
@@ -231,6 +231,10 @@ export const electronViteConfig: UserConfig = withSwaplabsUpdateDefines({
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      // LOCAL: the key SwapLabs macOS builds verify update manifests with; null leaves their installer off.
+      ORCA_SWAPLABS_UPDATE_PUBLIC_KEY: JSON.stringify(
+        process.env.ORCA_SWAPLABS_UPDATE_PUBLIC_KEY || null
+      ),
       ...DARK_BUILD_DEFINES
     },
     resolve: {
@@ -312,7 +316,7 @@ export const electronViteConfig: UserConfig = withSwaplabsUpdateDefines({
       }
     }
   }
-})
+}
 
 export default defineConfig(({ command }) =>
   command === 'serve' ? createDevServeConfig(electronViteConfig) : electronViteConfig

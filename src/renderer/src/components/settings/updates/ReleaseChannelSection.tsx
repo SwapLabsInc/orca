@@ -20,14 +20,10 @@ import {
   RELEASE_CHANNELS,
   getVersionChannel,
   isChannelSupportedOnPlatform,
+  requiresManualDevChannelInstall,
   type ReleaseBuild,
   type ReleaseChannel
 } from '../../../../../shared/updater/release-channel'
-import { requiresManualInstall } from '../../../../../shared/updater/manual-install-requirement'
-import {
-  PRIMARY_RELEASE_SOURCE,
-  getVersionReleaseSource
-} from '../../../../../shared/updater/release-sources'
 import { appStoreActions } from '@/store/actions'
 
 export function ReleaseChannelSection(): React.JSX.Element {
@@ -207,18 +203,12 @@ export function ReleaseChannelSection(): React.JSX.Element {
   }
 
   const isRunningBuild = selectedBuild?.version === appVersion
-  const runningSource = appVersion === null ? null : getVersionReleaseSource(appVersion)
-  // Why a download instead of an update: the same rule the main process refuses by.
-  // Windows dev builds are unsigned, and a signed build verifies every installer it
-  // downloads against its own baked-in publisher name; macOS and Windows install only
-  // a build signed like the running app, so a fork build cannot reach the primary
-  // source's builds — which are the ones this picker lists — through the updater.
-  const needsManualInstall = requiresManualInstall({
+  // Signed Windows builds reject unsigned dev installers through publisher validation; entry to dev requires manual download, while returns work normally.
+  const needsManualInstall = requiresManualDevChannelInstall({
     platform,
-    running: { source: runningSource, channel: runningChannel },
-    target: { source: PRIMARY_RELEASE_SOURCE.id, channel: activeChannel }
+    runningChannel,
+    targetChannel: activeChannel
   })
-  const isCrossSourceJump = runningSource !== PRIMARY_RELEASE_SOURCE.id
 
   const handleDownloadInstaller = (build: ReleaseBuild): void => {
     // Fall back to release assets when installer naming is unexpected.
@@ -387,26 +377,14 @@ export function ReleaseChannelSection(): React.JSX.Element {
           </p>
         ) : needsManualInstall && selectedBuild ? (
           <p className="mt-2 text-settings-detail text-muted-foreground">
-            {!isCrossSourceJump
-              ? t(
-                  'auto.components.settings.ReleaseChannelSection.manualInstallHint',
-                  '{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.',
-                  {
-                    value0: getReleaseChannelLabel(activeChannel, t),
-                    stable: getReleaseChannelLabel('stable', t)
-                  }
-                )
-              : platform === 'darwin'
-                ? t(
-                    'auto.components.settings.ReleaseChannelSection.crossSourceInstallHint',
-                    'Orca on macOS only installs updates carrying the same code signature as the running app, and {{value0}} builds are signed differently. Download the build and install it by hand — in-app updates work from there on.',
-                    { value0: PRIMARY_RELEASE_SOURCE.label }
-                  )
-                : t(
-                    'auto.components.settings.ReleaseChannelSection.crossSourceInstallHintWindows',
-                    "Orca on Windows only installs updates signed by the running build's publisher, and {{value0}} builds are signed differently. Download the installer and run it by hand — in-app updates work from there on.",
-                    { value0: PRIMARY_RELEASE_SOURCE.label }
-                  )}
+            {t(
+              'auto.components.settings.ReleaseChannelSection.manualInstallHint',
+              '{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.',
+              {
+                value0: getReleaseChannelLabel(activeChannel, t),
+                stable: getReleaseChannelLabel('stable', t)
+              }
+            )}
           </p>
         ) : selectedBuild && !isRunningBuild && !busy ? (
           <p

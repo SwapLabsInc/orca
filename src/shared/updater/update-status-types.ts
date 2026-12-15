@@ -1,5 +1,4 @@
 import type { DedicatedRepoChannel, ReleaseBuild, ReleaseChannel } from './release-channel'
-import type { ReleaseSourceId } from './release-sources'
 
 // Keep version only on UpdateStatus so release payloads cannot disagree.
 export type ChangelogRelease = {
@@ -21,15 +20,6 @@ export type UpdateCheckOptions = {
   /** Dev channel switching; `targetTag` pins an exact build, including older ones. */
   channel?: ReleaseChannel
   targetTag?: string
-  /**
-   * Cross-source install: the release source `targetTag` lives in. Absent means the
-   * running build's own source. Non-primary tags do not carry the version, so the
-   * caller passes the one it listed in `targetVersion`.
-   */
-  source?: ReleaseSourceId
-  targetVersion?: string
-  /** Start the download as soon as the pinned build reports available. */
-  autoDownload?: boolean
   /** One-off "install now" that skips the user's update delay. */
   ignoreUpdateDelay?: boolean
 }
@@ -147,18 +137,10 @@ export type UpdateStatus = (
       recovery?: LinuxPackageInstallRecovery
       /** Optional so older paired clients retain the diagnostic and install retry. */
       installBlock?: UpdateInstallBlock
-      /** Where to fetch the refused build by hand: a cross-source jump the in-app updater cannot make. */
-      manualInstallUrl?: string
     }
 ) & {
   source?: UpdateSource
   automaticDownload?: boolean
-  /**
-   * The release source the status refers to. Only multi-source builds set it, and
-   * only for actionable states or a check against another source; absent means the
-   * running build's own source — never a specific one (remote wire rule 1).
-   */
-  releaseSource?: ReleaseSourceId
   requiredByTeam?: boolean
   /** Emergency requirements share the managed restart flow. */
   requiredByOrca?: boolean
@@ -176,27 +158,6 @@ export type ReleaseBuildListResult =
       messageParams?: Record<string, string | number>
     }
 
-/**
- * How this install can move to a build of one release source. `in-app` runs the
- * updater; `manual-installer` means the running build's signature check would
- * refuse the download (a cross-source jump on macOS or Windows); `externally-managed`
- * means a Linux package manager owns this copy and Orca never installs anything.
- */
-export type ReleaseSourceInstallMode = 'in-app' | 'manual-installer' | 'externally-managed'
-
-/** One configured release source and its newest published build for this platform.
- *  Desktop-only (`updater:listSources`); never crosses the runtime wire. */
-export type ReleaseSourceStatus = {
-  id: ReleaseSourceId
-  label: string
-  /** True for the source the running build was published from. */
-  running: boolean
-  install: ReleaseSourceInstallMode
-  /** Newest build carrying an installable artifact for this platform, or null when none is listed. */
-  latest: ReleaseBuild | null
-  /** Why `latest` is null when the list failed, returned as data so the row can show it. */
-  error: string | null
-}
 export type InstallRefusalReason =
   | 'busy'
   | 'team-policy'

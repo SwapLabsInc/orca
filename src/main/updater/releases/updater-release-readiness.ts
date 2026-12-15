@@ -1,66 +1,51 @@
 import { net } from 'electron'
 import { parse } from 'yaml'
 import {
-  FetchResponseBodyTooLargeError,
-  readFetchResponseTextWithinLimit
-} from '../../../shared/network/fetch-response-body'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
-import {
-  MAC_SELF_UPDATE_MAX_MANIFEST_BYTES,
-  getMacSelfUpdateManifestName,
-  getMacSelfUpdateSignatureName,
-  getMacSelfUpdateZipName
-} from '../../../shared/updater/mac-self-update-assets'
-import {
-  getUpdateManifestName,
-  getUpdateManifestNamesForPlatform
+  getUpdateManifestNamesForPlatform,
+  WINDOWS_ARM64_UPDATE_CHANNEL,
+  WINDOWS_X64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
+import { releaseDownloadUrl } from '../../../shared/updater/swaplabs-release'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
-import { PRIMARY_RELEASE_SOURCE, type ReleaseSource } from '../../../shared/updater/release-sources'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
-import { isValidVersion } from './updater-fallback'
-import { raceWithAbort } from './updater-release-delay'
+import { isWindowsArm64 } from '../../windows-arm64'
 import {
-  getReleaseDownloadUrlForRepo,
-  getReleaseDownloadUrlPatternForRepo
-} from '../../updater-release-urls'
+  macSelfUpdateReleaseAssets,
+  macSelfUpdateReleaseManifest
+} from '../mac-self-update/mac-self-update-activation'
+import { raceWithAbort } from './updater-release-delay'
 
 const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
 
-export { getReleaseDownloadUrl } from '../../updater-release-urls'
+const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
 export const FETCH_TIMEOUT_MS = 5000
-const MAX_ASSET_PROBE_CONCURRENCY = 4
 
-/**
- * The asset HEAD slots one update check may hold at once. Shared by every manifest the check
- * probes: a per-manifest cap still let six parallel manifests burst two dozen requests.
- */
-export class AssetProbeBudget {
-  private readonly slots = new PrioritySemaphore(MAX_ASSET_PROBE_CONCURRENCY)
-
-  async run<T>(probe: () => Promise<T>): Promise<T> {
-    const release = await this.slots.acquire(0)
-    try {
-      return await probe()
-    } finally {
-      release()
-    }
-  }
+export function getReleaseDownloadUrl(tag: string): string {
+  return releaseDownloadUrl(RELEASES_DOWNLOAD_BASE, tag)
 }
 
 export function getPlatformManifestName(): string {
-  return getUpdateManifestName(process.platform, process.arch)
+  if (process.platform === 'darwin') {
+    return macSelfUpdateReleaseManifest() ?? 'latest-mac.yml'
+  }
+  if (process.platform === 'linux') {
+    // Match electron-updater getChannelFilePrefix(): non-x64 Linux appends -${arch}.
+    return process.arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${process.arch}.yml`
+  }
+  if (isWindowsArm64()) {
+    return `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`
+  }
+  return `${WINDOWS_X64_UPDATE_CHANNEL}.yml`
 }
 
-export type ReleaseManifestProbe = PlatformManifestStatus & {
-  /** The version the manifest declares, when it could be read; what electron-updater will install. */
-  version: string | null
+function getReleaseManifestUrl(tag: string): string {
+  return `${getReleaseDownloadUrl(tag)}/${getPlatformManifestName()}`
 }
 
-function getReleaseAssetUrl(repo: string, tag: string, assetName: string): string {
-  return `${getReleaseDownloadUrlForRepo(repo, tag)}/${encodeURIComponent(assetName)}`
+function getReleaseAssetUrl(tag: string, assetName: string): string {
+  return `${getReleaseDownloadUrl(tag)}/${encodeURIComponent(assetName)}`
 }
 
 type ManifestAssetEntry = {
@@ -68,15 +53,12 @@ type ManifestAssetEntry = {
   path?: unknown
 }
 
-type ParsedManifest = {
-  version?: unknown
-  files?: ManifestAssetEntry[]
-  path?: unknown
-  /** LOCAL: the self-update manifest names its one zip here. */
-  file?: unknown
-}
-
-function getManifestAssetNames(parsed: ParsedManifest | null): string[] {
+function getManifestAssetNames(
+  parsed: {
+    files?: ManifestAssetEntry[]
+    path?: unknown
+  } | null
+): string[] {
   const names = new Set<string>()
   for (const file of Array.isArray(parsed?.files) ? parsed.files : []) {
     const value = typeof file.url === 'string' ? file.url : file.path
@@ -87,15 +69,7 @@ function getManifestAssetNames(parsed: ParsedManifest | null): string[] {
   if (typeof parsed?.path === 'string' && parsed.path.trim()) {
     names.add(parsed.path.trim())
   }
-  if (typeof parsed?.file === 'string' && parsed.file.trim()) {
-    names.add(parsed.file.trim())
-  }
   return [...names]
-}
-
-function getManifestVersion(parsed: ParsedManifest | null): string | null {
-  const version = typeof parsed?.version === 'string' ? parsed.version.trim() : ''
-  return version && isValidVersion(version) ? version : null
 }
 
 type ReleaseReadiness = 'ready' | 'not-ready' | 'unavailable'
@@ -163,7 +137,6 @@ export function requestReleaseHead(
 }
 
 async function getReleaseAssetReadiness(
-  repo: string,
   tag: string,
   assetName: string,
   forceManualRedirect = false,
@@ -172,7 +145,7 @@ async function getReleaseAssetReadiness(
   if (signal?.aborted) {
     return 'unavailable'
   }
-  const key = `${repo}\0${tag}\0${assetName}\0${forceManualRedirect ? 1 : 0}`
+  const key = `${tag}\0${assetName}\0${forceManualRedirect ? 1 : 0}`
   const existing = inFlightAssetHeads.get(key)
   if (existing) {
     return (await raceWithAbort(existing, signal)) ?? 'unavailable'
@@ -181,9 +154,10 @@ async function getReleaseAssetReadiness(
   const isGitHubReleaseAsset =
     forceManualRedirect ||
     (process.platform === 'win32' &&
-      (isRelativeAsset || getReleaseDownloadUrlPatternForRepo(repo).test(assetName)))
+      (isRelativeAsset ||
+        /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)))
   const assetUrl = isRelativeAsset
-    ? getReleaseAssetUrl(repo, tag, assetName.split('/').findLast(Boolean) ?? assetName)
+    ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName
   const load = (async (): Promise<ReleaseReadiness> => {
     // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
@@ -229,9 +203,7 @@ export async function probeRemoteServerTagReadiness(
     return { readiness: 'ready', daemonProtocolVersion: null }
   }
   const results = await Promise.all(
-    assetNames.map((assetName) =>
-      getReleaseAssetReadiness(PRIMARY_RELEASE_SOURCE.repo, tag, assetName, true, signal)
-    )
+    assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, true, signal))
   )
   const readiness: ReleaseReadiness = results.includes('ready')
     ? 'ready'
@@ -241,47 +213,20 @@ export async function probeRemoteServerTagReadiness(
   return { readiness, daemonProtocolVersion: null }
 }
 
-/** The primary source's tag on this platform, as the paired-server update policy probes it. */
-export function getPlatformManifestStatus(
+export async function getPlatformManifestStatus(
   tag: string,
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
-  return probeReleaseManifest(tag, PRIMARY_RELEASE_SOURCE.repo, undefined, null, signal)
-}
-
-/**
- * Whether a release tag can be installed on this platform right now: its updater
- * manifest exists and every asset the manifest names answers.
- *
- * Why: cancelled/draft releases can appear in GitHub's atom feed before they have
- * updater manifests or the ZIP/exe/AppImage assets referenced by those
- * manifests. Pinning to those tags makes download clicks 404.
- *
- * `repo` is the one the tag's feed reads — a dev channel's is not its source's own.
- * LOCAL: `macSelfUpdateSource` reads that source's per-slice self-update manifest (JSON, which
- * the YAML parser accepts) and its signature instead of `latest-mac.yml`.
- */
-export async function probeReleaseManifest(
-  tag: string,
-  repo: string = PRIMARY_RELEASE_SOURCE.repo,
-  assetProbes: AssetProbeBudget = new AssetProbeBudget(),
-  macSelfUpdateSource: ReleaseSource | null = null,
-  signal?: AbortSignal,
-  platformManifestName: string = getPlatformManifestName()
-): Promise<ReleaseManifestProbe> {
-  const status = (
-    readiness: ReleaseReadiness,
-    version: string | null = null,
-    daemonProtocolVersion: number | null = null
-  ): ReleaseManifestProbe => ({ readiness, version, daemonProtocolVersion })
+  const status = (readiness: ReleaseReadiness, daemonProtocolVersion: number | null = null) => ({
+    readiness,
+    daemonProtocolVersion
+  })
   if (signal?.aborted) {
     return status('unavailable')
   }
   try {
-    const manifestName = macSelfUpdateSource
-      ? getMacSelfUpdateManifestName(macSelfUpdateSource, process.arch)
-      : platformManifestName
-    const manifestUrl = `${getReleaseDownloadUrlForRepo(repo, tag)}/${manifestName}`
+    // Feed entries may precede manifests or installer assets; do not offer downloads that would 404.
+    const manifestUrl = getReleaseManifestUrl(tag)
     const fetchSignal = signal
       ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal])
       : AbortSignal.timeout(FETCH_TIMEOUT_MS)
@@ -292,49 +237,27 @@ export async function probeReleaseManifest(
     if (!res.ok) {
       return status('unavailable')
     }
-    let manifestText: string
+    const manifestText = await res.text()
+    let manifest: Parameters<typeof getManifestAssetNames>[0]
+    let assetNames: string[]
     try {
-      // Why a cap: the release serves whatever was uploaded, and a manifest is read before anything
-      // is verified, so an oversized one is cut off as unreadable rather than buffered whole.
-      manifestText = await readFetchResponseTextWithinLimit(res, MAC_SELF_UPDATE_MAX_MANIFEST_BYTES)
-    } catch (error) {
-      if (error instanceof FetchResponseBodyTooLargeError) {
-        return status('not-ready')
-      }
-      throw error
-    }
-    let parsed: ParsedManifest | null
-    try {
-      parsed = parse(manifestText, { maxAliasCount: 0, logLevel: 'silent' })
+      manifest = parse(manifestText, { maxAliasCount: 0, logLevel: 'silent' })
+      assetNames = macSelfUpdateReleaseAssets(manifest) ?? getManifestAssetNames(manifest)
     } catch {
       return status('not-ready')
     }
-    const version = getManifestVersion(parsed)
-    const assetNames = getManifestAssetNames(parsed)
     if (assetNames.length === 0) {
-      return status('not-ready', version)
-    }
-    if (macSelfUpdateSource) {
-      // Why only the fixed names: nothing in this manifest is verified yet, so the probe requests
-      // the slice's own zip and signature under the release and nothing the manifest points at;
-      // a manifest naming any other file is a publishing error the installer refuses.
-      if (assetNames.length !== 1 || assetNames[0] !== getMacSelfUpdateZipName(process.arch)) {
-        return status('not-ready', version)
-      }
-      assetNames.push(getMacSelfUpdateSignatureName(manifestName))
+      return status('not-ready')
     }
     const assetResults = await Promise.all(
-      assetNames.map((assetName) =>
-        assetProbes.run(() => getReleaseAssetReadiness(repo, tag, assetName, false, signal))
-      )
+      assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))
     )
-    const readiness = assetResults.includes('not-ready')
-      ? 'not-ready'
+    const daemonProtocolVersion = readManifestDaemonProtocolVersion(manifest)
+    return assetResults.includes('not-ready')
+      ? status('not-ready', daemonProtocolVersion)
       : assetResults.includes('unavailable')
-        ? 'unavailable'
-        : 'ready'
-    const daemonProtocolVersion = readManifestDaemonProtocolVersion(parsed)
-    return status(readiness, version, daemonProtocolVersion)
+        ? status('unavailable', daemonProtocolVersion)
+        : status('ready', daemonProtocolVersion)
   } catch {
     return status('unavailable')
   }

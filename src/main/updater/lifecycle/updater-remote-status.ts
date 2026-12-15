@@ -9,7 +9,7 @@ import {
   type RemoteServerUpdaterSnapshot,
   type RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { isMultiSourceBuild } from '../../../shared/updater/release-sources'
+import { isSwapLabsBuild } from '../../../shared/updater/swaplabs-release'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { hasAppImagePathEnvironment } from '../linux-package/appimage-runtime-identity'
 import {
@@ -76,17 +76,13 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   }
 
   protected getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
-    // Why only multi-source builds: a single-source host's wire stays byte-identical to today's.
-    // An unrecognised version stays absent too, so a client places it by its own rules.
-    const releaseSource = isMultiSourceBuild() ? this.getRunningReleaseSource() : null
     return {
       appVersion: app.getVersion(),
       runtimeId,
       support: this.getRemoteServerUpdateSupport(),
       status: this.getUpdateStatus(),
-      ...(releaseSource ? { releaseSource } : {}),
-      // LOCAL: a pinned tag names a primary-source release, and a multi-source host never leaves its source.
-      ...(isMultiSourceBuild() ? {} : { pinnedVersionSupported: true as const })
+      // LOCAL: a paired client pins a release from its own feed, which a fork host cannot install.
+      ...(isSwapLabsBuild() ? {} : { pinnedVersionSupported: true as const })
     }
   }
 
@@ -101,9 +97,6 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     options?: UpdateCheckOptions
   ): RemoteServerUpdaterSnapshot {
     this.assertRemoteServerUpdateAvailable()
-    if (options?.targetTag?.trim() && isMultiSourceBuild()) {
-      throw new Error('remote_update_manual_required')
-    }
     this.assertRemoteUpdaterIdle()
     this.checkForUpdatesFromMenu(options)
     const snapshot = this.getRemoteServerUpdaterSnapshot(runtimeId)
