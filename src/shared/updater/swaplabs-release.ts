@@ -1,4 +1,9 @@
 import { getAppEnvironment } from '../app-lifecycle/app-environment'
+import {
+  FetchResponseBodyTooLargeError,
+  readFetchResponseTextWithinLimit
+} from '../network/fetch-response-body'
+import { MAC_SELF_UPDATE_MAX_MANIFEST_BYTES } from './mac-self-update-assets'
 
 /**
  * LOCAL: the one release source a SwapLabs fork build updates from. Upstream's updater keeps its
@@ -10,6 +15,8 @@ const RELEASES_URL = `https://github.com/${REPO}/releases`
 const DOWNLOAD_BASE = `${RELEASES_URL}/download`
 /** Names no release, so an updater handed it finds nothing. */
 const INERT_FEED_URL = `${DOWNLOAD_BASE}/not-a-swaplabs-release`
+/** What upstream's setup hands electron-updater until the first check pins a release. */
+const UPSTREAM_PLACEHOLDER_FEED_URL = 'https://github.com/stablyai/orca/releases/latest/download'
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 // Why looser than the tag form: a malformed fork version must still never follow upstream.
@@ -103,6 +110,24 @@ export function releaseDownloadUrl(upstreamBase: string, tag: string): string {
   return `${DOWNLOAD_BASE}/${encodeURIComponent(forkTag)}`
 }
 
+/**
+ * A release's manifest is read before anything in it is verified, so a fork build stops at the
+ * size cap. An oversized one reads as empty, which no release is ready with.
+ */
+export async function readReleaseManifestText(response: Response): Promise<string> {
+  if (!isSwapLabsBuild()) {
+    return response.text()
+  }
+  try {
+    return await readFetchResponseTextWithinLimit(response, MAC_SELF_UPDATE_MAX_MANIFEST_BYTES)
+  } catch (error) {
+    if (error instanceof FetchResponseBodyTooLargeError) {
+      return ''
+    }
+    throw error
+  }
+}
+
 const replacedFeedUrls = new Set<string>()
 
 /** The last step before an updater gets a feed: a fork build installs only from the fork's releases or a local build. */
@@ -110,7 +135,8 @@ export function guardedFeedUrl(url: string): string {
   if (!isSwapLabsBuild() || swapLabsDownloadUrlVersion(url) !== null || isLoopbackUrl(url)) {
     return url
   }
-  if (!replacedFeedUrls.has(url)) {
+  // Why not the placeholder: every launch asks for it, and the log is for a feed nothing should have asked for.
+  if (url !== UPSTREAM_PLACEHOLDER_FEED_URL && !replacedFeedUrls.has(url)) {
     replacedFeedUrls.add(url)
     console.warn(`[updater] not a SwapLabs release feed, so it offers nothing: ${url}`)
   }

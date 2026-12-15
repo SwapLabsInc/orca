@@ -5,7 +5,10 @@ import {
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
-import { releaseDownloadUrl } from '../../../shared/updater/swaplabs-release'
+import {
+  readReleaseManifestText,
+  releaseDownloadUrl
+} from '../../../shared/updater/swaplabs-release'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
@@ -237,7 +240,7 @@ export async function getPlatformManifestStatus(
     if (!res.ok) {
       return status('unavailable')
     }
-    const manifestText = await res.text()
+    const manifestText = await readReleaseManifestText(res)
     let manifest: Parameters<typeof getManifestAssetNames>[0]
     let assetNames: string[]
     try {
