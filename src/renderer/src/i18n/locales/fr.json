@@ -2268,9 +2268,7 @@
       "keywordCooldown": "attente",
       "keywordSecurity": "sécurité",
       "keywordDefer": "différer",
-      "keywordSupplyChain": "chaîne d’approvisionnement",
-      "upToDateWithHeld": "Vous êtes à jour. Une version plus récente est en attente jusqu’au {{date}}.",
-      "heldReleaseReady": "Une version plus récente est prête. Recherchez les mises à jour pour l’obtenir."
+      "keywordSupplyChain": "chaîne d’approvisionnement"
     },
     "mcpServers": {
       "custom": {
@@ -5632,8 +5630,7 @@
           "statusDownloaded": "Mise à jour prête à être installée",
           "statusError": "Erreur de mise à jour"
         },
-        "2d6c3703a9": "Vos sessions de terminal et la plupart des chats ne seront pas interrompus pendant la mise à jour.",
-        "b3b02a9d84": "Réessayer"
+        "2d6c3703a9": "Vos sessions de terminal et la plupart des chats ne seront pas interrompus pendant la mise à jour."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Déplacer",
@@ -10816,19 +10813,7 @@
           "02dc082e70": "Impossible de démarrer le téléchargement de la mise à jour.",
           "ceb579abaf": "Recherche les mises à jour de l'application et installe une version plus récente d'Orca.",
           "6d27bd46e3": "Rechercher des mises à jour",
-          "externallyManagedVersionAvailable": "La version {{version}} est disponible. Mettez Orca à jour avec le gestionnaire de paquets de votre système. Orca ne peut pas installer cette version lui-même.",
-          "8a52ca1d02": "Notes de version",
-          "versionAvailable": "La version {{version}} est disponible.",
-          "versionInstalling": "Installation de la version {{version}} en cours.",
-          "versionReadyToInstall": "La version {{version}} est prête à être installée.",
-          "bd79d412f0": "Échec de la vérification des mises à jour. {{value0}}",
-          "b9ad70c30d": "Erreur de mise à jour. {{value0}}",
-          "downloadUpdate": "Télécharger la mise à jour",
-          "restartToUpdate": "Redémarrer pour mettre à jour",
-          "d69a09b672": "Les mises à jour sont vérifiées automatiquement au lancement.",
-          "31fd7150cf": "Recherche de mises à jour...",
-          "f40d88390d": "Vous utilisez la dernière version.",
-          "downloadingVersion": "Téléchargement de la version {{version}} ({{percent}} %)…"
+          "externallyManagedVersionAvailable": "La version {{version}} est disponible. Mettez Orca à jour avec le gestionnaire de paquets de votre système. Orca ne peut pas installer cette version lui-même."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Choisissez les applications proposées dans le menu « Ouvrir dans » d'un espace de travail.",
@@ -15145,8 +15130,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Horaire",
           "adhocLabel": "Ponctuel",
-          "devChannelPlatforms": "macOS, Windows et Linux",
-          "alreadyRunning": "Vous utilisez actuellement cette version."
+          "devChannelPlatforms": "macOS, Windows et Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Valeur par défaut du système",

@@ -21,12 +21,6 @@ export type UpdateEngineEvents = {
 export type UpdateEngineFeed = {
   provider: 'generic'
   url: string
-  /**
-   * LOCAL: the exact version a pinned jump expects the feed to install, so an engine
-   * that reads the manifest itself can refuse anything else. electron-updater ignores it;
-   * its pinned checks are verified against the tag's manifest before the feed is set.
-   */
-  expectedVersion?: string
 }
 
 /**

@@ -1034,9 +1034,7 @@
       "1b4d825e0e": "アップデートの遅延",
       "teamManaged": "チームによって設定されています",
       "keywordDefer": "延期",
-      "keywordSupplyChain": "サプライチェーン",
-      "upToDateWithHeld": "最新の状態です。新しいリリースは {{date}} まで保留中です。",
-      "heldReleaseReady": "新しいリリースの準備ができました。入手するにはアップデートを確認してください。"
+      "keywordSupplyChain": "サプライチェーン"
     },
     "editorFormatOnSave": {
       "description": "手動保存と自動保存の前にテキストをフォーマットします。設定 > プロジェクトでフォーマッターコマンドを設定してください。デフォルトではオフです。",
@@ -4922,8 +4920,7 @@
           "statusDownloaded": "アップデートのインストール準備完了",
           "statusError": "更新エラー"
         },
-        "2d6c3703a9": "アップデート中もターミナルのセッションとほとんどのチャットは中断されません。",
-        "b3b02a9d84": "再試行"
+        "2d6c3703a9": "アップデート中もターミナルのセッションとほとんどのチャットは中断されません。"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "移動",
@@ -9968,19 +9965,7 @@
           "02dc082e70": "アップデートのダウンロードを開始できませんでした。",
           "ceb579abaf": "アプリのアップデートを確認し、新規 Orca バージョンをインストールします。",
           "6d27bd46e3": "アップデートをチェックする",
-          "externallyManagedVersionAvailable": "バージョン {{version}} が利用できます。このバージョンは Orca からインストールできないため、システムのパッケージマネージャーで更新してください。",
-          "8a52ca1d02": "リリースノート",
-          "versionAvailable": "バージョン {{version}} が利用できます。",
-          "versionInstalling": "バージョン {{version}} をインストールしています。",
-          "versionReadyToInstall": "バージョン {{version}} をインストールできます。",
-          "bd79d412f0": "更新チェックに失敗しました。 {{value0}}",
-          "b9ad70c30d": "アップデートエラー。 {{value0}}",
-          "downloadUpdate": "アップデートをダウンロード",
-          "restartToUpdate": "再起動して更新",
-          "d69a09b672": "アップデートは起動時に自動的にチェックされます。",
-          "31fd7150cf": "アップデートをチェックしています…",
-          "f40d88390d": "最新バージョンを使用しています。",
-          "downloadingVersion": "バージョン {{version}} をダウンロード中（{{percent}}%）…"
+          "externallyManagedVersionAvailable": "バージョン {{version}} が利用できます。このバージョンは Orca からインストールできないため、システムのパッケージマネージャーで更新してください。"
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "ワークスペースの「開く」メニューから利用可能なアプリを選択します。",
@@ -14342,8 +14327,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "毎時",
           "adhocLabel": "ブランチ版",
-          "devChannelPlatforms": "macOS、Windows、Linux",
-          "alreadyRunning": "現在このバージョンを使用しています。"
+          "devChannelPlatforms": "macOS、Windows、Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "システムのデフォルト",

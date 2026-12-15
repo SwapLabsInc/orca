@@ -5,6 +5,7 @@ import {
   WINDOWS_X64_UPDATE_CHANNEL,
   type ReleaseChannel
 } from '../../shared/updater/release-channel'
+import { guardedFeedUrl } from '../../shared/updater/swaplabs-release'
 import { isWindowsArm64 } from '../windows-arm64'
 
 type GenericUpdateFeedOptions = {
@@ -44,7 +45,7 @@ export function getGenericUpdateFeedOptions(
   }
   return {
     provider: 'generic',
-    url,
+    url: guardedFeedUrl(url),
     // GitHub's release CDN rejects multipart ranges with 501, forcing a full download instead of a differential one.
     useMultipleRangeRequest: false,
     ...(channel ? { channel } : {})

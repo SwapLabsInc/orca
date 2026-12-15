@@ -281,8 +281,7 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
     if (
       this.currentStatus.state === 'error' &&
       this.currentStatus.message === message &&
-      this.currentStatus.userInitiated === userInitiated &&
-      this.repeatsErrorFields(this.currentStatus)
+      this.currentStatus.userInitiated === userInitiated
     ) {
       return
     }

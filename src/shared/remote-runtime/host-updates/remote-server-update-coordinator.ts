@@ -1,7 +1,7 @@
 import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-update'
 import { readRemoteServerUpdateSupport } from '../host-catalog/remote-server-update-help-url'
-import { shareReleaseSource } from '../../updater/release-sources'
+import { sameReleaseSeries } from '../../updater/swaplabs-release'
 import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
@@ -79,9 +79,8 @@ export async function inspectRemoteServerUpdate(
   const currentVersion = status.appVersion?.trim() || null
   const supportsRemoteUpdate = status.capabilities?.includes(REMOTE_SERVER_UPDATE_CAPABILITY)
   const support = readRemoteServerUpdateSupport(status.remoteUpdateSupport)
-  // Why: versions only order within one release source, so a fork build is never called
-  // "outdated" against upstream's semver, and an unknown source keeps the host manual.
-  const sameReleaseSource = shareReleaseSource(status.releaseSource, currentVersion, clientVersion)
+  // LOCAL: fork and upstream versions do not order against each other, and neither installs the other's.
+  const sameReleaseSource = sameReleaseSeries(currentVersion, clientVersion)
   const versionsValid =
     currentVersion !== null && isValidAppVersion(currentVersion) && isValidAppVersion(clientVersion)
   const versionComparable = versionsValid && sameReleaseSource
@@ -157,8 +156,7 @@ export async function inspectRemoteServerUpdate(
     }
   }
 
-  // Why: without asking the host, the only offer the client can make is its own version,
-  // which means nothing across sources — a fork server is updated from its own releases.
+  // Why: without asking the host, the only offer the client can make is its own version.
   return {
     ...base,
     ...statusFields,

@@ -18,8 +18,7 @@ export class MacSelfUpdatePublicKeyError extends Error {
 
 /**
  * Validates the build-time literal and returns it trimmed. Throws so a
- * misconfigured pipeline variable fails the build rather than shipping an app
- * whose installer rejects every manifest.
+ * misconfigured pipeline variable is refused rather than trusted.
  */
 export function parseMacSelfUpdatePublicKey(literal: string): string {
   const key = literal.trim()
@@ -51,8 +50,8 @@ export function readMacSelfUpdatePublicKey(): string | null {
   try {
     return parseMacSelfUpdatePublicKey(literal)
   } catch (error) {
-    // Why: the build validated this literal, so a failure here is tampering or a packaging bug;
-    // a build with no key stays download-only, which is the safe side.
+    // Why: the packaging check validated this literal, so a failure here is tampering or a build
+    // that skipped it; a build with no key stays download-only, which is the safe side.
     console.error(
       '[mac-self-update] ignoring invalid ORCA_SWAPLABS_UPDATE_PUBLIC_KEY define:',
       error

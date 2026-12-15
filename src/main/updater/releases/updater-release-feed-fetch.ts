@@ -1,5 +1,6 @@
 import { getMainHttpClient } from '../../network/http-client'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { readFeedEntryTag, releaseFeedUrl } from '../../../shared/updater/swaplabs-release'
 import { compareVersions, isValidVersion } from './updater-fallback'
 import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
 import { FETCH_TIMEOUT_MS } from './updater-release-readiness'
@@ -26,7 +27,7 @@ export async function fetchReleaseFeedTags(
   if (existing) {
     return raceWithAbort(existing, signal)
   }
-  const load = loadReleaseFeed(ATOM_FEED_URL, parseReleaseFeed)
+  const load = loadReleaseFeedTags()
   inFlightFeedFetch = load
   void load.finally(() => {
     if (inFlightFeedFetch === load) {
@@ -36,15 +37,11 @@ export async function fetchReleaseFeedTags(
   return raceWithAbort(load, signal)
 }
 
-/** LOCAL: takes the feed and its parser, so every release source's feed gets the same retries. */
-export async function loadReleaseFeed<T>(
-  url: string,
-  parse: (body: string) => T
-): Promise<T | null> {
+async function loadReleaseFeedTags(): Promise<DatedReleaseTag[] | null> {
   const deadline = AbortSignal.timeout(FEED_TOTAL_TIMEOUT_MS)
   for (let attempt = 1; ; attempt++) {
     try {
-      return await fetchReleaseFeedOnce(url, parse, deadline)
+      return await fetchReleaseFeedOnce(deadline)
     } catch {
       // Stalls, resets, TLS errors and 5xx retry below while the shared deadline allows.
     }
@@ -56,11 +53,7 @@ export async function loadReleaseFeed<T>(
   }
 }
 
-async function fetchReleaseFeedOnce<T>(
-  url: string,
-  parse: (body: string) => T,
-  deadline: AbortSignal
-): Promise<T | null> {
+async function fetchReleaseFeedOnce(deadline: AbortSignal): Promise<DatedReleaseTag[] | null> {
   const stalled = new AbortController()
   let stallTimer: ReturnType<typeof setTimeout> | undefined
   const armStallTimer = (): void => {
@@ -69,7 +62,7 @@ async function fetchReleaseFeedOnce<T>(
   }
   try {
     // Headers wait on the total deadline only; the stall timer starts with the body.
-    const res = await getMainHttpClient().fetch(url, {
+    const res = await getMainHttpClient().fetch(releaseFeedUrl(ATOM_FEED_URL), {
       signal: AbortSignal.any([stalled.signal, deadline])
     })
     if (!res.ok || !res.body) {
@@ -90,7 +83,7 @@ async function fetchReleaseFeedOnce<T>(
       }
       chunks.push(value)
     }
-    return parse(Buffer.concat(chunks).toString('utf8'))
+    return parseReleaseFeed(Buffer.concat(chunks).toString('utf8'))
   } finally {
     clearTimeout(stallTimer)
   }
@@ -99,7 +92,7 @@ async function fetchReleaseFeedOnce<T>(
 function parseReleaseFeed(body: string): DatedReleaseTag[] {
   const tags: DatedReleaseTag[] = []
   for (const entry of body.matchAll(ENTRY_RE)) {
-    const tag = entry[1].match(TAG_HREF_RE)?.[1]
+    const tag = readFeedEntryTag(entry[1], TAG_HREF_RE)
     if (!tag) {
       continue
     }

@@ -14,6 +14,8 @@ skill, and the manual build procedure in `orca-fork-ops`.
 runs on every push to `swaplabs/main`. A mirror sync ends with a push there, so a
 sync is a build. The workflow only runs when `github.repository` is
 `SwapLabsInc/orca`, like upstream's release workflows only run on `stablyai/orca`.
+A push to a `fork-test/**` branch runs it too, as a [test build](#test-builds)
+that never becomes a release.
 
 Runs are serialised in one concurrency group: a burst of pushes collapses to the
 newest queued run, and a run that is already uploading is never cancelled. The
@@ -103,14 +105,15 @@ runtime, notarization and `forceCodeSigning` stay off (`ORCA_MAC_RELEASE` unset)
 ### Version, tag and title
 
 [`config/scripts/swaplabs-build-version.mjs`](../../config/scripts/swaplabs-build-version.mjs)
-emits three spellings of one identity; its unit test pins them against what
-`orca-fork-ops build-version` produces so the two cannot drift.
+emits three spellings of one identity. `orca-fork-ops` in SwapLabsInc/SwapLabs does
+not emit the same strings today: its tag and version carry no stamp.
+SwapLabsInc/SwapLabs#608 tracks bringing the skill in line.
 
 | Form          | Example                                                    | Notes                                                                                                 |
 | ------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | App version   | `1.4.197-swaplabs.202609241530`                            | `<base>-swaplabs.<YYYYMMDDHHMM>[.<delta>]`; the base comes from upstream's newest release tag (below) |
-| Release tag   | `swaplabs-v1.4.197+202609241530`                           | orca-fork-ops form; the delta replaces the stamp when `ORCA_SWAPLABS_DELTA` names the build           |
-| Release title | `1.4.197-swaplabs.202609241530 • Sep 24, 8:30AM • abc1234` | the updater resolves fork releases by the version in the title and manifest, never by the tag         |
+| Release tag   | `swaplabs-v1.4.197+202609241530`                           | `swaplabs-v<base>+<stamp>[.<delta>]`; the updater maps it to the app version and back (see below)     |
+| Release title | `1.4.197-swaplabs.202609241530 • Sep 24, 8:30AM • abc1234` | builds from before 2026-12-16 read the version here; keep it leading the title                        |
 
 The stamp precedes the delta so builds order by time. `ORCA_BUILD_IDENTITY` stays
 unset, so fork builds are silent in telemetry like the dev channels.
@@ -129,17 +132,56 @@ says what a build contains.
 
 ### Packaging identity
 
-Every leg is compiled with `ORCA_RELEASE_SOURCES` (the source registry the updater
-parses: `upstream` → `stablyai/orca` "Orca upstream", `swaplabs` →
-`SwapLabsInc/orca` "SwapLabs"), `ORCA_PUBLISH_OWNER=SwapLabsInc`,
-`ORCA_PUBLISH_REPO=orca`, `ORCA_LOCAL_BUILD_VERSION`, `ORCA_BUILD_COMMIT` and
+The version is the whole identity: an app whose version carries `-swaplabs.` is a
+fork build and updates only from `SwapLabsInc/orca`; any other version behaves as
+upstream's app. Every leg is built with `ORCA_LOCAL_BUILD_VERSION` (which
+electron-builder stamps into the packaged `package.json`), `ORCA_BUILD_COMMIT` and
 `ORCA_SWAPLABS_UPDATE_PUBLIC_KEY` (the `SWAPLABS_UPDATE_PUBLIC_KEY` variable, empty
-when unset, which disables the macOS updater in the app).
+when unset, which disables the macOS updater in the app). electron-builder gets
+`-c.publish.owner=SwapLabsInc` on its command line, so
+`config/electron-builder.config.cjs` stays upstream's file.
 [`config/scripts/verify-swaplabs-packaging.mjs`](../../config/scripts/verify-swaplabs-packaging.mjs)
-loads `config/electron-builder.config.cjs` under that env before the app build and
-fails if the config does not honour it, which is what happens on a checkout that
-predates the release-sources change. On macOS it also refuses any `CSC_NAME` other
-than the SwapLabs identity and a public key that does not parse.
+runs twice per leg. Before the app build it loads the electron-builder config under
+the job's env and fails unless the stamped version reaches `extraMetadata.version`;
+on macOS it also refuses any `CSC_NAME` other than the SwapLabs identity and a
+public key that does not parse. After packaging, `--packaged <resources dir>` reads
+the version out of `app.asar` and the owner out of `app-update.yml`, and fails a
+build that would update from upstream.
+
+`ORCA_RELEASE_SOURCES`, `ORCA_PUBLISH_OWNER` and `ORCA_PUBLISH_REPO` are no longer
+read by anything; a host or script that still exports them changes nothing.
+
+## How an installed build updates
+
+`LOCAL:` a fork build runs upstream's updater against one fixed source. The fork's
+side is [`src/shared/updater/swaplabs-release.ts`](../../src/shared/updater/swaplabs-release.ts),
+and upstream's files call into it at the few places that name a repository:
+
+- **Which releases exist.** The feed is `SwapLabsInc/orca/releases.atom`. It also
+  lists the `v*` tags copied from upstream, which are never releases of the fork:
+  only a `swaplabs-v<base>+<stamp>[.<delta>]` tag is read, and it is mapped to its
+  app version (`<base>-swaplabs.<stamp>[.<delta>]`). The feed holds ten entries, so
+  after a run of copied tags it may list no fork release at all; the check then
+  reads GitHub's release list for the repository. "Up to date" is reported only when
+  every list the check needed was read; a feed with no fork release and an unreadable
+  list is the same retryable error as an unreachable server. A team's minimum version
+  is kept: a fork release below it is not offered.
+- **Where a build is downloaded from.** Every download URL is built from the app
+  version and the fork's download base. A tag that is not the fork's has no URL, and
+  the last step before an updater receives a feed replaces anything outside that
+  base (or a loopback local build) with a URL that offers nothing, and logs it.
+- **What stays upstream's.** Update delay, team policies, the daemon-protocol hold,
+  nudges, the update card and the Settings → Updates row are upstream's code, reading
+  fork releases. The hidden channel picker lists fork builds under Stable and can
+  pin an older one; its other channels are empty.
+- **Paired servers.** A fork host does not advertise `updater.pinned-version.v1`,
+  and a fork desktop never pins a release on a server: each host checks its own
+  feed. A pinned upstream tag sent to a fork host ends in an error.
+
+A build named with `ORCA_SWAPLABS_DELTA` keeps its stamp in both spellings
+(`1.4.197-swaplabs.202609241530.resume.1`, `swaplabs-v1.4.197+202609241530.resume.1`).
+A release whose tag has no stamp (`swaplabs-v1.4.197+resume.1`, the form this script
+emitted before 2026-12-16) cannot be mapped to a version and is never offered in-app.
 
 ## Waking the devvms pin
 
@@ -216,42 +258,38 @@ itself through Orca's own installer in `src/main/updater/mac-self-update/`. It i
 shaped like electron-updater (same events, same `checkForUpdates` /
 `downloadUpdate` / `quitAndInstall` surface), so the updater state machine, the
 Updates buttons, the update card, nudges, the quit-and-install sequence and the
-exit watchdog run unchanged. Everything else (Linux, upstream builds, cross-source
-jumps) still goes through electron-updater or a manual download.
+exit watchdog run unchanged. Linux fork builds and every non-fork build still go
+through electron-updater.
 
 ### When it is active
 
-All of these must hold, or the Mac assets stay download-only ("Open download
-page"):
+All of these must hold, or the Mac assets stay download-only:
 
 - macOS, packaged build;
 - the process is not a supervised `orca serve` (one started by the serve
   supervisor, which hands it `ORCA_SERVE_UPDATE_HANDOFF_PATH`);
-- the running version belongs to a non-primary source (`…-swaplabs.<stamp>`);
+- the running version is a fork version (`…-swaplabs.<stamp>`);
 - the build was compiled with `ORCA_SWAPLABS_UPDATE_PUBLIC_KEY` (the raw 32-byte
-  Ed25519 public key, base64; validated by `electron.vite.config.ts` like the
-  source registry);
+  Ed25519 public key, base64; validated by the packaging check before the build
+  and again by the app, which ignores a key that does not parse);
 - the running bundle's designated requirement is identity-bound (`certificate
   leaf = …`), read once with `codesign -d -r-`. An ad-hoc signature is
   `cdhash`-bound, so no later build could ever match it; the installer then
-  refuses up front and the buttons say manual.
+  refuses the check with a message that says to install by hand.
 
-`requiresManualInstall` says manual for a fork build's own next macOS build unless
-the installer is active; cross-source jumps stay manual on macOS and Windows.
-
-A supervised `orca serve` keeps the manual path a fork build had before: the
-updater lists the DMG, the buttons say "Open download page", and a lifecycle
-diagnostic (`updater_mac_self_update_inactive`, reason `supervised-serve`) says
-why, once per process. The helper's swap, relaunch and health watch are written
+A supervised `orca serve` does not self-update: its check finds no `latest-mac.yml`
+and reports nothing to install, and a lifecycle diagnostic
+(`updater_mac_self_update_inactive`, reason `supervised-serve`) says why, once per
+process. The helper's swap, relaunch and health watch are written
 for the desktop app (a window is the health signal) while the supervisor restarts
 a serve from the bundle on its own terms; teaching the two to cooperate is a
 possible follow-up, not part of this installer. An unsupervised headless `orca
 serve` defers downloads and installs as it always has.
 
-While the installer is active, "Check for local build" is refused before its file
-dialog opens: the loopback feed serves `latest-mac.yml`, which the installer cannot
-verify, and a local build is never signed with the SwapLabs release identity, so it
-could not be installed anyway. The message says to install a local build by hand.
+While the installer is active, "Check for local build" is refused once a build is
+chosen: the installer reads only a fork release's signed manifest, and a local
+build is never signed with the SwapLabs release identity. The message says to
+install it by hand.
 
 ### Release assets the app consumes
 
@@ -262,29 +300,29 @@ Per macOS slice (`arm64`, `x64`), uploaded in this order, manifest last:
    `schema` (1), `source` (`swaplabs`), `version`, `arch`, `file`, `size`,
    `sha512` (base64), `bundleId` (`com.stablyai.orca`), `commit`,
    `designatedRequirementSha256` (hex sha256 of the text after `designated => `
-   in `codesign -d -r- <app>`, trimmed), `releasedAt` (ISO-8601). The name is
-   `<source id>-update-mac-<arch>.json`, so another source would publish its own.
+   in `codesign -d -r- <app>`, trimmed), `releasedAt` (ISO-8601).
 3. `swaplabs-update-mac-<arch>.json.sig` — base64 Ed25519 signature over the
    exact bytes of (2).
 
-`latest-mac.yml` stays absent so electron-updater never tries Squirrel. The
-atom-feed readiness probe, the pinned-tag verification and the Updates-section
-listing all read the JSON manifest in place of `latest-mac.yml` on a build where
-the installer is supported, and treat the `.sig` as a required asset. There the
-listing offers a release only when the slice's zip, manifest and signature are all
-attached; a DMG or a stray `latest-mac.yml` does not make it installable.
+`latest-mac.yml` stays absent so electron-updater never tries Squirrel. On a build
+where the installer is supported, the readiness probe reads the JSON manifest in
+place of `latest-mac.yml` and calls a release ready only when the manifest names
+this slice's zip and the zip and the `.sig` both answer. The release list counts a
+macOS release as installable by its manifest; a DMG or a stray `latest-mac.yml`
+does not make it so.
 
 ### What a check, a download and a restart do
 
 - **Check**: the existing atom-feed preflight pins the newest fork tag, then the
-  engine fetches the manifest and its signature through Electron's `net` (64 KiB /
-  1 KiB caps, enforced while the body streams so an oversized response is cut off
-  rather than buffered) and refuses
+  engine fetches the manifest and its signature through the main process's HTTP
+  client, which applies Orca's proxy settings (64 KiB / 1 KiB caps, enforced while
+  the body streams so an oversized response is cut off rather than buffered). It
+  refuses a feed that is not a fork release's download directory, and then refuses
   unless, in this order, the signature verifies, the manifest parses, `source`,
-  `arch` and `bundleId` match, the version belongs to the source and is newer
-  (routine) or exactly the pinned target, and `designatedRequirementSha256`
-  equals the running bundle's. Nothing is read from the manifest before the
-  signature check.
+  `arch` and `bundleId` match, the version is a fork version and is newer
+  (routine) or exactly the version the pinned tag names, and
+  `designatedRequirementSha256` equals the running bundle's. Nothing is read from
+  the manifest before the signature check.
 - **Download**: the zip streams into `<userData>/mac-self-update/downloads/`
   through a stream pipeline, under the size and sha512 the signed manifest fixed
   (a transfer past the size is abandoned; a full or unwritable disk is a retryable
@@ -295,8 +333,8 @@ attached; a DMG or a stray `latest-mac.yml` does not make it installable.
   designated requirement as the running app. Only then is
   `com.apple.quarantine` stripped and `update-downloaded` emitted, which is also
   the installer-ready signal Squirrel would have given. Any failure removes the
-  staging directory and the zip, and the error status carries the tag's release
-  page as `manualInstallUrl`. An app that cannot be written, or whose parent
+  staging directory and the zip; the update card's release-notes link opens the
+  tag's release page. An app that cannot be written, or whose parent
   folder cannot (probed with a real directory, since the swap renames there), is
   refused before anything is staged or downloaded, as a non-retryable error.
   Nothing from the download is executed at any point; the only
@@ -344,10 +382,58 @@ gh workflow run swaplabs-build.yml --repo SwapLabsInc/orca --ref swaplabs/main -
 from a topic branch cannot ship that branch under the fork identity. Every `gh`
 call names `--repo`; the fork's parent is `stablyai/orca` and `gh` defaults there.
 
-To build by hand, follow `orca-fork-ops` §2 and export the same packaging identity
-the workflow sets (`ORCA_RELEASE_SOURCES`, `ORCA_PUBLISH_OWNER`, `ORCA_PUBLISH_REPO`)
-before packaging, or the local build is single-source and re-points itself at
-upstream.
+To build by hand, follow `orca-fork-ops` §2. Its `ORCA_LOCAL_BUILD_VERSION` is what
+makes the result a fork build that updates from the fork; a hand build without it
+is upstream's app. Add `-c.publish.owner=SwapLabsInc` to the electron-builder call
+and run the packaging check with `--packaged` on the result.
+
+## Test builds
+
+A test build runs a branch through the whole pipeline before it reaches
+`swaplabs/main`, and gives a signed build to try on one machine. Start one by
+pushing the branch under `fork-test/`:
+
+```sh
+git push swaplabs HEAD:refs/heads/fork-test/<name>
+```
+
+Only a push starts one; a `workflow_dispatch` from such a branch is still a real
+build of `swaplabs/main`. A test build differs from a real one in these ways and
+no others:
+
+- It builds the pushed commit, and is never skipped as already built.
+- Its version is stamped 24 hours in the past, in the same form
+  (`<base>-swaplabs.<stamp>`). The newest published fork build is therefore an
+  update for it, provided that build has the same base or a later one and was
+  built after the stamp. A test build is never newer than a real build of the
+  same day.
+- Its artifacts go into a draft release titled `TEST build of <branch> at <sha>`,
+  under the tag name `fork-test-<version>-run<run id>.<attempt>`. The draft is
+  never published, so no git tag exists for it and no installed build is offered
+  it: a draft is in neither the feed nor the release list other accounts see, and
+  the tag name is not a fork release tag for the updater or for the devvms pin.
+- The flip to live, the prune, the devvms wake-up and the Slack note are skipped.
+- It runs in a concurrency group of its own per branch, apart from real builds.
+
+Every leg and check is the real one: the packaging identity, the packaged-app
+check, both Linux manifests and their version, and the macOS signing, manifest and
+download-back verification with the fork's own material.
+
+The artifacts are on the draft, visible to accounts with write access under
+**Releases → Drafts**, or:
+
+```sh
+gh release download <tag> --repo SwapLabsInc/orca --pattern 'orca-macos-arm64.dmg'
+```
+
+A test build whose Linux legs fail discards its own draft. One that built keeps
+it: the next real build deletes test drafts older than 7 days. To remove one
+sooner, and the branch with it:
+
+```sh
+gh release delete <tag> --repo SwapLabsInc/orca --yes
+git push swaplabs --delete fork-test/<name>
+```
 
 ## First-run checklist
 
@@ -356,8 +442,6 @@ None of this has run on the fork yet; these were not verifiable from a checkout:
 - Actions must be enabled on `SwapLabsInc/orca`, with workflow permissions set to
   read and write so `GITHUB_TOKEN` can create releases.
 - The org must be able to allocate `ubuntu-24.04-arm` and `macos-15` hosted runners.
-- The `swaplabs/main` checkout must carry the release-sources change; the
-  packaging verification step fails by name otherwise.
 - The keychain import, trust and `codesign` behaviour of the mac leg ran on
   `macos-15` from 2026-09-28: `sudo security add-trusted-cert -d` makes the
   self-signed identity "valid" headlessly, and the manifest step (which refuses a

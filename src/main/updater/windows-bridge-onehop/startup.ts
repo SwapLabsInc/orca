@@ -2,10 +2,6 @@
 import { app } from 'electron'
 import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isReleaseChannel } from '../../../shared/updater/release-channel'
-import {
-  getReleaseSourceOrPrimary,
-  getVersionReleaseSource
-} from '../../../shared/updater/release-sources'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
@@ -67,8 +63,6 @@ export async function runWindowsBridgeOneHopStartup(
       resolveFeed: (signal) =>
         resolveDefaultReleaseFeed({
           currentVersion,
-          // LOCAL: a fork build never crosses to the primary source's releases.
-          source: getReleaseSourceOrPrimary(getVersionReleaseSource(currentVersion)),
           team: teamPolicy,
           includePrerelease: false,
           memberChannel: releaseChannelOverride,

@@ -2,18 +2,19 @@ import {
   findInstallerAssetName,
   getReleaseRepoForChannel,
   getVersionChannel,
+  hasInstallableArtifactForPlatform,
   normalizeTagToVersion,
   sortReleaseBuildsNewestFirst,
   type ReleaseBuild,
   type ReleaseChannel
 } from '../../../shared/updater/release-channel'
+import {
+  listedReleaseTag,
+  releaseDownloadUrl,
+  releaseListRepo
+} from '../../../shared/updater/swaplabs-release'
 import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
 import { getMainHttpClient } from '../../network/http-client'
-import {
-  PRIMARY_RELEASE_SOURCE,
-  getVersionReleaseSource,
-  type ReleaseSource
-} from '../../../shared/updater/release-sources'
 import {
   getGhRateLimitBlockedUntilMs,
   recordGhPrimaryRateLimit
@@ -21,14 +22,6 @@ import {
 import { isValidVersion } from './updater-fallback'
 import { rejectReleaseApiToken, resolveReleaseApiToken } from './updater-release-api-token'
 import { UpdaterCodedError } from '../lifecycle/updater-coded-error'
-import { getReleaseDownloadUrlForRepo } from '../../updater-release-urls'
-import {
-  hasInstallableArtifact,
-  resolveReleaseListingScope,
-  type ReleaseListingScope
-} from './updater-release-installable-artifact'
-
-export { getReleaseDownloadUrlForRepo }
 
 const FETCH_TIMEOUT_MS = 8000
 const MAX_LISTED_BUILDS = 100
@@ -119,6 +112,10 @@ function releaseListError(
   return new UpdaterCodedError('releaseListFailed', { channel, status: res.status })
 }
 
+export function getReleaseDownloadUrlForRepo(repo: string, tag: string): string {
+  return releaseDownloadUrl(`https://github.com/${repo}/releases/download`, tag)
+}
+
 type GitHubReleaseEntry = {
   tag_name?: unknown
   name?: unknown
@@ -137,65 +134,33 @@ function readAssetNames(assets: unknown): string[] {
     .filter((name): name is string => typeof name === 'string')
 }
 
-/**
- * The version a release publishes for `source`. Primary tags are `v<version>`;
- * other sources tag by git label, so the version is read from the title instead.
- * A version that belongs to a different source is not this source's build.
- */
-function resolveReleaseVersion(tag: string, name: string, source: ReleaseSource): string | null {
-  const isSourceVersion = (candidate: string): boolean =>
-    isValidVersion(candidate) && getVersionReleaseSource(candidate) === source.id
-  const tagVersion = normalizeTagToVersion(tag)
-  if (isSourceVersion(tagVersion)) {
-    return tagVersion
-  }
-  if (source.prereleaseIdentifier === null) {
-    return null
-  }
-  return (
-    name
-      .split(/[\s•]+/)
-      .map(normalizeTagToVersion)
-      .find(isSourceVersion) ?? null
-  )
-}
-
 function parseReleaseEntry(
   entry: GitHubReleaseEntry,
   repo: string,
   platform: NodeJS.Platform,
-  arch: NodeJS.Architecture | undefined,
-  source: ReleaseSource,
-  macSelfUpdateSource: ReleaseSource | null,
+  arch: string | undefined,
   requiredAsset?: string
 ): ReleaseBuild | null {
   if (typeof entry.tag_name !== 'string' || entry.draft === true) {
     return null
   }
-  const tag = entry.tag_name
-  const name = typeof entry.name === 'string' ? entry.name.trim() : ''
-  const version = resolveReleaseVersion(tag, name, source)
-  const channel = version ? getVersionChannel(version) : null
-  if (!version || !channel) {
+  const tag = listedReleaseTag(entry.tag_name)
+  const version = normalizeTagToVersion(tag)
+  const channel = getVersionChannel(version)
+  if (!isValidVersion(version) || !channel) {
     return null
   }
   // Platform release legs publish independently; offer only artifacts that actually exist.
   const assetNames = readAssetNames(entry.assets)
   if (
-    !hasInstallableArtifact(
-      assetNames,
-      platform,
-      arch,
-      source,
-      macSelfUpdateSource,
-      requiredAsset,
-      channel
-    )
+    requiredAsset
+      ? !assetNames.includes(requiredAsset)
+      : !hasInstallableArtifactForPlatform(platform, assetNames, arch, channel)
   ) {
     return null
   }
-  // Why by arch: the picker's download is installed by hand, so it must be the running slice.
-  const installerAsset = arch ? findInstallerAssetName(platform, assetNames, arch) : null
+  const installerAsset = findInstallerAssetName(platform, assetNames, arch)
+  const name = typeof entry.name === 'string' ? entry.name.trim() : ''
   return {
     tag,
     version,
@@ -217,10 +182,11 @@ async function fetchReleaseBuildsPage(
   channel: ReleaseChannel,
   platform: NodeJS.Platform,
   page: ReleasePage,
-  { source, arch, installerSource, requiredAsset }: ReleaseListingScope,
-  budget?: AbortSignal
+  budget?: AbortSignal,
+  arch: string | undefined = platform === process.platform ? process.arch : undefined,
+  requiredAsset?: string
 ): Promise<{ builds: ReleaseBuild[]; isLastPage: boolean }> {
-  const repo = getReleaseRepoForChannel(channel, source.id)
+  const repo = releaseListRepo(getReleaseRepoForChannel(channel))
   // Skip a known-exhausted token bucket and try the separate per-IP quota.
   const credential = await resolveReleaseApiToken()
   const tokenBucketBlocked =
@@ -250,8 +216,9 @@ async function fetchReleaseBuildsPage(
     throw new UpdaterCodedError('releaseListUnreadable', { channel })
   }
   const builds = payload
-    .map((entry: GitHubReleaseEntry) =>
-      parseReleaseEntry(entry, repo, platform, arch, source, installerSource, requiredAsset)
+    .map((entry) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parseReleaseEntry reads every field defensively and drops malformed entries.
+      parseReleaseEntry(entry as GitHubReleaseEntry, repo, platform, arch, requiredAsset)
     )
     .filter((build): build is ReleaseBuild => build !== null)
   return { builds, isLastPage: payload.length < page.perPage }
@@ -260,16 +227,17 @@ async function fetchReleaseBuildsPage(
 export async function listReleaseBuilds(
   channel: ReleaseChannel,
   platform: NodeJS.Platform = process.platform,
-  source: ReleaseSource = PRIMARY_RELEASE_SOURCE,
-  arch: NodeJS.Architecture = process.arch,
-  /** LOCAL: the source whose releases Orca's own installer lists by its own assets; resolved from the running build when omitted. */
-  macSelfUpdateSource?: ReleaseSource | null
+  arch: string = process.arch
 ): Promise<ReleaseBuild[]> {
   const { builds } = await fetchReleaseBuildsPage(
     channel,
     platform,
-    { perPage: MAX_LISTED_BUILDS, page: 1 },
-    await resolveReleaseListingScope(source, arch, macSelfUpdateSource)
+    {
+      perPage: MAX_LISTED_BUILDS,
+      page: 1
+    },
+    undefined,
+    arch
   )
   return sortReleaseBuildsNewestFirst(builds.filter((build) => build.channel === channel))
 }
@@ -278,13 +246,9 @@ export async function listReleaseBuilds(
 export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
   platform: NodeJS.Platform = process.platform,
-  arch: NodeJS.Architecture | undefined = platform === process.platform ? process.arch : undefined,
+  arch: string | undefined = platform === process.platform ? process.arch : undefined,
   options?: { signal?: AbortSignal; requiredAsset?: string }
 ): Promise<ReleaseBuild[]> {
-  const scope: ReleaseListingScope = {
-    ...(await resolveReleaseListingScope(PRIMARY_RELEASE_SOURCE, arch)),
-    requiredAsset: options?.requiredAsset
-  }
   const builds: ReleaseBuild[] = []
   const budget = options?.signal
     ? AbortSignal.any([AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS), options.signal])
@@ -297,8 +261,9 @@ export async function listMainRepoReleaseBuildsUntil(
       'stable',
       platform,
       { perPage: DELAY_LOOKUP_PAGE_SIZE, page },
-      scope,
-      budget
+      budget,
+      arch,
+      options?.requiredAsset
     )
     builds.push(...result.builds)
     if (result.isLastPage || hasEnough(builds)) {
@@ -311,28 +276,14 @@ export async function listMainRepoReleaseBuildsUntil(
 export type ResolvedTargetBuild = {
   tag: string
   version: string
-  /** The repo the feed reads: a dev channel's own, not the source's main one. */
-  repo: string
   feedUrl: string
 }
 
-/**
- * Resolves a tag the user picked into a pinned generic feed URL. Non-primary
- * sources tag by git label, so the picker passes the version it listed; the
- * primary's tags carry it.
- */
-export function resolveTargetBuild(
-  channel: ReleaseChannel,
-  tag: string,
-  source: ReleaseSource = PRIMARY_RELEASE_SOURCE,
-  knownVersion: string | null = null
-): ResolvedTargetBuild {
-  const version = knownVersion ?? normalizeTagToVersion(tag)
-  if (!isValidVersion(version) || getVersionReleaseSource(version) !== source.id) {
-    throw source.prereleaseIdentifier === null
-      ? new UpdaterCodedError('invalidReleaseTag', { tag })
-      : new Error(`"${tag}" is not a valid release tag for ${source.label}.`)
+export function resolveTargetBuild(channel: ReleaseChannel, tag: string): ResolvedTargetBuild {
+  const version = normalizeTagToVersion(tag)
+  if (!isValidVersion(version)) {
+    throw new UpdaterCodedError('invalidReleaseTag', { tag })
   }
-  const repo = getReleaseRepoForChannel(channel, source.id)
-  return { tag, version, repo, feedUrl: getReleaseDownloadUrlForRepo(repo, tag) }
+  const repo = getReleaseRepoForChannel(channel)
+  return { tag, version, feedUrl: getReleaseDownloadUrlForRepo(repo, tag) }
 }

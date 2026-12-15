@@ -2606,9 +2606,7 @@
       "keywordCooldown": "ожидание",
       "keywordSecurity": "безопасность",
       "keywordDefer": "отложить",
-      "keywordSupplyChain": "цепочка поставок",
-      "upToDateWithHeld": "У вас актуальная версия. Более новая версия отложена до {{date}}.",
-      "heldReleaseReady": "Доступна более новая версия. Проверьте обновления, чтобы получить её."
+      "keywordSupplyChain": "цепочка поставок"
     },
     "editorKeybindings": {
       "vim": "Vim",
@@ -6216,8 +6214,7 @@
           "statusDownloaded": "Обновление готово к установке",
           "statusError": "Ошибка обновления"
         },
-        "2d6c3703a9": "Сеансы терминала и большинство чатов не прервутся во время обновления.",
-        "b3b02a9d84": "Повторить попытку"
+        "2d6c3703a9": "Сеансы терминала и большинство чатов не прервутся во время обновления."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Перемещение",
@@ -11523,19 +11520,7 @@
           "02dc082e70": "Не удалось начать загрузку обновления.",
           "ceb579abaf": "Проверьте обновления приложения и установите новую версию Orca.",
           "6d27bd46e3": "Проверить наличие обновлений",
-          "externallyManagedVersionAvailable": "Доступна версия {{version}}. Обновите Orca через системный менеджер пакетов. Orca не может установить эту версию самостоятельно.",
-          "8a52ca1d02": "Примечания к выпуску",
-          "versionAvailable": "Доступна версия {{version}}.",
-          "versionInstalling": "Устанавливается версия {{version}}.",
-          "versionReadyToInstall": "Версия {{version}} готова к установке.",
-          "bd79d412f0": "Не удалось проверить обновления. {{value0}}",
-          "b9ad70c30d": "Ошибка обновления. {{value0}}",
-          "downloadUpdate": "Скачать обновление",
-          "restartToUpdate": "Перезапустить для обновления",
-          "d69a09b672": "Обновления проверяются автоматически при запуске.",
-          "31fd7150cf": "Проверка обновлений…",
-          "f40d88390d": "У вас последняя версия.",
-          "downloadingVersion": "Загрузка версии {{version}} ({{percent}} %)…"
+          "externallyManagedVersionAvailable": "Доступна версия {{version}}. Обновите Orca через системный менеджер пакетов. Orca не может установить эту версию самостоятельно."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Выберите приложения для меню «Открыть в» рабочего пространства.",
@@ -15809,8 +15794,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Почасовой",
           "adhocLabel": "Разовый",
-          "devChannelPlatforms": "macOS, Windows и Linux",
-          "alreadyRunning": "Это текущая запущенная сборка."
+          "devChannelPlatforms": "macOS, Windows и Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Как в системе",

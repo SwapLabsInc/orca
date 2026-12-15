@@ -2432,9 +2432,7 @@
       "1b4d825e0e": "Update delay",
       "teamManaged": "Set by your team",
       "keywordDefer": "defer",
-      "keywordSupplyChain": "supply chain",
-      "upToDateWithHeld": "You’re up to date. A newer release is on hold until {{date}}.",
-      "heldReleaseReady": "A newer release is ready. Check for updates to get it."
+      "keywordSupplyChain": "supply chain"
     },
     "editorFormatOnSave": {
       "description": "Format text before manual saves and auto save. Configure a formatter command in Settings > Projects. Off by default.",
@@ -5999,8 +5997,7 @@
           "statusDownloaded": "Update ready to install",
           "statusError": "Update error"
         },
-        "2d6c3703a9": "Your terminal sessions and most chats won't be interrupted during the update.",
-        "b3b02a9d84": "Try again"
+        "2d6c3703a9": "Your terminal sessions and most chats won't be interrupted during the update."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Move",
@@ -11060,32 +11057,7 @@
           "02dc082e70": "Could not start the update download.",
           "ceb579abaf": "Check for app updates and install a newer Orca version.",
           "6d27bd46e3": "Check for updates",
-          "externallyManagedVersionAvailable": "Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself.",
-          "currentVersionWithSource": "Current version: {{value0}} · {{value1}}",
-          "sourceUpdateFailed": "Could not start the {{value0}} update.",
-          "openDownloadPage": "Open download page ({{value0}})",
-          "downloadFromSource": "Download {{value0}} ({{value1}})",
-          "downloadFromSourcePending": "Download ({{value0}})",
-          "currentSource": "Current source",
-          "idleWithSource": "Updates are checked automatically on launch against the {{value0}} releases.",
-          "checkingSource": "Checking {{value0}} releases...",
-          "latestFromSource": "You’re on the latest {{value0}} build.",
-          "downloadingFromSource": "Downloading v{{value0}} ({{value1}})... {{value2}}%",
-          "openReleasePage": "Open download page",
-          "newerThanListed": "You are running a newer build than the newest listed {{value0}} build ({{value1}}).",
-          "stagedHold": "Restart to install the downloaded update first.",
-          "8a52ca1d02": "Release notes",
-          "versionAvailable": "Version {{version}} is available.",
-          "versionInstalling": "Version {{version}} is being installed.",
-          "versionReadyToInstall": "Version {{version}} is ready to install.",
-          "bd79d412f0": "Update check failed. {{value0}}",
-          "b9ad70c30d": "Update error. {{value0}}",
-          "downloadUpdate": "Download update",
-          "restartToUpdate": "Restart to update",
-          "d69a09b672": "Updates are checked automatically on launch.",
-          "31fd7150cf": "Checking for updates...",
-          "f40d88390d": "You’re on the latest version.",
-          "downloadingVersion": "Downloading version {{version}} ({{percent}}%)…"
+          "externallyManagedVersionAvailable": "Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Choose apps available from a workspace's Open in menu.",
@@ -15347,10 +15319,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Hourly",
           "adhocLabel": "Ad hoc",
-          "devChannelPlatforms": "macOS, Windows, and Linux",
-          "crossSourceInstallHint": "Orca on macOS only installs updates carrying the same code signature as the running app, and {{value0}} builds are signed differently. Download the build and install it by hand — in-app updates work from there on.",
-          "crossSourceInstallHintWindows": "Orca on Windows only installs updates signed by the running build's publisher, and {{value0}} builds are signed differently. Download the installer and run it by hand — in-app updates work from there on.",
-          "alreadyRunning": "This is the build you are running."
+          "devChannelPlatforms": "macOS, Windows, and Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "System default",

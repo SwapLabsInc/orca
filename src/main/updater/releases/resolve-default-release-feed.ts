@@ -1,4 +1,9 @@
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
+import {
+  comparedForkRelease,
+  forkLookupOptions,
+  isSwapLabsBuild
+} from '../../../shared/updater/swaplabs-release'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
 import { ReleaseFeedPreflightError } from '../lifecycle/updater-state'
@@ -7,15 +12,11 @@ import { createPrereleaseFallbackContext } from './updater-fallback'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
 import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
-import type { releaseSelectionPolicy, TeamUpdatePolicy } from './updater-release-policy'
+import { releaseSelectionPolicy, type TeamUpdatePolicy } from './updater-release-policy'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
-import { PRIMARY_RELEASE_SOURCE, type ReleaseSource } from '../../../shared/updater/release-sources'
-import { selectSourceReleases } from './source-release-selection'
 
 export type ResolveDefaultReleaseFeedParams = {
   currentVersion: string
-  /** LOCAL: the source whose releases to read; defaults to the primary, whose semantics are upstream's. */
-  source?: ReleaseSource
   team: TeamUpdatePolicy | undefined
   variant?: UpdateCheckVariant
   includePrerelease: boolean
@@ -50,9 +51,7 @@ export async function resolveDefaultReleaseFeed(
   params: ResolveDefaultReleaseFeedParams
 ): Promise<ResolvedDefaultReleaseFeed> {
   const variant = params.variant ?? 'default'
-  const releaseSource = params.source ?? PRIMARY_RELEASE_SOURCE
-  const isPrimarySource = releaseSource.prereleaseIdentifier === null
-  const policy = selectSourceReleases(releaseSource, {
+  const policy = releaseSelectionPolicy({
     team: params.team,
     variant,
     version: params.currentVersion,
@@ -76,9 +75,9 @@ export async function resolveDefaultReleaseFeed(
     {
       includePrerelease,
       ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
-      ...(isPrimarySource ? {} : { source: releaseSource }),
       ...(minimumVersion ? { minimumVersion } : {}),
       ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays), now } : {}),
+      ...forkLookupOptions(delayDays, minimumVersion),
       ...(params.signal ? { signal: params.signal } : {})
     }
   )
@@ -103,7 +102,7 @@ export async function resolveDefaultReleaseFeed(
   if (newerTag) {
     return {
       kind: 'ready',
-      url: getReleaseDownloadUrl(newerTag, releaseSource),
+      url: getReleaseDownloadUrl(newerTag),
       tags: releaseTagsResult.tags,
       includePrerelease,
       delayedUpdate,
@@ -116,7 +115,7 @@ export async function resolveDefaultReleaseFeed(
     if (releaseTagsResult.lastGoodTag) {
       return {
         kind: 'ready',
-        url: getReleaseDownloadUrl(releaseTagsResult.lastGoodTag, releaseSource),
+        url: getReleaseDownloadUrl(releaseTagsResult.lastGoodTag),
         tags: [releaseTagsResult.lastGoodTag],
         includePrerelease,
         delayedUpdate,
@@ -130,8 +129,14 @@ export async function resolveDefaultReleaseFeed(
     )
     throw new ReleaseFeedPreflightError(
       'release-not-ready',
-      // LOCAL: a non-primary source has one channel, so its not-ready reads like a stable one.
-      isPerfCheck ? 'perf' : includePrerelease && isPrimarySource ? 'prerelease' : 'default',
+      // LOCAL: a fork build has one release series, so its not-ready reads like a stable one.
+      isSwapLabsBuild()
+        ? 'default'
+        : isPerfCheck
+          ? 'perf'
+          : includePrerelease
+            ? 'prerelease'
+            : 'default',
       'Latest release artifacts are not ready'
     )
   }
@@ -143,9 +148,21 @@ export async function resolveDefaultReleaseFeed(
       daemonProtocolHeldTag: releaseTagsResult.daemonProtocolHeldTag
     }
   }
+  if (isSwapLabsBuild()) {
+    // LOCAL: every fork release is a prerelease, which /releases/latest never names.
+    if (comparedForkRelease(releaseTagsResult, params.currentVersion)) {
+      return { kind: 'not-available', delayedUpdate }
+    }
+    throw new ReleaseFeedPreflightError(
+      'manifest-unavailable',
+      'default',
+      'Unable to read the SwapLabs releases on GitHub'
+    )
+  }
   if (
     releaseTagsResult.state === 'unavailable' &&
-    ((releaseTagsResult.unavailableReason === 'manifest' && !includePrerelease) || !isPrimarySource)
+    releaseTagsResult.unavailableReason === 'manifest' &&
+    !includePrerelease
   ) {
     throw new ReleaseFeedPreflightError(
       'manifest-unavailable',
@@ -153,9 +170,7 @@ export async function resolveDefaultReleaseFeed(
       'Unable to find latest version on GitHub'
     )
   }
-  // Why not the stable fallback elsewhere: GitHub's /releases/latest names the newest non-prerelease,
-  // which a source that only publishes prereleases never has, so its no-newer answer is final.
-  if (isPerfCheck || minimumVersion || !isPrimarySource) {
+  if (isPerfCheck || minimumVersion) {
     if (releaseTagsResult.state === 'no-newer') {
       console.info(
         `[updater] matching release not found: current=${params.currentVersion} includePrerelease=${includePrerelease}`

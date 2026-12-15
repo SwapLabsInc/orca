@@ -1,15 +1,14 @@
 #!/usr/bin/env node
-// LOCAL: Why this exists: the fork workflow sets its packaging identity through
-// environment variables that three different readers consume — electron-vite's
-// compile-time define (ORCA_RELEASE_SOURCES), electron-builder's publish block
-// (ORCA_PUBLISH_OWNER/REPO) and its extraMetadata version (ORCA_LOCAL_BUILD_VERSION).
-// A checkout that predates the release-sources change reads none of them and
-// packages an app that quietly re-points itself at stablyai/orca. So: load the
-// config exactly as electron-builder will, under the same env the build steps
-// get, and fail with a sentence someone can act on before a 20-minute build.
+// LOCAL: Why this exists: an app is a fork build, and updates only from SwapLabsInc/orca,
+// because of the version packaged into it. A build that reaches users with the bare
+// upstream version quietly follows stablyai/orca instead. So: load the config exactly as
+// electron-builder will, under the same env the build steps get, and fail with a sentence
+// someone can act on before a 20-minute build; then, with `--packaged <resources dir>`,
+// read the version and update target back out of the packaged app.
 
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   SWAPLABS_MAC_SIGN_IDENTITY,
@@ -21,74 +20,11 @@ import {
   isSwaplabsBuildVersion
 } from './swaplabs-build-version.mjs'
 
-/** The two sources every SwapLabs build must be compiled with, in the shape the updater parses. */
-export const UPSTREAM_RELEASE_SOURCE = { id: 'upstream', repo: 'stablyai/orca' }
-export const SWAPLABS_RELEASE_SOURCE = {
-  id: 'swaplabs',
-  repo: 'SwapLabsInc/orca',
-  prereleaseIdentifier: SWAPLABS_PRERELEASE_IDENTIFIER
-}
-
-function collectReleaseSourceProblems(raw) {
-  if (!raw) {
-    return [
-      'ORCA_RELEASE_SOURCES is unset; the app would compile with the single upstream source and re-point itself at stablyai/orca.'
-    ]
-  }
-  let sources
-  try {
-    sources = JSON.parse(raw)
-  } catch (error) {
-    return [`ORCA_RELEASE_SOURCES is not JSON: ${error.message}`]
-  }
-  if (!Array.isArray(sources) || sources.some((source) => typeof source !== 'object' || !source)) {
-    return ['ORCA_RELEASE_SOURCES must be a JSON array of {id,label,repo,prereleaseIdentifier}.']
-  }
-  const problems = []
-  const ids = sources.map((source) => source.id)
-  if (new Set(ids).size !== ids.length) {
-    problems.push(`ORCA_RELEASE_SOURCES has duplicate ids: ${ids.join(', ')}`)
-  }
-  for (const source of sources) {
-    if (typeof source.label !== 'string' || !source.label.trim()) {
-      problems.push(`ORCA_RELEASE_SOURCES source "${source.id}" has no label.`)
-    }
-  }
-  const upstream = sources.find((source) => source.id === UPSTREAM_RELEASE_SOURCE.id)
-  if (upstream?.repo !== UPSTREAM_RELEASE_SOURCE.repo || upstream.prereleaseIdentifier !== null) {
-    problems.push(
-      `ORCA_RELEASE_SOURCES needs the primary source {id:"upstream", repo:"${UPSTREAM_RELEASE_SOURCE.repo}", prereleaseIdentifier:null}.`
-    )
-  }
-  const swaplabs = sources.find((source) => source.id === SWAPLABS_RELEASE_SOURCE.id)
-  if (
-    swaplabs?.repo !== SWAPLABS_RELEASE_SOURCE.repo ||
-    swaplabs.prereleaseIdentifier !== SWAPLABS_RELEASE_SOURCE.prereleaseIdentifier
-  ) {
-    problems.push(
-      `ORCA_RELEASE_SOURCES needs the fork source {id:"swaplabs", repo:"${SWAPLABS_RELEASE_SOURCE.repo}", prereleaseIdentifier:"${SWAPLABS_RELEASE_SOURCE.prereleaseIdentifier}"}; without it the packaged app cannot recognise its own version.`
-    )
-  }
-  return problems
-}
+/** Where every SwapLabs build publishes and updates from. */
+export const SWAPLABS_RELEASE_REPO = { owner: 'SwapLabsInc', repo: 'orca' }
 
 export function collectSwaplabsPackagingProblems({ config, env, platform = process.platform }) {
-  const problems = collectReleaseSourceProblems(env.ORCA_RELEASE_SOURCES)
-
-  const [owner, repo] = SWAPLABS_RELEASE_SOURCE.repo.split('/')
-  if (env.ORCA_PUBLISH_OWNER !== owner || env.ORCA_PUBLISH_REPO !== repo) {
-    problems.push(
-      `ORCA_PUBLISH_OWNER/ORCA_PUBLISH_REPO must name ${SWAPLABS_RELEASE_SOURCE.repo}, got "${env.ORCA_PUBLISH_OWNER}/${env.ORCA_PUBLISH_REPO}".`
-    )
-  }
-  // The one that publishes into the wrong repository rather than failing: the
-  // checked-out config still hardcodes stablyai/orca and ignores the env above.
-  if (config.publish?.owner !== owner || config.publish?.repo !== repo) {
-    problems.push(
-      `publish target is "${config.publish?.owner}/${config.publish?.repo}" but fork builds must carry ${SWAPLABS_RELEASE_SOURCE.repo}. ` +
-        'The checked-out electron-builder config does not honour ORCA_PUBLISH_OWNER/ORCA_PUBLISH_REPO; swaplabs/main needs the release-sources change first.'
-    )
-  }
+  const problems = []
 
   const version = env.ORCA_LOCAL_BUILD_VERSION
   if (!version) {
@@ -157,19 +93,69 @@ export function collectSwaplabsPackagingProblems({ config, env, platform = proce
   return problems
 }
 
+/** What the packaged app itself says: the version that makes it a fork build, and its default update target. */
+export function collectPackagedAppProblems({ appUpdate, packageJson, expectedVersion }) {
+  const problems = []
+  const version = packageJson?.version
+  if (!isSwaplabsBuildVersion(version)) {
+    problems.push(
+      `The packaged app's version is "${version}", which is not a SwapLabs build version (<base>-${SWAPLABS_PRERELEASE_IDENTIFIER}.<YYYYMMDDHHMM>[.<delta>]); it would update from upstream.`
+    )
+  } else if (expectedVersion && version !== expectedVersion) {
+    problems.push(
+      `The packaged app's version is "${version}" but the workflow computed "${expectedVersion}".`
+    )
+  }
+  const { owner, repo } = SWAPLABS_RELEASE_REPO
+  if (appUpdate?.provider !== 'github' || appUpdate.owner !== owner || appUpdate.repo !== repo) {
+    problems.push(
+      `app-update.yml names "${appUpdate?.owner}/${appUpdate?.repo}" but fork builds must carry ${owner}/${repo}; pass -c.publish.owner=${owner} to electron-builder.`
+    )
+  }
+  return problems
+}
+
+function readPackagedApp(resourcesDir) {
+  const require = createRequire(import.meta.url)
+  const { extractFile } = require('@electron/asar')
+  return {
+    appUpdate: require('yaml').parse(readFileSync(join(resourcesDir, 'app-update.yml'), 'utf8')),
+    packageJson: JSON.parse(
+      extractFile(join(resourcesDir, 'app.asar'), 'package.json').toString('utf8')
+    )
+  }
+}
+
+function fail(problems) {
+  for (const problem of problems) {
+    console.error(`::error::${problem}`)
+  }
+  process.exit(1)
+}
+
 function main() {
+  const packagedAt = process.argv.indexOf('--packaged')
+  if (packagedAt !== -1) {
+    const packaged = readPackagedApp(resolve(process.argv[packagedAt + 1] ?? ''))
+    const problems = collectPackagedAppProblems({
+      ...packaged,
+      expectedVersion: process.env.ORCA_LOCAL_BUILD_VERSION
+    })
+    if (problems.length > 0) {
+      fail(problems)
+    }
+    console.log(
+      `SwapLabs packaged app verified: ${packaged.appUpdate.owner}/${packaged.appUpdate.repo} @ ${packaged.packageJson.version}`
+    )
+    return
+  }
   const require = createRequire(import.meta.url)
   const config = require(resolve(import.meta.dirname, '../electron-builder.config.cjs'))
   const problems = collectSwaplabsPackagingProblems({ config, env: process.env })
   if (problems.length > 0) {
-    for (const problem of problems) {
-      console.error(`::error::${problem}`)
-    }
-    process.exit(1)
+    fail(problems)
   }
-  console.log(
-    `SwapLabs packaging verified: ${config.publish.owner}/${config.publish.repo} @ ${config.extraMetadata.version}`
-  )
+  console.log(`SwapLabs packaging verified: ${config.extraMetadata.version}`)
 }
 
 // Why the guard: the test imports the pure collector without running the CLI.

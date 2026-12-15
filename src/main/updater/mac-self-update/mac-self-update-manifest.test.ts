@@ -1,8 +1,5 @@
-// @orca-isolated-worker: the release-source registry reads its define once, at first import.
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setReleaseSourcesLiteralForTest } from '../../../shared/updater/release-sources.fixture'
-import type { ReleaseSource } from '../../../shared/updater/release-sources'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 import {
   createMacSelfUpdatePublicKey,
@@ -10,18 +7,6 @@ import {
   type MacSelfUpdateExpectation
 } from './mac-self-update-manifest'
 
-// Why hoisted: the source registry reads its define once, when the first import loads it.
-vi.hoisted(async () => {
-  const fixture = await import('../../../shared/updater/release-sources.fixture')
-  fixture.setReleaseSourcesLiteralForTest(fixture.FORK_RELEASE_SOURCES_LITERAL)
-})
-
-const SWAPLABS: ReleaseSource = {
-  id: 'swaplabs',
-  label: 'SwapLabs',
-  repo: 'SwapLabsInc/orca',
-  prereleaseIdentifier: 'swaplabs'
-}
 const DR_SHA256 = 'a'.repeat(64)
 const SHA512 = `${'A'.repeat(86)}==`
 
@@ -77,7 +62,6 @@ describe('mac self-update manifest verification', () => {
     signingKey = pair.privateKey
     publicKey = createMacSelfUpdatePublicKey(rawPublicKeyBase64(pair.publicKey))
     expectation = {
-      source: SWAPLABS,
       arch: 'arm64',
       bundleId: 'com.stablyai.orca',
       currentVersion: '1.4.197-swaplabs.202609241530',
@@ -87,11 +71,7 @@ describe('mac self-update manifest verification', () => {
     }
   })
 
-  afterAll(() => {
-    setReleaseSourcesLiteralForTest(null)
-  })
-
-  it('accepts a correctly signed manifest for a newer build of the running source', () => {
+  it('accepts a correctly signed manifest for a newer fork build', () => {
     const bytes = manifestBytes()
     const manifest = verify(bytes, signed(bytes))
     expect(manifest.version).toBe('1.4.197-swaplabs.202609251200')
@@ -120,7 +100,7 @@ describe('mac self-update manifest verification', () => {
     ['source', { source: 'upstream' }, 'source-mismatch'],
     ['arch', { arch: 'x64', file: 'orca-macos-x64.zip' }, 'arch-mismatch'],
     ['bundle id', { bundleId: 'com.example.other' }, 'bundle-id-mismatch'],
-    ['version of another source', { version: '1.4.198' }, 'source-mismatch'],
+    ["version, when it is upstream's", { version: '1.4.198' }, 'source-mismatch'],
     [
       'signing identity',
       { designatedRequirementSha256: 'b'.repeat(64) },

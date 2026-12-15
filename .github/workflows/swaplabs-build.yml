@@ -29,6 +29,9 @@ on:
   push:
     branches:
       - swaplabs/main
+      # A push here is a test build of that branch: the same legs and checks, kept as a draft
+      # that is never published (see SWAPLABS_TEST_BUILD).
+      - 'fork-test/**'
   workflow_dispatch:
     inputs:
       force:
@@ -43,8 +46,11 @@ permissions:
 # Why cancel-in-progress false: a burst of pushes collapses to the newest queued
 # run, but a run that is already uploading is never cut off mid-publish. The
 # group also guarantees two builds cannot share a version stamp minute.
+#
+# A test build has a group of its own per branch, so it never queues behind,
+# replaces or is replaced by a real build.
 concurrency:
-  group: swaplabs-build
+  group: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fork-test/') && format('swaplabs-test-build-{0}', github.ref) || 'swaplabs-build' }}
   cancel-in-progress: false
 
 env:
@@ -55,12 +61,15 @@ env:
   # Pushes to swaplabs/main are bursty but the series is linear; 30 covers weeks of
   # syncs and stays well under the 100-entry REST page the build picker reads.
   SWAPLABS_RETAIN_COUNT: 30
-  # Why here, at workflow level: the value is a compile-time define read by
-  # `pnpm build:release` and again by electron-builder's config, and both steps
-  # must see exactly the same registry. The updater parses this shape.
-  ORCA_RELEASE_SOURCES: '[{"id":"upstream","label":"Orca upstream","repo":"stablyai/orca","prereleaseIdentifier":null},{"id":"swaplabs","label":"SwapLabs","repo":"SwapLabsInc/orca","prereleaseIdentifier":"swaplabs"}]'
-  ORCA_PUBLISH_OWNER: SwapLabsInc
-  ORCA_PUBLISH_REPO: orca
+  # 'true' only for a push to fork-test/**: a test build. It builds the pushed commit
+  # instead of swaplabs/main, stamps its version 24 hours in the past, and leaves its
+  # artifacts in a draft that is never published, pruned into, or announced. A
+  # dispatch from such a branch is still a real build of swaplabs/main.
+  SWAPLABS_TEST_BUILD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fork-test/') }}
+  # A test draft's tag starts with this, never with SWAPLABS_TAG_PREFIX, so neither the
+  # pin automation nor an installed build's updater can read it as a fork release.
+  SWAPLABS_TEST_TAG_PREFIX: fork-test-
+  SWAPLABS_TEST_RETAIN_DAYS: 7
   # Why every leg, and why a variable rather than a secret: the app compiles this
   # public key in as a define and refuses any macOS update manifest it does not
   # verify. It is public by nature, and the Linux legs must carry the same value
@@ -95,10 +104,15 @@ jobs:
           FORCED: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: |
           set -euo pipefail
-          # Always the integration branch, whatever ref this file was dispatched
-          # from: a dispatch from a topic branch must not ship that branch under
-          # the fork identity.
-          head_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$FORK_BRANCH" --jq .object.sha)"
+          if [[ "${SWAPLABS_TEST_BUILD:-}" == "true" ]]; then
+            # A test build builds the pushed commit itself.
+            head_sha="$GITHUB_SHA"
+          else
+            # Always the integration branch, whatever ref this file was dispatched
+            # from: a dispatch from a topic branch must not ship that branch under
+            # the fork identity.
+            head_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$FORK_BRANCH" --jq .object.sha)"
+          fi
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not resolve $FORK_BRANCH"; exit 1; }
           echo "head_sha=$head_sha" >>"$GITHUB_OUTPUT"
           # The mirror tip is recorded in the release body so an installed build
@@ -107,6 +121,12 @@ jobs:
           mirror_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha 2>/dev/null || true)"
           [[ "$mirror_sha" =~ ^[0-9a-f]{40}$ ]] || mirror_sha=""
           echo "mirror_sha=$mirror_sha" >>"$GITHUB_OUTPUT"
+          if [[ "${SWAPLABS_TEST_BUILD:-}" == "true" ]]; then
+            # Never skipped as already built: its drafts are not fork releases.
+            echo "should_build=true" >>"$GITHUB_OUTPUT"
+            echo "Test build of $GITHUB_REF_NAME at $head_sha."
+            exit 0
+          fi
           if [[ "$FORCED" == "true" ]]; then
             echo "should_build=true" >>"$GITHUB_OUTPUT"
             echo "Forced dispatch; building $head_sha."
@@ -167,7 +187,31 @@ jobs:
           ORCA_PUBLISHED_VERSIONS="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
             --jq '.[].ref | sub("^refs/tags/"; "")')"
           export ORCA_PUBLISHED_VERSIONS
-          node config/scripts/swaplabs-build-version.mjs >"$RUNNER_TEMP/swaplabs-identity.txt"
+          if [[ "${SWAPLABS_TEST_BUILD:-}" == "true" ]]; then
+            # Why a day back: the newest published fork build must be an update for a
+            # test build, and a test build must never be newer than a real one. Same
+            # script and base, an older clock, and no check against the last release.
+            node --input-type=module >"$RUNNER_TEMP/swaplabs-identity.txt" <<'JS'
+          import { getSwaplabsBuildIdentity } from './config/scripts/swaplabs-build-version.mjs'
+          import { readPublishedVersionsFromEnv } from './config/scripts/release/versioning/dev-channel-base-version.mjs'
+
+          const publishedVersions = readPublishedVersionsFromEnv()
+          if (publishedVersions.length === 0) {
+            throw new Error('ORCA_PUBLISHED_VERSIONS is empty; pass the release tags the base is resolved from.')
+          }
+          const env = process.env
+          const aDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
+          const { version, commit, base, stamp } = getSwaplabsBuildIdentity(aDayAgo, { publishedVersions })
+          const tag = `${env.SWAPLABS_TEST_TAG_PREFIX}${version}-run${env.GITHUB_RUN_ID}.${env.GITHUB_RUN_ATTEMPT}`
+          // No version in the title: older fork builds read a release's version from its title.
+          const name = `TEST build of ${env.GITHUB_REF_NAME} at ${commit.slice(0, 7)}`
+          process.stdout.write(
+            `version=${version}\ntag=${tag}\ncommit=${commit}\nbase=${base}\nstamp=${stamp}\nname=${name}\n`
+          )
+          JS
+          else
+            node config/scripts/swaplabs-build-version.mjs >"$RUNNER_TEMP/swaplabs-identity.txt"
+          fi
           for key in version tag commit name; do
             if ! grep -q "^$key=" "$RUNNER_TEMP/swaplabs-identity.txt"; then
               echo "::error::swaplabs-build-version.mjs emitted no $key; this workflow and the branch's copy of the script are out of sync."
@@ -202,6 +246,14 @@ jobs:
           # Kept at 12 even though the title shows 7: the freshness check above
           # parses this back out of the body to decide whether the branch moved.
           short_sha="${SHA:0:12}"
+          built_from="$FORK_BRANCH"
+          test_note=""
+          if [[ "${SWAPLABS_TEST_BUILD:-}" == "true" ]]; then
+            built_from="$GITHUB_REF_NAME"
+            test_note="**TEST build, not a release.** This draft is never published: it has no git tag, no installed build is offered it, and it is deleted after $SWAPLABS_TEST_RETAIN_DAYS days. Its version is stamped 24 hours before it was built, so the newest published fork build is an update for it.
+
+          "
+          fi
           upstream_line=""
           if [[ -n "$MIRROR_SHA" ]]; then
             upstream_line="Upstream base: [\`$UPSTREAM_REPO@${MIRROR_SHA:0:12}\`](https://github.com/$UPSTREAM_REPO/commit/$MIRROR_SHA) (the mirror branch at build time)."
@@ -221,7 +273,7 @@ jobs:
             --target "$SHA" \
             --title "$NAME" \
             --draft \
-            --notes "SwapLabs fork build \`$VERSION\` of \`$FORK_BRANCH\` at commit \`$short_sha\`.
+            --notes "${test_note}SwapLabs fork build \`$VERSION\` of \`$built_from\` at commit \`$short_sha\`.
 
           Built from [\`$GITHUB_REPOSITORY@$short_sha\`](https://github.com/$GITHUB_REPOSITORY/commit/$SHA).
           $upstream_line
@@ -256,12 +308,14 @@ jobs:
             runner: ubuntu-latest
             manifest: latest-linux.yml
             appimage: orca-linux.AppImage
+            unpacked: dist/linux-unpacked
             deb_arch: amd64
             rpm_arch: x86_64
           - arch: arm64
             runner: ubuntu-24.04-arm
             manifest: latest-linux-arm64.yml
             appimage: orca-linux-arm64.AppImage
+            unpacked: dist/linux-arm64-unpacked
             deb_arch: arm64
             rpm_arch: aarch64
     runs-on: ${{ matrix.runner }}
@@ -341,9 +395,9 @@ jobs:
       - name: Install Linux computer-use provider dependencies
         run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
 
-      # Why: a checkout whose config predates the release-sources change ignores
-      # every identity variable above and packages an app that re-points itself
-      # at upstream. Fail here, not after a 20-minute build.
+      # Why: the stamped version is what makes the packaged app a fork build. One
+      # that reaches users with the bare upstream version updates from upstream.
+      # Fail here, not after a 20-minute build.
       - name: Verify the fork packaging identity
         run: node config/scripts/verify-swaplabs-packaging.mjs
 
@@ -387,8 +441,14 @@ jobs:
           retry_wait_seconds: 30
           # Why --publish never: the upload goes through `gh release upload` below,
           # into the orca-fork-ops tag the draft was created under. electron-builder
-          # still writes the update manifest next to the artifacts.
-          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --${{ matrix.arch }} --publish never
+          # still writes the update manifest next to the artifacts. The owner it writes
+          # into the app's app-update.yml is passed here so its config stays upstream's file.
+          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --${{ matrix.arch }} --publish never -c.publish.owner=SwapLabsInc
+
+      # Why after packaging: the check before the build reads the config; this one reads the
+      # version and the update target back out of the app that will be uploaded.
+      - name: Verify the packaged fork identity
+        run: node config/scripts/verify-swaplabs-packaging.mjs --packaged "${{ matrix.unpacked }}/resources"
 
       # Why: `gh release upload` refuses a missing release, but a clear sentence
       # beats its error. The draft is discarded by the cleanup job when another
@@ -631,7 +691,10 @@ jobs:
           timeout_minutes: 30
           max_attempts: 2
           retry_wait_seconds: 30
-          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg --${{ matrix.arch }} --publish never
+          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg --${{ matrix.arch }} --publish never -c.publish.owner=SwapLabsInc
+
+      - name: Verify the packaged fork identity
+        run: node config/scripts/verify-swaplabs-packaging.mjs --packaged "${{ matrix.app }}/Contents/Resources"
 
       # This leg's slice: zip the signed bundle the DMG was built from, then write the
       # manifest (size, sha512, designated-requirement hash) and sign it. The
@@ -906,8 +969,12 @@ jobs:
       # is what makes the build visible to the updater and the build picker.
       # Doing it only after the manifest check means neither can be offered a
       # release whose Linux assets are incomplete.
+      #
+      # A test build stops here, verified and still a draft. Everything below this
+      # step, and both notify jobs, depend on it having run.
       - name: Publish the verified release
         id: publish_live
+        if: env.SWAPLABS_TEST_BUILD != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -915,6 +982,11 @@ jobs:
           NAME: ${{ needs.preflight.outputs.name }}
         run: |
           set -euo pipefail
+          # Only a fork release tag is ever made live, whatever let this step run.
+          if [[ "$TAG" != "$SWAPLABS_TAG_PREFIX"* ]]; then
+            echo "::error::$TAG is not a fork release tag; refusing to publish it."
+            exit 1
+          fi
           # --title again so the name the picker reads is the one composed in
           # preflight, whatever happened to the draft in between.
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --title "$NAME"
@@ -961,6 +1033,29 @@ jobs:
               echo "::warning::Could not prune $tag"
           done <<<"$stale"
 
+      # Why here: a test build keeps its draft so its artifacts can be downloaded, and
+      # nothing else removes one. A draft has no git tag, so there is none to clean up,
+      # and nothing in this step may fail a build that already published.
+      - name: Delete old test drafts
+        if: steps.publish_live.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          stale="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,isDraft,createdAt \
+            --jq "map(select(.isDraft and (.tagName | startswith(\"$SWAPLABS_TEST_TAG_PREFIX\")) and ((.createdAt | fromdateiso8601) < (now - $SWAPLABS_TEST_RETAIN_DAYS * 86400)))) | .[].tagName")" || {
+            echo "::warning::Could not list test drafts; none deleted."
+            exit 0
+          }
+          while read -r tag; do
+            # Belt-and-suspenders: only ever a test draft's tag.
+            [[ "$tag" == "$SWAPLABS_TEST_TAG_PREFIX"* ]] || continue
+            echo "Deleting test draft $tag"
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes ||
+              echo "::warning::Could not delete test draft $tag"
+          done <<<"$stale"
+
   # Why: SwapLabsInc/SwapLabs's `Orca fork pin` workflow re-pins the minidev
   # fork hosts to the newest fork release, and only checks hourly. This wakes it
   # the moment a build goes live. GITHUB_TOKEN cannot reach another repository,
@@ -998,8 +1093,10 @@ jobs:
   # Like notify-devvms, nothing here may fail the build.
   notify-build:
     needs: [preflight, draft, build-linux, publish]
+    # Not for a test build: its outcome is nobody's Slack note.
     if: >-
       always() && github.repository == 'SwapLabsInc/orca' &&
+      !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fork-test/')) &&
       (needs.preflight.outputs.should_build == 'true' || needs.preflight.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5

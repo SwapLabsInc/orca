@@ -1621,9 +1621,7 @@
       "keywordCooldown": "대기",
       "keywordSecurity": "보안",
       "keywordDefer": "연기",
-      "keywordSupplyChain": "공급망",
-      "upToDateWithHeld": "최신 상태입니다. 새 버전은 {{date}}까지 제공이 보류됩니다.",
-      "heldReleaseReady": "새 버전을 이용할 수 있습니다. 업데이트를 확인하여 받으세요."
+      "keywordSupplyChain": "공급망"
     },
     "mcpServers": {
       "custom": {
@@ -4922,8 +4920,7 @@
           "statusDownloaded": "업데이트 설치 준비 완료",
           "statusError": "업데이트 오류"
         },
-        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다.",
-        "b3b02a9d84": "다시 시도"
+        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "이동",
@@ -9968,19 +9965,7 @@
           "02dc082e70": "업데이트 다운로드를 시작할 수 없습니다.",
           "ceb579abaf": "앱 업데이트를 확인하고 최신 Orca 버전을 설치하세요.",
           "6d27bd46e3": "업데이트 확인",
-          "externallyManagedVersionAvailable": "{{version}} 버전을 사용할 수 있습니다. Orca에서 직접 설치할 수 없으므로 시스템 패키지 관리자를 통해 업데이트하세요.",
-          "8a52ca1d02": "릴리스 노트",
-          "versionAvailable": "{{version}} 버전을 사용할 수 있습니다.",
-          "versionInstalling": "{{version}} 버전을 설치하는 중입니다.",
-          "versionReadyToInstall": "{{version}} 버전을 설치할 준비가 되었습니다.",
-          "bd79d412f0": "업데이트 확인에 실패했습니다. {{value0}}",
-          "b9ad70c30d": "업데이트 오류입니다. {{value0}}",
-          "downloadUpdate": "업데이트 다운로드",
-          "restartToUpdate": "다시 시작하여 업데이트",
-          "d69a09b672": "업데이트는 시작 시 자동으로 확인됩니다.",
-          "31fd7150cf": "업데이트 확인 중...",
-          "f40d88390d": "최신 버전을 사용 중입니다.",
-          "downloadingVersion": "버전 {{version}} 다운로드 중 ({{percent}}%)…"
+          "externallyManagedVersionAvailable": "{{version}} 버전을 사용할 수 있습니다. Orca에서 직접 설치할 수 없으므로 시스템 패키지 관리자를 통해 업데이트하세요."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "워크스페이스의 열기 메뉴에서 사용 가능한 앱을 선택하세요.",
@@ -14396,8 +14381,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "매시간",
           "adhocLabel": "브랜치 버전",
-          "devChannelPlatforms": "macOS, Windows 및 Linux",
-          "alreadyRunning": "현재 사용 중인 버전입니다."
+          "devChannelPlatforms": "macOS, Windows 및 Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "시스템 기본값",

@@ -12,10 +12,7 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import {
-  isSupersededOfferFailure,
-  readUpdateErrorPresentation
-} from '../mac-self-update/mac-self-update-failure'
+import { isSupersededOfferFailure } from '../mac-self-update/mac-self-update-failure'
 import {
   AUTO_UPDATE_RETRY_INTERVAL_MS,
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
@@ -266,7 +263,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
           if (localBuildDownload) {
             this.sendLocalBuildErrorAndRestore(message)
           } else {
-            this.sendErrorStatus(message, undefined, undefined, readUpdateErrorPresentation(err))
+            this.sendErrorStatus(message)
             if (this.isRequiredTeamUpdate(version)) {
               this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
             }

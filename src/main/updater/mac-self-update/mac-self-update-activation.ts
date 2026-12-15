@@ -1,12 +1,14 @@
-import { app, net } from 'electron'
+import { app } from 'electron'
 import { runProcess } from '@orca/process-host'
 import { ORCA_APP_ID } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { readMacSelfUpdatePublicKey } from '../../../shared/updater/mac-self-update-public-key'
 import {
-  getReleaseSource,
-  getVersionReleaseSource,
-  type ReleaseSource
-} from '../../../shared/updater/release-sources'
+  getMacSelfUpdateManifestName,
+  getMacSelfUpdateSignatureName,
+  getMacSelfUpdateZipName
+} from '../../../shared/updater/mac-self-update-assets'
+import { isSwapLabsBuild, isSwapLabsVersion } from '../../../shared/updater/swaplabs-release'
+import { getMainHttpClient } from '../../network/http-client'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
@@ -22,23 +24,17 @@ import { createMacSelfUpdatePublicKey } from './mac-self-update-manifest'
 import { resolveMacSelfUpdatePaths, type MacSelfUpdatePaths } from './mac-self-update-paths'
 
 export type MacSelfUpdateSupport =
-  | { supported: true; source: ReleaseSource; publicKey: string }
+  | { supported: true; publicKey: string }
   | {
       supported: false
-      reason:
-        | 'platform'
-        | 'unpackaged'
-        | 'supervised-serve'
-        | 'no-public-key'
-        | 'primary-source'
-        | 'unknown-source'
+      reason: 'platform' | 'unpackaged' | 'supervised-serve' | 'no-public-key' | 'not-swaplabs'
     }
 
 let supervisedServeRecorded = false
 
 /**
  * The conditions that can be known without touching the disk (plan §13.2): macOS, a packaged
- * build of a non-primary source not hosting a supervised `orca serve`, and a compiled-in
+ * SwapLabs build not hosting a supervised `orca serve`, and a compiled-in
  * verification key. Whether the running bundle is signed with a stable identity is checked
  * lazily by `readRunningBundleSignature`.
  *
@@ -58,13 +54,8 @@ export function getMacSelfUpdateSupport(): MacSelfUpdateSupport {
   if (publicKey === null) {
     return { supported: false, reason: 'no-public-key' }
   }
-  const sourceId = getVersionReleaseSource(app.getVersion())
-  const source = sourceId ? getReleaseSource(sourceId) : null
-  if (!source) {
-    return { supported: false, reason: 'unknown-source' }
-  }
-  if (source.prereleaseIdentifier === null) {
-    return { supported: false, reason: 'primary-source' }
+  if (!isSwapLabsVersion(app.getVersion())) {
+    return { supported: false, reason: 'not-swaplabs' }
   }
   // Last, so the diagnostic names a build the installer would otherwise have acted for.
   if (hasServeUpdateSupervisor()) {
@@ -72,43 +63,36 @@ export function getMacSelfUpdateSupport(): MacSelfUpdateSupport {
       supervisedServeRecorded = true
       recordUpdaterLifecycle(
         'mac_self_update_inactive',
-        { reason: 'supervised-serve', source: source.id },
+        { reason: 'supervised-serve' },
         { message: 'Orca hosts a supervised serve; its macOS updates install by hand' }
       )
     }
     return { supported: false, reason: 'supervised-serve' }
   }
-  return { supported: true, source, publicKey }
+  return { supported: true, publicKey }
+}
+
+/** The manifest that says whether a release is installable by this engine, or null when electron-updater's decides. */
+export function macSelfUpdateReleaseManifest(): string | null {
+  // Why the version first: a build that is not the fork's never consults this installer.
+  return isSwapLabsBuild() && getMacSelfUpdateSupport().supported
+    ? getMacSelfUpdateManifestName(process.arch)
+    : null
 }
 
 /**
- * The source whose macOS releases the engine reads by the self-update manifest contract, or
- * null. Only the running source's: the engine installs nothing published by another source
- * (a cross-source jump is a manual install), so another source's releases are judged by what
- * a hand install needs, whatever they carry.
+ * The assets a release needs beside that manifest. Why only fixed names: nothing in it is verified
+ * yet, so a manifest naming any other zip is a publishing error and makes the release not ready.
  */
-export function getMacSelfUpdateSourceFor(source: ReleaseSource): ReleaseSource | null {
-  if (source.prereleaseIdentifier === null || process.platform !== 'darwin') {
+export function macSelfUpdateReleaseAssets(manifest: object | null): string[] | null {
+  const manifestName = macSelfUpdateReleaseManifest()
+  if (manifestName === null) {
     return null
   }
-  const support = getMacSelfUpdateSupport()
-  return support.supported && support.source.id === source.id ? source : null
-}
-
-/**
- * The source whose releases Orca's own installer can install right now, or null: the manifest
- * contract above plus a running bundle it can act for. A release list keyed on this lists what
- * the installer in use (in-app or by hand) can take, where the engine's contract would hide a
- * hand-installable release from a build that can only install by hand.
- */
-export async function getMacSelfUpdateInstallerSourceFor(
-  source: ReleaseSource
-): Promise<ReleaseSource | null> {
-  const contractSource = getMacSelfUpdateSourceFor(source)
-  if (!contractSource) {
-    return null
-  }
-  return (await isMacSelfUpdateActive()) ? contractSource : null
+  const zipName = getMacSelfUpdateZipName(process.arch)
+  return manifest && 'file' in manifest && manifest.file === zipName
+    ? [zipName, getMacSelfUpdateSignatureName(manifestName)]
+    : []
 }
 
 export function resolveRunningMacSelfUpdatePaths(): MacSelfUpdatePaths {
@@ -145,24 +129,6 @@ export function readRunningBundleSignature(): Promise<RunningBundleSignature> {
   return runningBundleSignature
 }
 
-/** Whether Orca's own installer can act for this build: every static condition plus a stable signing identity. */
-export async function isMacSelfUpdateActive(): Promise<boolean> {
-  if (!getMacSelfUpdateSupport().supported) {
-    return false
-  }
-  try {
-    await readRunningBundleSignature()
-    return true
-  } catch (error) {
-    recordUpdaterLifecycle(
-      'mac_self_update_inactive',
-      { reason: error instanceof MacSelfUpdateError ? error.reason : 'unknown' },
-      { level: 'warn', message: error instanceof Error ? error.message : String(error) }
-    )
-    return false
-  }
-}
-
 /**
  * The engine the updater drives instead of electron-updater when the static conditions hold.
  * Built here, not in the engine, so the engine takes only injected dependencies.
@@ -172,16 +138,15 @@ export function createMacSelfUpdateEngineIfSupported(): UpdateEngine | null {
   if (!support.supported) {
     return null
   }
-  recordUpdaterLifecycle('mac_self_update_engine_selected', { source: support.source.id })
+  recordUpdaterLifecycle('mac_self_update_engine_selected')
   return new MacSelfUpdateEngine({
-    source: support.source,
     publicKey: createMacSelfUpdatePublicKey(support.publicKey),
     arch: process.arch,
     bundleId: ORCA_APP_ID,
     paths: resolveRunningMacSelfUpdatePaths(),
     getCurrentVersion: () => app.getVersion(),
     readRunningBundleSignature,
-    fetchAsset: (url, init) => net.fetch(url, init),
+    fetchAsset: (url, init) => getMainHttpClient().fetch(url, init),
     run: runProcess,
     requestQuit: () => app.quit(),
     getPid: () => process.pid

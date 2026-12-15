@@ -1,21 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { collectSwaplabsPackagingProblems } from './verify-swaplabs-packaging.mjs'
+import {
+  collectPackagedAppProblems,
+  collectSwaplabsPackagingProblems
+} from './verify-swaplabs-packaging.mjs'
 
 const VERSION = '1.4.197-swaplabs.202609241530'
-const SOURCES = JSON.stringify([
-  { id: 'upstream', label: 'Orca upstream', repo: 'stablyai/orca', prereleaseIdentifier: null },
-  { id: 'swaplabs', label: 'SwapLabs', repo: 'SwapLabsInc/orca', prereleaseIdentifier: 'swaplabs' }
-])
 
-const goodEnv = () => ({
-  ORCA_RELEASE_SOURCES: SOURCES,
-  ORCA_PUBLISH_OWNER: 'SwapLabsInc',
-  ORCA_PUBLISH_REPO: 'orca',
-  ORCA_LOCAL_BUILD_VERSION: VERSION
-})
+const goodEnv = () => ({ ORCA_LOCAL_BUILD_VERSION: VERSION })
 
 const goodConfig = () => ({
-  publish: { provider: 'github', owner: 'SwapLabsInc', repo: 'orca', releaseType: 'prerelease' },
+  publish: { provider: 'github', owner: 'stablyai', repo: 'orca', releaseType: 'draft' },
   extraMetadata: { version: VERSION },
   forceCodeSigning: false
 })
@@ -33,33 +27,6 @@ describe('collectSwaplabsPackagingProblems', () => {
     expect(problems({ platform: 'darwin' })).toEqual([])
   })
 
-  // The failure that motivates the script: a checkout whose config predates the
-  // release-sources change ignores every env var and keeps upstream's identity.
-  it('names a config that still publishes to upstream', () => {
-    const config = {
-      ...goodConfig(),
-      publish: { provider: 'github', owner: 'stablyai', repo: 'orca' }
-    }
-    expect(problems({ config })).toEqual([expect.stringContaining('stablyai/orca')])
-  })
-
-  it.each([
-    ['unset', undefined, /unset/],
-    ['not JSON', '{', /not JSON/],
-    ['not an array', '{"id":"swaplabs"}', /array/],
-    ['missing the fork source', JSON.stringify([JSON.parse(SOURCES)[0]]), /fork source/],
-    ['missing the primary', JSON.stringify([JSON.parse(SOURCES)[1]]), /primary source/],
-    [
-      'duplicated ids',
-      JSON.stringify([...JSON.parse(SOURCES), JSON.parse(SOURCES)[1]]),
-      /duplicate ids/
-    ]
-  ])('rejects release sources that are %s', (_name, value, message) => {
-    expect(problems({ env: { ORCA_RELEASE_SOURCES: value } })).toEqual([
-      expect.stringMatching(message)
-    ])
-  })
-
   it('requires the stamped version to reach extraMetadata', () => {
     expect(problems({ env: { ORCA_LOCAL_BUILD_VERSION: undefined } })).toEqual([
       expect.stringContaining('ORCA_LOCAL_BUILD_VERSION is unset')
@@ -73,6 +40,13 @@ describe('collectSwaplabsPackagingProblems', () => {
       problems({
         env: { ORCA_LOCAL_BUILD_VERSION: '1.4.197-swaplabs.202609241530.resume.1+extra' }
       })
+    ).toEqual([
+      expect.stringContaining('not a SwapLabs build version'),
+      expect.stringContaining('extraMetadata.version')
+    ])
+    // The marker only counts where the app looks for it: directly after the base or its rc.N.
+    expect(
+      problems({ env: { ORCA_LOCAL_BUILD_VERSION: '1.4.197-beta.1.swaplabs.202609241530' } })
     ).toEqual([
       expect.stringContaining('not a SwapLabs build version'),
       expect.stringContaining('extraMetadata.version')
@@ -119,10 +93,45 @@ describe('collectSwaplabsPackagingProblems', () => {
       expect.stringContaining('ORCA_SWAPLABS_UPDATE_PUBLIC_KEY is unusable')
     ])
   })
+})
 
-  it('ties the publish env to the fork repository', () => {
-    expect(problems({ env: { ORCA_PUBLISH_OWNER: 'stablyai' } })).toEqual([
-      expect.stringContaining('ORCA_PUBLISH_OWNER/ORCA_PUBLISH_REPO')
+describe('collectPackagedAppProblems', () => {
+  const appUpdate = { provider: 'github', owner: 'SwapLabsInc', repo: 'orca' }
+  const packaged = (overrides = {}) =>
+    collectPackagedAppProblems({
+      appUpdate,
+      packageJson: { version: VERSION },
+      expectedVersion: VERSION,
+      ...overrides
+    })
+
+  it('accepts an app stamped with the fork version and pointed at the fork', () => {
+    expect(packaged()).toEqual([])
+  })
+
+  // The version is the only thing that makes an installed app update from the fork.
+  it.each([
+    ['1.4.197'],
+    ['1.4.197-rc.1'],
+    ['1.4.197-swaplabs.resume.1'],
+    ['1.4.197-beta.1.swaplabs.202609241530'],
+    [undefined]
+  ])('refuses an app packaged as %s', (version) => {
+    expect(packaged({ packageJson: { version } })).toEqual([
+      expect.stringContaining('would update from upstream')
     ])
+  })
+
+  it('refuses a stamp other than the one the workflow computed', () => {
+    expect(packaged({ packageJson: { version: '1.4.197-swaplabs.202609241531' } })).toEqual([
+      expect.stringContaining('the workflow computed')
+    ])
+  })
+
+  it('refuses an app whose app-update.yml still names upstream', () => {
+    expect(packaged({ appUpdate: { ...appUpdate, owner: 'stablyai' } })).toEqual([
+      expect.stringContaining('stablyai/orca')
+    ])
+    expect(packaged({ appUpdate: undefined })).toEqual([expect.stringContaining('app-update.yml')])
   })
 })

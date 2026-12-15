@@ -25,7 +25,6 @@ export const isValidVersion = isValidAppVersion
 export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean {
   if (
     left.source !== right.source ||
-    left.releaseSource !== right.releaseSource ||
     left.automaticDownload !== right.automaticDownload ||
     left.installOnQuit !== right.installOnQuit ||
     left.requiredByTeam !== right.requiredByTeam ||
@@ -89,7 +88,6 @@ export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean 
         left.retryAction === right.retryAction &&
         left.userInitiated === right.userInitiated &&
         left.activeNudgeId === right.activeNudgeId &&
-        left.manualInstallUrl === right.manualInstallUrl &&
         // Recovery identity fences async actions, so same-valued recaptures must reach the renderer.
         left.recovery === right.recovery
       )

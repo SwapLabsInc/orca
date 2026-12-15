@@ -1344,11 +1344,9 @@
 1 src/main/updater/mac-self-update/mac-self-update-engine.ts # fork #16, mac self-update install state, predates this ratchet
 3 src/main/updater/mac-self-update/mac-self-update-install-request.ts # fork #16, mac self-update install state, predates this ratchet
 12 src/main/updater/mac-self-update/mac-self-update-launch-outcome.ts # fork #16, mac self-update install state, predates this ratchet
-1 src/main/updater/releases/updater-build-selection.ts # fork #14/#16, release-source build listing, predates this ratchet
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
 3 src/main/updater/updater-events.ts
-2 src/main/updater/updater-release-sources.ts # fork #14/#16, release-source build listing, predates this ratchet
 2 src/main/updater/windows-bridge-onehop/startup.ts # one-shot Windows signing-bridge startup/shutdown reusing resolveWindowsUpdateInstallDirectory and armUpdateInstallExitWatchdog (#66318)
 6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/auto-discovered-theme-files.ts

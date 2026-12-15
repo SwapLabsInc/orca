@@ -1,12 +1,14 @@
+import { app } from 'electron'
 import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
+import { getReleaseDownloadUrl } from './updater-release-readiness'
 import { isMissingUpdateManifestFailure } from './updater-fallback'
 import { resolveDefaultReleaseFeed } from './resolve-default-release-feed'
-import type { CheckFailureSource, ReleaseFeedPreflightResult } from '../lifecycle/updater-state'
+import type { CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
-import { UpdaterReleaseSourceFeed } from './updater-release-source-feed'
+import { UpdaterInstallExecution } from '../lifecycle/updater-install-execution'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
-export abstract class UpdaterReleaseFeed extends UpdaterReleaseSourceFeed {
+export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
   protected clearPrereleaseFallbackContextIfSettled(): void {
     if (
       this.pendingPrereleaseFallback?.fallbackResultHandled &&
@@ -107,28 +109,17 @@ export abstract class UpdaterReleaseFeed extends UpdaterReleaseSourceFeed {
     )
   }
 
-  /**
-   * `attemptId` is the check this preflight serves, by default the one active when it starts. A
-   * pinned or local-build jump that starts while the feed is still being read takes the attempt
-   * over; the preflight then reports `superseded` without touching the feed or the fallback
-   * context, so the jump's own pin stays in place.
-   */
   protected async pinDefaultReleaseFeed(
-    variant: UpdateCheckVariant = 'default',
-    attemptId: number | null = this.activeUpdateCheckAttemptId
-  ): Promise<ReleaseFeedPreflightResult> {
+    variant: UpdateCheckVariant = 'default'
+  ): Promise<'ready' | 'not-available'> {
+    const attemptId = this.activeUpdateCheckAttemptId
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
-    const feed = this.resolveRoutineReleaseFeed(variant)
-    if (!feed) {
-      return 'not-available'
-    }
-    const { currentVersion, source } = feed
+    const currentVersion = app.getVersion()
     const team = this.getTeamUpdatePolicy?.()
     let resolved
     try {
       resolved = await resolveDefaultReleaseFeed({
         currentVersion,
-        source,
         team,
         variant,
         includePrerelease: this.includePrereleaseActive,
@@ -150,7 +141,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterReleaseSourceFeed {
       throw error
     }
     if (resolved.kind === 'cancelled') {
-      return this.reportPreflightSuperseded(currentVersion)
+      return 'not-available'
     }
     if (resolved.kind === 'not-available') {
       this.clearPrereleaseFallbackContext()
@@ -164,14 +155,14 @@ export abstract class UpdaterReleaseFeed extends UpdaterReleaseSourceFeed {
       // While the newest tag publishes, a verified last-good feed lets electron-updater emit a real result.
       this.publishingWindowLastGoodCheck = { lastGoodTag: resolved.lastGoodTag }
       console.info(
-        `[updater] release feed pinned to last-good: current=${currentVersion} source=${source.id} includePrerelease=${resolved.includePrerelease} → ${resolved.url}`
+        `[updater] release feed pinned to last-good: current=${currentVersion} includePrerelease=${resolved.includePrerelease} → ${resolved.url}`
       )
     } else {
       this.clearPublishingWindowLastGoodCheck()
       const label =
         resolved.source === 'stable-fallback'
           ? `stable fallback feed pinned: current=${currentVersion}`
-          : `release feed pinned: current=${currentVersion} source=${source.id} includePrerelease=${resolved.includePrerelease}`
+          : `release feed pinned: current=${currentVersion} includePrerelease=${resolved.includePrerelease}`
       console.info(`[updater] ${label} → ${resolved.url}`)
     }
     this.pinTeamApprovedReleaseFeed(resolved.url, team, resolved.tags)
@@ -205,7 +196,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterReleaseSourceFeed {
       source === 'promise' ? { failureKey, error: sourceError } : null
     this.pendingPrereleaseFallback.fallbackCheckingForUpdateSeen = false
     const { primaryTag, fallbackTag } = this.pendingPrereleaseFallback
-    const url = this.getRunningSourceDownloadUrl(fallbackTag)
+    const url = getReleaseDownloadUrl(fallbackTag)
     console.info(
       `[updater] prerelease manifest missing for ${primaryTag}; retrying once against ${url}`
     )

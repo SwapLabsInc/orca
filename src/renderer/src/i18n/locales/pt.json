@@ -3187,9 +3187,7 @@
       "1b4d825e0e": "Atraso de atualização",
       "teamManaged": "Definido pela sua equipe",
       "keywordDefer": "adiar",
-      "keywordSupplyChain": "cadeia de suprimentos",
-      "upToDateWithHeld": "Você está usando a versão mais recente disponível. Uma versão mais nova ficará disponível em {{date}}.",
-      "heldReleaseReady": "Uma versão mais recente está pronta. Verifique se há atualizações para obtê-la."
+      "keywordSupplyChain": "cadeia de suprimentos"
     },
     "groupHooks": {
       "invalidSetup": "O arquivo está presente, mas o Orca não encontrou um script de configuração válido.",
@@ -10302,19 +10300,7 @@
           "02dc082e70": "Não foi possível iniciar o download da atualização.",
           "ceb579abaf": "Verifica atualizações do app e instala uma versão mais recente do Orca.",
           "6d27bd46e3": "Verificar Atualizações",
-          "externallyManagedVersionAvailable": "A versão {{version}} está disponível. Atualize o Orca pelo gerenciador de pacotes do sistema. O Orca não pode instalar essa versão por conta própria.",
-          "8a52ca1d02": "Notas de versão",
-          "versionAvailable": "A versão {{version}} está disponível.",
-          "versionInstalling": "Instalando a versão {{version}}.",
-          "versionReadyToInstall": "A versão {{version}} está pronta para instalar.",
-          "bd79d412f0": "Falha na verificação de atualização. {{value0}}",
-          "b9ad70c30d": "Erro de atualização. {{value0}}",
-          "downloadUpdate": "Baixar atualização",
-          "restartToUpdate": "Reiniciar para atualizar",
-          "d69a09b672": "As atualizações são verificadas automaticamente na inicialização.",
-          "31fd7150cf": "Verificando atualizações...",
-          "f40d88390d": "Você está na versão mais recente.",
-          "downloadingVersion": "Baixando a versão {{version}} ({{percent}}%)…"
+          "externallyManagedVersionAvailable": "A versão {{version}} está disponível. Atualize o Orca pelo gerenciador de pacotes do sistema. O Orca não pode instalar essa versão por conta própria."
         },
         "SourceControlAiActionRecipeDefaults": {
           "2576299196": "args",
@@ -10567,8 +10553,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Por hora",
           "adhocLabel": "Pontual",
-          "devChannelPlatforms": "macOS, Windows e Linux",
-          "alreadyRunning": "Esta é a versão em uso."
+          "devChannelPlatforms": "macOS, Windows e Linux"
         },
         "ManageSessionsSection": {
           "33c2a1e1b4": "Encerrar sessão {{value0}}",
@@ -22451,8 +22436,7 @@
           "statusDownloading": "Baixando atualização",
           "statusDownloaded": "Atualização pronta para instalar",
           "statusError": "Erro na atualização"
-        },
-        "b3b02a9d84": "Tentar Novamente"
+        }
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "Pré-visualize, edite e comece a trabalhar a partir da issue selecionada.",

@@ -3,7 +3,6 @@ import type {
   InstallReadiness,
   LinuxPackageInstallInstructions,
   QuitAndInstallAdmission,
-  ReleaseSourceStatus,
   UpdateCheckOptions,
   UpdateStatus
 } from '../../shared/updater/update-status-types'
@@ -118,12 +117,6 @@ export async function listAvailableReleaseBuilds(
   options?: ReleaseBuildListOptions
 ): Promise<ReleaseBuild[]> {
   return updater.listAvailableReleaseBuilds(channel, options)
-}
-
-export async function listReleaseSources(
-  options?: Pick<ReleaseBuildListOptions, 'force'>
-): Promise<ReleaseSourceStatus[]> {
-  return updater.listReleaseSources(options)
 }
 
 export function dismissNudge(): void {

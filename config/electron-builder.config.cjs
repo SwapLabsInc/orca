@@ -1130,11 +1130,8 @@ module.exports = {
   npmRebuild: true,
   publish: {
     provider: 'github',
-    // Why env overrides: a fork publishes into its own repo with the same config.
-    // They win over the dev-channel repo, and verify-dev-channel-packaging fails a
-    // dev-channel build that sets them by mistake.
-    owner: process.env.ORCA_PUBLISH_OWNER || 'stablyai',
-    repo: process.env.ORCA_PUBLISH_REPO || devChannelRepo || 'orca',
+    owner: 'stablyai',
+    repo: devChannelRepo ?? 'orca',
     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
     releaseType: devChannelRepo ? 'prerelease' : 'draft',
     ...getWindowsUpdateChannelPublishOptions()

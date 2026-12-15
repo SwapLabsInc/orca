@@ -6,6 +6,7 @@ import {
   UpdaterInstallParams
 } from '../../../../shared/rpc-contract/updater/updater-params'
 import { updaterCodedMessage } from '../../../../shared/updater/updater-failure-copy'
+import { isSwapLabsBuild } from '../../../../shared/updater/swaplabs-release'
 import { isValidVersion } from '../../../updater/releases/updater-fallback'
 import { isPerfPrereleaseTag } from '../../../updater/releases/updater-prerelease-feed'
 import {
@@ -101,6 +102,10 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
       hasReachedRequestedTarget(checked.data.targetTag, currentVersion)
       ? snap(method, hostStatus, { state: 'not-available', userInitiated: true })
       : blockedByPolicy(method, hostRuntimeId)
+  }
+  // LOCAL: this build reads only SwapLabs releases, so the server picks from its own feed.
+  if (!teamManaged && isSwapLabsBuild()) {
+    return { kind: 'forward', params: options.params, validatedRuntimeId: hostRuntimeId }
   }
   if (!supportsPinned) {
     return teamManaged

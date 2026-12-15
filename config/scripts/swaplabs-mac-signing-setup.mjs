@@ -36,7 +36,7 @@ import {
   signSwaplabsUpdateManifest,
   verifySwaplabsUpdateManifestSignature
 } from './swaplabs-mac-update-manifest.mjs'
-import { SWAPLABS_RELEASE_SOURCE } from './verify-swaplabs-packaging.mjs'
+import { SWAPLABS_RELEASE_REPO } from './verify-swaplabs-packaging.mjs'
 
 /** Actions secrets (private) and the one variable (public) the mac leg reads, by name. */
 export const SWAPLABS_SIGNING_SECRETS = {
@@ -254,7 +254,7 @@ function quotePosixShell(value) {
 }
 
 export function formatSetupInstructions({ outDir, publicKey, fingerprint, identity, days }) {
-  const repo = SWAPLABS_RELEASE_SOURCE.repo
+  const repo = `${SWAPLABS_RELEASE_REPO.owner}/${SWAPLABS_RELEASE_REPO.repo}`
   // The commands are printed to be pasted, so a path with a space or a quote must survive the shell.
   const file = (name) => quotePosixShell(join(outDir, name))
   return `SwapLabs macOS signing material written to ${outDir}. Keep the directory private; nothing was written to the repository.

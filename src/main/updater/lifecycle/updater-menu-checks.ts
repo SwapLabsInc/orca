@@ -2,7 +2,6 @@ import { app } from 'electron'
 import { isMacInstallRequested } from '../mac-install/updater-mac-install'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
-import { isMultiSourceBuild, type ReleaseSourceId } from '../../../shared/updater/release-sources'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { isTeamUpdatesDisabled, managesUpdates } from '../releases/updater-release-policy'
 import { resolveHostPinnedRemoteTarget } from '../releases/updater-pinned-remote-target'
@@ -10,23 +9,8 @@ import { holdForDaemonProtocol } from '../releases/updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
 import { UpdaterCodedError } from './updater-coded-error'
 import { UpdaterScheduling } from './updater-scheduling'
-import {
-  isPendingTeamRestart,
-  ReleaseFeedPreflightError,
-  type ReleaseFeedPreflightResult
-} from './updater-state'
+import { isPendingTeamRestart, ReleaseFeedPreflightError } from './updater-state'
 import type { UpdateCheckVariant } from './updater-types'
-
-/** An exact build to pin: a tag in a channel, and for a cross-source jump the source and its listed version. */
-export type PinnedBuildTarget = {
-  channel: ReleaseChannel
-  tag: string
-  /** Null means the running build's own source. */
-  source: ReleaseSourceId | null
-  /** Null means "read it from the tag", which only primary-source tags allow. */
-  version: string | null
-  autoDownload: boolean
-}
 
 export abstract class UpdaterMenuChecks extends UpdaterScheduling {
   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
@@ -71,13 +55,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       return
     }
     if (options?.targetTag && options.channel) {
-      void this.checkForPinnedBuild({
-        channel: options.channel,
-        tag: options.targetTag,
-        source: options.source ?? null,
-        version: options.targetVersion ?? null,
-        autoDownload: options.autoDownload === true
-      })
+      void this.checkForPinnedBuild(options.channel, options.targetTag)
       return
     }
     if (this.localBuildSelectionInProgress || this.pinnedBuildSelectionInProgress) {
@@ -86,15 +64,9 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (this.activeUpdateSource !== 'release' && this.currentStatus.state === 'checking') {
       return
     }
-    // Why: a staged pinned build stays registered with electron-updater's quit handler, so unpinning
-    // here would report "latest" while quitting still installs it. It is restarted into or not at all.
-    if (this.isPinnedBuildActive && this.currentStatus.state === 'downloaded') {
-      return
-    }
     this.restoreReleaseUpdateSource()
 
-    // LOCAL: a client-pinned tag names a primary-source release; a multi-source build stays on its own source's feed.
-    const targetTag = isMultiSourceBuild() ? undefined : options?.targetTag?.trim() || undefined
+    const targetTag = options?.targetTag?.trim() || undefined
     const checkVariant = this.getUpdateCheckVariant(options)
     if (checkVariant === 'prerelease') {
       this.clearPrereleaseFallbackContext()
@@ -152,13 +124,10 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       this.markUpdateCheckLaunched(attemptId)
       return autoUpdater.checkForUpdates()
     }
-    const preflight: Promise<ReleaseFeedPreflightResult> = targetTag
+    const preflight = targetTag
       ? this.pinRemoteTargetReleaseFeed(attemptId, targetTag, checkVariant)
-      : this.pinDefaultReleaseFeed(checkVariant, attemptId)
+      : this.pinDefaultReleaseFeed(checkVariant)
     const run = preflight.then((preflightResult) => {
-      if (preflightResult === 'superseded') {
-        return false
-      }
       if (preflightResult === 'not-available') {
         this.settleHeldUpdateCheck(attemptId)
         return false
@@ -241,5 +210,5 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
   }
 
   protected abstract checkForLocalBuildFromMenu(): Promise<void>
-  protected abstract checkForPinnedBuild(target: PinnedBuildTarget): Promise<void>
+  protected abstract checkForPinnedBuild(channel: ReleaseChannel, tag: string): Promise<void>
 }

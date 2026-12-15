@@ -2240,9 +2240,7 @@
       "1b4d825e0e": "Güncelleme gecikmesi",
       "description": "Orca bir sürümü sunmadan önce yayınlanmasının üzerinden bu kadar gün geçmesini bekler.",
       "keywordDefer": "ertele",
-      "keywordSupplyChain": "tedarik zinciri",
-      "upToDateWithHeld": "Güncelsiniz. Daha yeni bir sürüm {{date}} tarihine kadar bekletiliyor.",
-      "heldReleaseReady": "Daha yeni bir sürüm hazır. Almak için güncellemeleri kontrol edin."
+      "keywordSupplyChain": "tedarik zinciri"
     },
     "bots": {
       "tidyUp": {
@@ -5984,8 +5982,7 @@
           "statusDownloaded": "Güncelleme yüklenmeye hazır",
           "statusError": "Güncelleme hatası"
         },
-        "2d6c3703a9": "Terminal oturumlarınız ve çoğu sohbet güncelleme sırasında kesintiye uğramaz.",
-        "b3b02a9d84": "Tekrar Dene"
+        "2d6c3703a9": "Terminal oturumlarınız ve çoğu sohbet güncelleme sırasında kesintiye uğramaz."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Taşı",
@@ -11048,19 +11045,7 @@
           "02dc082e70": "Güncelleme indirmesi başlatılamadı.",
           "ceb579abaf": "Uygulama güncellemelerini kontrol edin ve daha yeni bir Orca sürümü yükleyin.",
           "6d27bd46e3": "Güncellemeleri Kontrol Et",
-          "externallyManagedVersionAvailable": "{{version}} sürümü kullanılabilir. Orca bu sürümü kendi başına yükleyemediği için sistem paket yöneticisini kullanarak güncelleyin.",
-          "8a52ca1d02": "Sürüm notları",
-          "versionAvailable": "{{version}} sürümü kullanılabilir.",
-          "versionInstalling": "{{version}} sürümü yükleniyor.",
-          "versionReadyToInstall": "{{version}} sürümü yüklemeye hazır.",
-          "bd79d412f0": "Güncelleme kontrolü başarısız oldu. {{value0}}",
-          "b9ad70c30d": "Güncelleme hatası. {{value0}}",
-          "downloadUpdate": "Güncellemeyi indir",
-          "restartToUpdate": "Güncellemek için yeniden başlat",
-          "d69a09b672": "Güncellemeler açılışta otomatik olarak kontrol edilir.",
-          "31fd7150cf": "Güncellemeler kontrol ediliyor...",
-          "f40d88390d": "En son sürümdesiniz.",
-          "downloadingVersion": "{{version}} sürümü indiriliyor (%{{percent}})…"
+          "externallyManagedVersionAvailable": "{{version}} sürümü kullanılabilir. Orca bu sürümü kendi başına yükleyemediği için sistem paket yöneticisini kullanarak güncelleyin."
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Bir çalışma alanının Şunda Aç menüsünden kullanılabilir uygulamaları seçin.",
@@ -15320,8 +15305,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Saatlik",
           "adhocLabel": "Tek seferlik",
-          "devChannelPlatforms": "macOS, Windows ve Linux",
-          "alreadyRunning": "Şu anda çalıştırdığınız sürüm bu."
+          "devChannelPlatforms": "macOS, Windows ve Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Sistem varsayılanı",

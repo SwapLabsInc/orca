@@ -6,7 +6,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 
-/** The slice of a `net.fetch` `Response` the installer reads. */
+/** The slice of a `Response` the installer reads. */
 export type ReleaseAssetResponse = {
   ok: boolean
   status: number
@@ -14,16 +14,16 @@ export type ReleaseAssetResponse = {
 }
 
 /**
- * Electron `net.fetch`'s shape, injected so the download is testable without Electron. The
- * production value is `net.fetch` (Chromium's stack), never Node's global fetch, whose undici
- * can take the process down over an unread body (orca#8695).
+ * `fetch`'s shape, injected so the download is testable without Electron. The production value is
+ * the main process's HTTP client, which applies Orca's proxy settings and, on the desktop, runs on
+ * Chromium's stack: undici can take the process down over an unread body (orca#8695).
  */
 export type ReleaseAssetFetch = (
   url: string,
   init?: { signal?: AbortSignal }
 ) => Promise<ReleaseAssetResponse>
 
-/** For the whole transfer: `net.fetch` errors the body too when its signal aborts. */
+/** For the whole transfer: the client errors the body too when its signal aborts. */
 const SMALL_ASSET_TIMEOUT_MS = 10_000
 /** A stalled transfer is abandoned after this long without a byte; a slow one is not. */
 const DOWNLOAD_IDLE_TIMEOUT_MS = 60_000
