@@ -44,6 +44,13 @@ describe('collectSwaplabsPackagingProblems', () => {
       expect.stringContaining('not a SwapLabs build version'),
       expect.stringContaining('extraMetadata.version')
     ])
+    // The marker only counts where the app looks for it: directly after the base or its rc.N.
+    expect(
+      problems({ env: { ORCA_LOCAL_BUILD_VERSION: '1.4.197-beta.1.swaplabs.202609241530' } })
+    ).toEqual([
+      expect.stringContaining('not a SwapLabs build version'),
+      expect.stringContaining('extraMetadata.version')
+    ])
     const config = { ...goodConfig(), extraMetadata: { version: '1.4.197' } }
     expect(problems({ config })).toEqual([expect.stringContaining('ORCA_MAC_* or ORCA_WIN_*')])
   })
@@ -103,14 +110,17 @@ describe('collectPackagedAppProblems', () => {
   })
 
   // The version is the only thing that makes an installed app update from the fork.
-  it.each([['1.4.197'], ['1.4.197-rc.1'], ['1.4.197-swaplabs.resume.1'], [undefined]])(
-    'refuses an app packaged as %s',
-    (version) => {
-      expect(packaged({ packageJson: { version } })).toEqual([
-        expect.stringContaining('would update from upstream')
-      ])
-    }
-  )
+  it.each([
+    ['1.4.197'],
+    ['1.4.197-rc.1'],
+    ['1.4.197-swaplabs.resume.1'],
+    ['1.4.197-beta.1.swaplabs.202609241530'],
+    [undefined]
+  ])('refuses an app packaged as %s', (version) => {
+    expect(packaged({ packageJson: { version } })).toEqual([
+      expect.stringContaining('would update from upstream')
+    ])
+  })
 
   it('refuses a stamp other than the one the workflow computed', () => {
     expect(packaged({ packageJson: { version: '1.4.197-swaplabs.202609241531' } })).toEqual([

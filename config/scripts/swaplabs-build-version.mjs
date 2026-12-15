@@ -13,7 +13,7 @@ import {
 // so fork builds order by time. Its unit test pins both strings so the CI script
 // and the skill cannot drift apart silently.
 
-/** Prerelease identifier every SwapLabs build carries; the updater's source registry keys on it. */
+/** Prerelease identifier every SwapLabs build carries; the app is a fork build by it. */
 export const SWAPLABS_PRERELEASE_IDENTIFIER = 'swaplabs'
 /** `swaplabs-v1.4.197+202609241530` — the orca-fork-ops tag form; `+` stays on the tag only. */
 export const SWAPLABS_TAG_PREFIX = 'swaplabs-v'
@@ -117,25 +117,26 @@ export function createSwaplabsBuildVersion(baseVersion, date, delta = '') {
 }
 
 /**
- * `swaplabs-v1.4.197+202609241530`, or `swaplabs-v1.4.197+resume.1` when a delta
- * names the build — the tag form `orca-fork-ops release_tag()` emits, kept by plan
- * decision D1. The updater never derives a version from this tag; it reads the
- * version from the release manifest and title.
+ * `swaplabs-v1.4.197+202609241530`, or `swaplabs-v1.4.197+202609241530.resume.1` when a
+ * delta names the build. Why always the stamp: the app maps this tag to the build's
+ * version and back (`src/shared/updater/swaplabs-release.ts`) and the devvms pin matches
+ * the same form, so a tag without it is a release nothing offers.
  */
 export function createSwaplabsReleaseTag(baseVersion, { stamp, delta = '' }) {
   parseSwaplabsBaseVersion(baseVersion)
-  if (delta) {
-    requireSwaplabsDelta(delta)
-  } else if (!BUILD_STAMP.test(String(stamp ?? ''))) {
+  if (!BUILD_STAMP.test(String(stamp ?? ''))) {
     throw new Error(`SwapLabs build stamp must be YYYYMMDDHHMM: ${stamp}`)
   }
-  return `${SWAPLABS_TAG_PREFIX}${baseVersion}+${delta || stamp}`
+  if (delta) {
+    requireSwaplabsDelta(delta)
+  }
+  return `${SWAPLABS_TAG_PREFIX}${baseVersion}+${stamp}${delta ? `.${delta}` : ''}`
 }
 
 /**
  * `1.4.197-swaplabs.202609241530 • Sep 24, 8:30AM • abc1234` — the release title.
- * The full app version leads because the updater and the build picker resolve a
- * fork release by the version in its title and manifest, never by its tag.
+ * The full app version leads because older fork builds read a release's version
+ * from its title; newer ones map it from the tag.
  */
 export function formatSwaplabsReleaseName(version, commit, date) {
   if (!/^[0-9a-f]{7,40}$/.test(String(commit ?? ''))) {
@@ -157,9 +158,11 @@ function compareIdentifiers(left, right) {
 }
 
 /**
- * Whether a version is one `createSwaplabsBuildVersion` could have emitted: semver
- * whose prerelease carries the fork identifier followed by a minute stamp, with
- * every identifier legal. Why the whole string is parsed: this gates packaging and
+ * Whether a version is one `createSwaplabsBuildVersion` could have emitted and the app
+ * takes for a fork build: semver whose prerelease is the fork identifier and a minute
+ * stamp, directly after the base or its `rc.N`, with every identifier legal. Why the
+ * position: the app looks nowhere else, and a build it does not recognise updates from
+ * upstream. Why the whole string is parsed: this gates packaging and
  * the manifest, so a tail electron-updater's semver parser would refuse (`foo bar`,
  * `resume.1+extra`, `resume..1`, a leading zero) has to fail here, not at install time.
  */
@@ -169,8 +172,11 @@ export function isSwaplabsBuildVersion(version) {
     return false
   }
   const identifiers = prerelease.split('.')
-  const marker = identifiers.indexOf(SWAPLABS_PRERELEASE_IDENTIFIER)
-  return marker !== -1 && BUILD_STAMP.test(identifiers[marker + 1] ?? '')
+  const marker = identifiers[0] === 'rc' && /^\d+$/.test(identifiers[1] ?? '') ? 2 : 0
+  return (
+    identifiers[marker] === SWAPLABS_PRERELEASE_IDENTIFIER &&
+    BUILD_STAMP.test(identifiers[marker + 1] ?? '')
+  )
 }
 
 /** SemVer 2.0 precedence, the order electron-updater installs by. */

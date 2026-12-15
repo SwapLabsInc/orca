@@ -105,7 +105,7 @@ emits three spellings of one identity; its unit test pins them against what
 | Form          | Example                                                    | Notes                                                                                                         |
 | ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | App version   | `1.4.197-swaplabs.202609241530`                            | `<base>-swaplabs.<YYYYMMDDHHMM>[.<delta>]`; the base is the patch after upstream's newest release tag (below) |
-| Release tag   | `swaplabs-v1.4.197+202609241530`                           | orca-fork-ops form; the updater maps it to the app version and back (see "How an installed build updates")    |
+| Release tag   | `swaplabs-v1.4.197+202609241530`                           | `swaplabs-v<base>+<stamp>[.<delta>]`; the updater maps it to the app version and back (see below)             |
 | Release title | `1.4.197-swaplabs.202609241530 • Sep 24, 8:30AM • abc1234` | builds from before 2026-12-16 read the version here; keep it leading the title                                |
 
 The stamp precedes the delta so builds order by time. `ORCA_BUILD_IDENTITY` stays
@@ -168,9 +168,10 @@ and upstream's files call into it at the few places that name a repository:
   and a fork desktop never pins a release on a server: each host checks its own
   feed. A pinned upstream tag sent to a fork host ends in an error.
 
-A release whose tag has no stamp (`swaplabs-v1.4.197+resume.1`, what
-`ORCA_SWAPLABS_DELTA` produces in `orca-fork-ops`) cannot be mapped to a version and
-is never offered in-app.
+A build named with `ORCA_SWAPLABS_DELTA` keeps its stamp in both spellings
+(`1.4.197-swaplabs.202609241530.resume.1`, `swaplabs-v1.4.197+202609241530.resume.1`).
+A release whose tag has no stamp (`swaplabs-v1.4.197+resume.1`, the form this script
+emitted before 2026-12-16) cannot be mapped to a version and is never offered in-app.
 
 ## Waking the devvms pin
 
