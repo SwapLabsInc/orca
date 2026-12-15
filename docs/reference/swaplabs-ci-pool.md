@@ -30,8 +30,19 @@ A listed job runs on the pool only when all of these hold. Otherwise it runs on 
 
 - The repository is `SwapLabsInc/orca`.
 - A person caused the event (an account of type `User`), not an app.
-- The event is a push, a manual run, or a pull request from a branch of this repository whose author is a person GitHub calls an owner, a member or a collaborator of it.
+- The event is a push, a manual run, or a pull request from a branch of this repository whose author is listed in the variable `CI_POOL_AUTHORS`.
 - `CI_POOL_OFF` does not name the job.
+
+## Who may use the pool
+
+The repository variable `CI_POOL_AUTHORS` lists the GitHub logins whose pull requests use the pool, with commas and no spaces. Unset or empty, no pull request does. Add a person who has write access here, and nobody else:
+
+```sh
+gh variable get CI_POOL_AUTHORS --repo SwapLabsInc/orca
+gh variable set CI_POOL_AUTHORS --repo SwapLabsInc/orca --body Anatolie,RobertClarke,kiwidream,djh58,swaplabsbot,vik840
+```
+
+Why a list: GitHub's own answer (`author_association`) calls a member whose membership is private a contributor, the same as the hundreds of upstream contributors in this fork's history. With that as the rule, run 49671055705 sent every job of a member's pull request to GitHub's runners.
 
 ## Sending a job back
 
@@ -49,7 +60,7 @@ A job reads the variable when its run starts. A job already waiting for a pool r
 
 The pool is for the organisation's own code. This repository is public, so anyone can open a pull request, and a pull request runs its own copy of the workflow files: it can write `runs-on: swaplabs-ci-trusted` itself, whatever the lines here say.
 
-Anyone can also open a pull request between two branches that already exist here. Its code is ours, but its author is not, so the author's association is part of the line above and such a run goes to GitHub's runners.
+Anyone can also open a pull request between two branches that already exist here. Its code is ours, but its author is not on the list, so such a run goes to GitHub's runners.
 
 Two things keep a fork's code off the pool:
 

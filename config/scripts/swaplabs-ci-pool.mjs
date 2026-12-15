@@ -31,12 +31,13 @@ export const POOL_JOBS = {
 export const poolJobKey = (file, job) => `${file.replace(/\.ya?ml$/, '')}-${job}`
 
 // Why each term: the pool is for the organisation's own people and code. Anyone can open a pull
-// request between two branches of a public repository, hence the author's association. A pull
-// request from a fork runs its own copy of this line: the approval setting holds that one.
+// request between two branches of a public repository, hence the list of authors: the event
+// calls a member whose membership is private a contributor, like upstream's. A pull request
+// from a fork runs its own copy of this line: the approval setting holds that one.
 const TRUSTED = [
   `github.repository == '${POOL_REPOSITORY}'`,
   "github.event.sender.type == 'User'",
-  `(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository))`
+  `(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository))`
 ].join(' && ')
 
 export function poolCondition(key) {

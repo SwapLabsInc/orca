@@ -27,7 +27,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: detect changes and check repository guards
     # Sparse checkout fits one vCPU on ubuntu-slim.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-code_paths,') && 'swaplabs-ci-trusted' || 'ubuntu-slim' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-code_paths,') && 'swaplabs-ci-trusted' || 'ubuntu-slim' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -380,7 +380,7 @@ jobs:
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true'
     # Its own runner: type-aware and changed-code quality checks queued behind Wave 1 lint for memory.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-preflight_quality,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-preflight_quality,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 60
 
     steps:
@@ -468,7 +468,7 @@ jobs:
     needs: [code_paths]
     if: needs.code_paths.outputs.typecheck == 'true'
     # Its own runner: sharing preflight's queued it behind the type-aware lint for memory.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-typecheck,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-typecheck,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 60
 
     steps:
@@ -514,7 +514,7 @@ jobs:
     name: localization and generated files
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true'
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-preflight_generated,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-preflight_generated,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 60
 
     steps:
@@ -614,7 +614,7 @@ jobs:
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true'
     # Dedicated 4-vCPU runner so ratchets use all cores without contending with localization checks.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-preflight_ratchets,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-preflight_ratchets,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 60
 
     steps:
@@ -704,7 +704,7 @@ jobs:
     needs: [code_paths]
     if: needs.code_paths.outputs.xterm_patch_sync == 'true'
     # Use ARM for four-package pristine/patched rebuild byte comparison: output generated on Linux x64 reproduces on darwin-arm64.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-xterm_patch_sync,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-xterm_patch_sync,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 180
 
     steps:
@@ -744,7 +744,7 @@ jobs:
     name: fish integration test
     needs: [code_paths]
     if: needs.code_paths.outputs.test == 'true'
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-fish_test,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-fish_test,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -799,7 +799,7 @@ jobs:
     name: mobile web app bundle
     needs: [code_paths]
     if: needs.code_paths.outputs.mobile_web_app == 'true'
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-mobile_web_app,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-mobile_web_app,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04' }}
     timeout-minutes: 180
 
     steps:
@@ -843,7 +843,7 @@ jobs:
     needs: [code_paths]
     if: needs.code_paths.outputs.cross-version-wire == 'true'
     # Why ARM: source-only: tagged checkout plus in-process vitest, no docker or browser.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-cross-version-wire,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-cross-version-wire,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 180
 
     steps:
@@ -1327,7 +1327,7 @@ jobs:
       !cancelled() &&
       needs.code_paths.result == 'success' &&
       needs.code_paths.outputs.dependency_isolation == 'true'
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-dependency_isolation,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-dependency_isolation,') && 'swaplabs-ci-trusted' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
       ORCA_PNPM_FORCE_GLOBAL_VIRTUAL_STORE_IN_CI: '1'
@@ -1396,7 +1396,7 @@ jobs:
       - package_windows
       - package_windows_tests
       - dependency_isolation
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-verify,') && 'swaplabs-ci-trusted' || 'ubuntu-slim' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-verify,') && 'swaplabs-ci-trusted' || 'ubuntu-slim' }}
     timeout-minutes: 5
 
     steps:
