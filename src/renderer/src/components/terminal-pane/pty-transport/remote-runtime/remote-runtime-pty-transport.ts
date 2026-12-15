@@ -4289,7 +4289,8 @@ export function createRemoteRuntimePtyTransport(
       )
       // Settled at bind: unsettled, a mismatched release re-arms the hold and swallows all later typing.
       bindExpectation = { expectation, wake: false }
-      attachPane(options, false)
+      // Keep an owned copy so a resize during host resolution updates the initial subscription.
+      attachPane({ ...options }, false)
     },
 
     disconnect() {
@@ -4459,6 +4460,11 @@ export function createRemoteRuntimePtyTransport(
     },
 
     resize(cols: number, rows: number, meta): boolean {
+      if (!connected && connecting && handle && !remotePtyId && lastAttachOptions) {
+        lastAttachOptions.cols = cols
+        lastAttachOptions.rows = rows
+        return true
+      }
       if (!connected || !handle) {
         return false
       }
