@@ -128,6 +128,8 @@ describe('server update help link on the remote-update support', () => {
   })
 
   it('never publishes the link from a host that updates automatically', async () => {
+    // Why: on Linux only a host running from its AppImage installs its own updates (upstream #62755).
+    vi.stubEnv('APPIMAGE', '/opt/orca/orca-linux.AppImage')
     const updater = await startUpdater('interactive', HELP_URL)
     const support = updater.getRemoteServerUpdateSupport()
 

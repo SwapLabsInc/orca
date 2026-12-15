@@ -68,6 +68,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onConnect: (): void => {
           if (isCurrent()) {
+            session.predictiveEcho?.reset()
             for (const message of ownerErrors) {
               session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, message)
             }
@@ -81,6 +82,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onStreamRecovered: (): void => {
           if (isCurrent()) {
+            session.predictiveEcho?.reset()
             session.markHiddenOutputRestoreNeeded()
           }
         },
@@ -90,17 +92,24 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
             session.writeInputModeGround(POST_REPLAY_MODE_RESET)
           }
         },
+        onDisconnect: (): void => {
+          if (isCurrent()) {
+            session.predictiveEcho?.reset()
+          }
+        },
         onData: (data: string, meta?: PtyDataMeta): void => {
           if (isCurrent()) {
             if (data.length > 0) {
               session.startupTiming?.mark('liveData')
             }
             processExitState.detector.observe(data)
+            processExitState.wslDistroNotFound?.observe(data)
             session.dataCallback(data, meta, generation)
           }
         },
         onReplayData: (data: string, meta?: PtyReplayDataMeta): void => {
           if (isCurrent()) {
+            session.predictiveEcho?.reset()
             session.replayDataCallback(data, meta, generation)
           }
         },
@@ -122,11 +131,15 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onWriteUnavailable: (): void => {
           if (isCurrent()) {
+            session.predictiveEcho?.reset()
             session.requestRecoveryForUndeliverableInput(true)
           }
         },
         onRecoveryStateChange: (state: PtyTransportRecoveryState): void => {
           if (isCurrent()) {
+            if (state.phase !== 'connected') {
+              session.predictiveEcho?.reset()
+            }
             // Why: cached pixels remain visible while detached; expose transport truth for diagnostics and recovery UI.
             session.pane.container.dataset.ptyRecoveryState = state.phase
             session.deps.onPtyRecoveryStateRef?.current?.(session.pane.id, state)
@@ -149,6 +162,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         onOutputGapRecovered: (): void => {
           const ptyId = session.transport.getPtyId()
           if (ptyId && isCurrent()) {
+            session.predictiveEcho?.reset()
             session.revokeHiddenGraphicsAfterGap(ptyId)
           }
         },

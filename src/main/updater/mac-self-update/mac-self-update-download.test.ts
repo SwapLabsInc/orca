@@ -70,7 +70,9 @@ describe('mac self-update download', () => {
       sha512: sha512(payload),
       onProgress: ({ percent }) => progress.push(percent)
     })
-    expect(readFileSync(destination)).toEqual(payload)
+    const written = readFileSync(destination)
+    expect(written).toHaveLength(payload.length)
+    expect(written.equals(payload)).toBe(true)
     expect(progress).toEqual([40, 100])
   })
 

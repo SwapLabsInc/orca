@@ -7,15 +7,16 @@ import {
 } from './updater-release-readiness'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
-import { judgeCandidateManifests, type ReleaseProbeScope } from '../../updater-release-tag-manifest'
+import { judgeCandidates, type ReleaseProbeScope } from '../../updater-release-tag-manifest'
 import {
   fetchReleaseFeedEntries,
   resolveVersionsFromManifests
 } from './updater-release-feed-entries'
 
+import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   applyReleaseDelay,
-  fetchOlderReleaseTags,
+  fetchOlderReleaseTagsWithStatus,
   isReleaseOldEnough,
   mergeDatedReleaseTags,
   type DatedReleaseTag,
@@ -68,6 +69,8 @@ export type FetchNewerReleaseTagOptions = {
   requiredAsset?: string
   /** Skip local daemon protocol hold when resolving a tag for a remote host. */
   skipDaemonProtocolHold?: boolean
+  /** Surface REST history failures as unavailable instead of falling back to Atom-only results. */
+  failOnHistoryError?: boolean
   signal?: AbortSignal
 }
 
@@ -80,7 +83,12 @@ type FetchNewerReleaseTagsBaseResult =
       hadChannelCandidates?: boolean
     }
   | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
-  | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
+  | {
+      tags: string[]
+      state: 'unavailable'
+      unavailableReason: 'feed' | 'manifest'
+      codedFailure?: UpdaterCodedMessage
+    }
 
 export type FetchNewerReleaseTagsResult = FetchNewerReleaseTagsBaseResult & {
   releaseDelay?: ReleaseDelayResult
@@ -152,13 +160,21 @@ export async function fetchNewerReleaseTagsWithReadiness(
     if (channelCandidates.length || !minimum || !isPrimarySource) {
       return resolveNewerReleaseTags(channelCandidates, currentVersion, maxTags, resolveOptions)
     }
-    const older = await fetchOlderReleaseTags(
+    const older = await fetchOlderReleaseTagsWithStatus(
       (list) => candidates(list).length > 0,
       options.now ?? Date.now(),
       options
     )
+    if (signal?.aborted || (older.tags === null && options.failOnHistoryError)) {
+      return {
+        tags: [],
+        state: 'unavailable',
+        unavailableReason: 'feed',
+        ...(older.codedFailure ? { codedFailure: older.codedFailure } : {})
+      }
+    }
     return resolveNewerReleaseTags(
-      candidates(mergeDatedReleaseTags(tags, older ?? [])),
+      candidates(mergeDatedReleaseTags(tags, older.tags ?? [])),
       currentVersion,
       maxTags,
       resolveOptions
@@ -179,17 +195,18 @@ export async function fetchNewerReleaseTagsWithReadiness(
   // Atom keeps only ~10 entries, so an aged-out release may predate it.
   // Judge REST pages through the merge so Atom's later `updated` time wins, as it does below.
   // LOCAL: the REST list is the primary repo's, so only the primary source reads it.
-  const olderTags =
-    !isPrimarySource || settlesDelay(tags)
-      ? null
-      : await fetchOlderReleaseTags(
-          (older) => settlesDelay(mergeDatedReleaseTags(tags, older)),
-          now,
-          options
-        )
+  const needsOlderTags = isPrimarySource && !settlesDelay(tags)
+  const olderResult = needsOlderTags
+    ? await fetchOlderReleaseTagsWithStatus(
+        (older) => settlesDelay(mergeDatedReleaseTags(tags, older)),
+        now,
+        options
+      )
+    : null
   if (signal?.aborted) {
     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
   }
+  const olderTags = olderResult?.tags ?? null
   const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
   const allCandidates = candidates(allTags)
   const { eligible, releaseDelay } = applyReleaseDelay(
@@ -206,6 +223,20 @@ export async function fetchNewerReleaseTagsWithReadiness(
     bypassDelayForMinimum ? 1 : maxTags,
     resolveOptions
   )
+  const historyFailed = needsOlderTags && (olderResult === null || olderResult.tags === null)
+  const hasUsableTarget =
+    result.tags.length > 0 ||
+    (result.state === 'not-ready' &&
+      result.lastGoodTag !== undefined &&
+      compareVersions(normalizeTagToVersion(result.lastGoodTag), currentVersion) > 0)
+  if (historyFailed && options.failOnHistoryError && !hasUsableTarget) {
+    return {
+      tags: [],
+      state: 'unavailable',
+      unavailableReason: 'feed',
+      ...(olderResult?.codedFailure ? { codedFailure: olderResult.codedFailure } : {})
+    }
+  }
   return { ...result, releaseDelay }
 }
 
@@ -253,16 +284,7 @@ async function resolveNewerReleaseTags(
     newestNewerIndex,
     newestNewerIndex + MAX_MANIFEST_PROBE_CANDIDATES
   )
-  // LOCAL: a caller's own probe answers for another host's assets; otherwise the source's manifests are judged.
-  const judged = probeManifestStatus
-    ? await Promise.all(
-        probeCandidates.map(async ({ tag, version }) => ({
-          tag,
-          version,
-          ...(await probeManifestStatus(tag, signal))
-        }))
-      )
-    : await judgeCandidateManifests(probeCandidates, scope)
+  const judged = await judgeCandidates(probeCandidates, scope, probeManifestStatus, signal)
   const probed = judged.map((candidate) => ({
     ...candidate,
     held:

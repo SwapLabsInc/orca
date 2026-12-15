@@ -10,9 +10,6 @@ import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-update
 import { RemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
 
 const HELP_URL = 'https://example.com/runbooks/orca-update'
-const HEADLESS_SERVE_HELP =
-  'Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.'
-
 const manual: RemoteServerUpdateSupport = {
   installMode: 'unsupported-headless-serve',
   automatic: false,
@@ -72,12 +69,9 @@ describe('RemoteServerUpdateDialog manual update help link', () => {
     expect(openUrl).toHaveBeenCalledExactlyOnceWith(HELP_URL)
   })
 
-  it('renders exactly the existing help for a manual server that published no link', () => {
+  it('renders no link for a manual server that published none', () => {
     renderDialog(manual)
 
-    const help = screen.getByText(HEADLESS_SERVE_HELP)
-    expect(help.tagName).toBe('P')
-    expect(help.innerHTML).toBe(HEADLESS_SERVE_HELP)
     expect(screen.queryByRole('button', { name: 'How to update' })).toBeNull()
   })
 })

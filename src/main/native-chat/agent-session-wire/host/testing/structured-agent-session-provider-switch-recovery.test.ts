@@ -1,7 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
+import { isPersistedAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  decodePersistedAgentSessionRecord,
+  encodeAgentSessionRecord
+} from '../../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { getAgentSessionOptionCatalog } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
+import {
+  applyStructuredAgentSessionOptions,
+  createStructuredAgentSessionOptionState
+} from '../../../../../shared/agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -241,7 +254,6 @@ describe('in-chat harness switching recovery & boundary guards', () => {
   async function expectStillOnClaude(current: QueuedMessageTestRig): Promise<void> {
     await waitForIdleLoop(current)
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
     expect(await listHarnessSwitchDividers(current)).toEqual([])
   }
 
@@ -517,10 +529,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     )
   })
 
-  it('steps down full-access to ask across providers without explicit permissionMode, keeps compatible lower modes, and honors explicit permissionMode', async () => {
+  it('keeps the chat approval level across a provider switch, blocks widening, and honors compatible explicit permissionMode', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
+      readOptions: async () => ({ models: [], current: {} }),
       hostDeps: {
         isProviderSwitchReleased: () => release.on,
         resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome)
@@ -536,7 +549,6 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     })
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
 
-    // Implicit cross-provider switch must step full-access down to ask.
     const sendTo = async (agent: 'claude' | 'codex', permissionMode?: string) => {
       const before = current.dispatch.mock.calls.length
       const res = current.send(`Switch to ${agent}`, undefined, {
@@ -552,21 +564,37 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     }
 
     await sendTo('codex')
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+    const codexCatalog = getAgentSessionOptionCatalog('codex')!
+    const codexOptions = await current.host.readOptions(SESSION)
+    const codexSnapshot = structuredAgentSessionOptionSnapshot(
+      applyStructuredAgentSessionOptions(
+        createStructuredAgentSessionOptionState('codex', codexCatalog),
+        codexCatalog,
+        codexOptions
+      )
+    )
+    const permissionDescriptor = codexSnapshot.find(
+      (entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+    )
+    expect(permissionDescriptor?.kind.type).toBe('select')
+    expect(
+      permissionDescriptor?.kind.type === 'select' ? permissionDescriptor.kind.currentValue : null
+    ).toBe('full-access')
+
+    // Switching back with full-access stays full-access.
+    await sendTo('claude', 'full-access')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
 
     // Target selection on a send cannot escalate permission breadth above the current mode.
-    await sendTo('claude', 'full-access')
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
-
-    // Explicit per-destination permissionMode is honored when it does not escalate current mode.
     await current.store.replaceSessionOptions({
       sessionId: SESSION,
       fence: currentFence(current),
-      permissionMode: 'full-access',
+      permissionMode: 'ask',
       now: 1_700_000_000_001
     })
     await sendTo('codex', 'full-access')
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
 
     // Compatible lower modes (auto, own) remain intact across providers.
     await current.store.replaceSessionOptions({
@@ -588,10 +616,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('own')
   })
 
-  it('steps down full-access to ask before a queued card runs on the switched agent', async () => {
+  it('keeps full-access when a queued card runs on the switched agent', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
+      readOptions: async () => ({ models: [], current: {} }),
       hostDeps: {
         isProviderSwitchReleased: () => release.on,
         resolveSwitchAccountHome: async () => codexHome
@@ -609,7 +638,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     const runningId = await current.workingSend()
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(1))
     const dispatchBefore = current.dispatch.mock.calls.length
-    const queued = current.send('Runs on Codex under ask', 'queue-if-active', {
+    const queued = current.send('Runs on Codex under full-access', 'queue-if-active', {
       fence: currentFence(current),
       targetSelection: { agent: 'codex' }
     })
@@ -618,13 +647,29 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     await current.settleAccepted(runningId, 'turn-full-access')
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+    const codexCatalog = getAgentSessionOptionCatalog('codex')!
+    const codexOptions = await current.host.readOptions(SESSION)
+    const codexSnapshot = structuredAgentSessionOptionSnapshot(
+      applyStructuredAgentSessionOptions(
+        createStructuredAgentSessionOptionState('codex', codexCatalog),
+        codexCatalog,
+        codexOptions
+      )
+    )
+    const permissionDescriptor = codexSnapshot.find(
+      (entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+    )
+    expect(permissionDescriptor?.kind.type).toBe('select')
+    expect(
+      permissionDescriptor?.kind.type === 'select' ? permissionDescriptor.kind.currentValue : null
+    ).toBe('full-access')
     expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
-      'Runs on Codex under ask'
+      'Runs on Codex under full-access'
     )
   })
 
-  it('drops a switch staged by an earlier build instead of committing it while switching is unreleased', async () => {
+  it('strips legacy persisted pendingProviderSwitch on decode/writeback and keeps the chat on its agent when switching is unreleased', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
@@ -634,29 +679,47 @@ describe('in-chat harness switching recovery & boundary guards', () => {
 
     await current.workingSend()
     await appendAssistantReply(current, 'Partial output before quit.', 'turn-quit')
-    await current.store.updateRecord(SESSION, {
-      kind: 'stage-provider-switch',
-      pending: {
+    const persisted = current.store.getRecord(SESSION)!
+    const legacyRow = {
+      ...encodeAgentSessionRecord(persisted),
+      pendingProviderSwitch: {
         provider: 'codex',
         accountHome: codexHome,
         options: { model: 'gpt-6.2-sol' },
         fromProvider: 'claude',
         requestedAt: 1_700_000_000_000
-      },
-      now: 1_700_000_000_000
+      }
+    }
+    expect(isPersistedAgentSessionRecord(legacyRow)).toBe(true)
+    const decoded = decodePersistedAgentSessionRecord(legacyRow)
+    expect(decoded.normalized).toBe(true)
+    expect(Object.hasOwn(decoded.record, 'pendingProviderSwitch')).toBe(false)
+
+    // Persist the legacy row directly in SQLite before restarting from disk.
+    await withTestAgentSessionDatabase(current.root, (db) => {
+      db.prepare('UPDATE agent_session_records SET record_json = ? WHERE session_id = ?').run(
+        JSON.stringify(legacyRow),
+        SESSION
+      )
     })
 
     release.on = false
     await current.crashRestartHostFromDisk()
+    expect(Object.hasOwn(current.store.getRecord(SESSION) ?? {}, 'pendingProviderSwitch')).toBe(
+      false
+    )
     const dispatchBefore = current.dispatch.mock.calls.length
-    const sent = current.send('Still on Claude', undefined, { fence: currentFence(current) })
+    const sent = current.send('Still on Claude', undefined, {
+      fence: currentFence(current),
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
     expect(await sent.result).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
 
     const record = current.store.getRecord(SESSION)
     expect(record?.provider).toBe('claude')
-    expect(record?.pendingProviderSwitch).toBeUndefined()
     expect(record?.providerSwitchedAtFence).toBeUndefined()
+    expect(Object.hasOwn(record ?? {}, 'pendingProviderSwitch')).toBe(false)
     const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
     if (!page.ok) {
       throw new Error('history refused')
@@ -685,5 +748,15 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       value: 'claude-opus-4-8'
     })
     expect(option).toMatchObject({ ok: true })
+
+    // Verify SQLite writeback after decode/renewal no longer carries the retired field on disk.
+    const storedJson = await withTestAgentSessionDatabase(current.root, (db) => {
+      const row = db
+        .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
+        .get(SESSION)
+      return row && typeof row.record_json === 'string' ? row.record_json : undefined
+    })
+    expect(storedJson).toBeDefined()
+    expect(Object.hasOwn(JSON.parse(storedJson!), 'pendingProviderSwitch')).toBe(false)
   })
 })

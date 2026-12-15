@@ -46,17 +46,20 @@ export function hasDedicatedReleaseRepo(channel: ReleaseChannel): channel is Ded
   return (DEDICATED_REPO_CHANNELS as readonly ReleaseChannel[]).includes(channel)
 }
 
-/** Repository separation does not imply platform availability; dev workflows publish macOS/Windows, while Linux retains stable/RC. */
+/** Repository separation does not imply platform availability; dev workflows publish macOS, Windows x64, and Linux. */
 const DEV_CHANNEL_PLATFORMS: Readonly<Record<DedicatedRepoChannel, readonly NodeJS.Platform[]>> = {
-  hourly: ['darwin', 'win32'],
-  adhoc: ['darwin', 'win32']
+  hourly: ['darwin', 'win32', 'linux'],
+  adhoc: ['darwin', 'win32', 'linux']
 }
 
 /** Shared availability copy must stay aligned with the platform table. */
-export const DEV_CHANNEL_PLATFORM_LABEL = 'macOS and Windows'
+export const DEV_CHANNEL_PLATFORM_LABEL = 'macOS, Windows, and Linux'
 
-/** electron-builder publish channel for native Windows ARM64; x64 (including under ARM emulation) keeps `latest`. */
-export const WINDOWS_ARM64_UPDATE_CHANNEL = 'latest-arm64'
+/** Bridge update channels for signed Windows stable/RC builds; pre-bridge clients keep `latest*.yml`. */
+export const WINDOWS_X64_UPDATE_CHANNEL = 'stable'
+export const WINDOWS_ARM64_UPDATE_CHANNEL = 'stable-arm64'
+export const LEGACY_WINDOWS_X64_UPDATE_CHANNEL = 'latest'
+export const LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL = 'latest-arm64'
 
 function isWindowsArm64Build(platform: NodeJS.Platform, arch: string | undefined): boolean {
   return platform === 'win32' && arch === 'arm64'
@@ -106,44 +109,6 @@ export function getReleaseRepoForChannel(
     return CHANNEL_RELEASE_REPOS[channel]
   }
   return source.repo
-}
-
-/**
- * Whether a jump has to go through a downloaded installer rather than the
- * in-app updater. macOS and Windows refuse every cross-source jump: Squirrel.Mac
- * only installs a bundle carrying the running app's code signature, and on
- * Windows electron-updater Authenticode-verifies each installer against the
- * publisherName baked into the installed app — and each source signs (or ad-hoc
- * signs) with its own identity. Windows also keeps the dev-channel signing rule
- * above. Linux never needs one; deb/rpm are refused later as externally managed.
- * A null running source (unparseable version) counts as a different one, which
- * sends the user to a download that works.
- */
-export function requiresManualInstall(options: {
-  platform: NodeJS.Platform
-  running: { source: ReleaseSourceId | null; channel: ReleaseChannel | null }
-  target: { source: ReleaseSourceId; channel: ReleaseChannel }
-  /** LOCAL: Orca's own verified macOS installer is active, so a fork build can replace itself. */
-  macSelfUpdate?: boolean
-}): boolean {
-  const { platform, running, target } = options
-  if ((platform === 'darwin' || platform === 'win32') && running.source !== target.source) {
-    return true
-  }
-  // LOCAL: a non-primary source's bundles are not Developer ID signed, so Squirrel.Mac refuses
-  // them even from the same source; only the custom installer (D4, plan §13) can apply one.
-  if (
-    platform === 'darwin' &&
-    !options.macSelfUpdate &&
-    getReleaseSourceOrPrimary(target.source).prereleaseIdentifier !== null
-  ) {
-    return true
-  }
-  return requiresManualDevChannelInstall({
-    platform,
-    runningChannel: running.channel,
-    targetChannel: target.channel
-  })
 }
 
 export function normalizeTagToVersion(tag: string): string {
@@ -252,7 +217,7 @@ const LINUX_RELEASE_ARCHITECTURES: readonly NodeJS.Architecture[] = ['x64', 'arm
 /** Require each platform’s updater manifest: missing/in-progress platform legs must not offer picker entries whose downloads 404. */
 const PLATFORM_UPDATE_MANIFESTS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
   darwin: ['latest-mac.yml'],
-  win32: ['latest.yml'],
+  win32: [`${WINDOWS_X64_UPDATE_CHANNEL}.yml`, `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`],
   // Both, because one release carries x64 and arm64 and either makes it installable.
   linux: LINUX_RELEASE_ARCHITECTURES.map((arch) => getUpdateManifestName('linux', arch))
 }
@@ -275,26 +240,56 @@ export function getUpdateManifestName(
   if (isWindowsArm64Build(platform, arch)) {
     return `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`
   }
-  return 'latest.yml'
+  return `${WINDOWS_X64_UPDATE_CHANNEL}.yml`
 }
 
 export function getUpdateManifestNamesForPlatform(
   platform: NodeJS.Platform,
-  arch?: string
+  arch?: string,
+  channel?: ReleaseChannel
 ): readonly string[] {
-  if (isWindowsArm64Build(platform, arch)) {
-    return [`${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+  if (platform === 'win32') {
+    // Unsigned dev channels (hourly/adhoc) live in dedicated repos and remain on latest.yml.
+    if (channel && hasDedicatedReleaseRepo(channel)) {
+      return [`${LEGACY_WINDOWS_X64_UPDATE_CHANNEL}.yml`]
+    }
+    if (isWindowsArm64Build(platform, arch)) {
+      return [`${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+    }
+    if (arch) {
+      return [`${WINDOWS_X64_UPDATE_CHANNEL}.yml`]
+    }
+    return PLATFORM_UPDATE_MANIFESTS.win32 ?? []
+  }
+  if (platform === 'linux' && arch) {
+    return [arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`]
   }
   return PLATFORM_UPDATE_MANIFESTS[platform] ?? []
 }
 
-/** True when the release carries an artifact this platform's updater can install. */
+/** True when the release carries an artifact this platform's updater can install.
+ *  Windows main-repo releases accept legacy `latest*.yml` alongside `stable*.yml` so compatible
+ *  pre-bridge historical builds remain selectable in the release picker (pinned switching falls back
+ *  to `latest*.yml` only when `stable*.yml` is 404). */
 export function hasInstallableArtifactForPlatform(
   platform: NodeJS.Platform,
   assetNames: readonly string[],
-  arch?: string
+  arch?: string,
+  channel?: ReleaseChannel
 ): boolean {
-  const manifests = getUpdateManifestNamesForPlatform(platform, arch)
+  const manifests = [...getUpdateManifestNamesForPlatform(platform, arch, channel)]
+  if (platform === 'win32' && !(channel && hasDedicatedReleaseRepo(channel))) {
+    if (isWindowsArm64Build(platform, arch)) {
+      manifests.push(`${LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL}.yml`)
+    } else if (arch) {
+      manifests.push(`${LEGACY_WINDOWS_X64_UPDATE_CHANNEL}.yml`)
+    } else {
+      manifests.push(
+        `${LEGACY_WINDOWS_X64_UPDATE_CHANNEL}.yml`,
+        `${LEGACY_WINDOWS_ARM64_UPDATE_CHANNEL}.yml`
+      )
+    }
+  }
   // Unknown platforms should fail with a download explanation rather than an empty picker.
   if (manifests.length === 0) {
     return true
@@ -302,36 +297,36 @@ export function hasInstallableArtifactForPlatform(
   return manifests.some((manifest) => assetNames.includes(manifest))
 }
 
-/** Match electron-builder’s runnable installer names for manual bootstrap when in-app switching cannot work.
- *  macOS and Linux publish one per slice
- *  (`orca-macos-<arch>.dmg`; `orca-linux.AppImage` and `orca-linux-arm64.AppImage`),
- *  so theirs are picked by architecture. */
+/** Match electron-builder’s runnable installer names for manual bootstrap when in-app switching cannot work. */
 const PLATFORM_INSTALLER_PATTERNS: Partial<Record<NodeJS.Platform, RegExp>> = {
   win32: /windows-setup\.exe$/i
 }
 
-const SLICE_INSTALLER_PATTERNS: Partial<
-  Record<NodeJS.Platform, Partial<Record<NodeJS.Architecture, RegExp>>>
-> = {
-  darwin: { arm64: /-arm64\.dmg$/i, x64: /-x64\.dmg$/i },
-  // Why the lookbehind: the x64 AppImage carries no arch suffix, so it is any AppImage but the arm64 one.
-  linux: { arm64: /-arm64\.AppImage$/i, x64: /(?<!-arm64)\.AppImage$/i }
+/** macOS publishes one DMG per slice (`orca-macos-<arch>.dmg`), and only the running slice's installs. */
+const MAC_SLICE_INSTALLER_PATTERNS: Partial<Record<NodeJS.Architecture, RegExp>> = {
+  arm64: /-arm64\.dmg$/i,
+  x64: /-x64\.dmg$/i
 }
 
 /** Kept off the x64 `windows-setup.exe` suffix so shipped x64 pickers never match it. */
 const WINDOWS_ARM64_INSTALLER_PATTERN = /windows-setup-arm64\.exe$/i
+const LINUX_ARM64_INSTALLER_PATTERN = /linux-arm64\.AppImage$/i
+const LINUX_X64_INSTALLER_PATTERN = /linux\.AppImage$/i
 
 export function findInstallerAssetName(
   platform: NodeJS.Platform,
   assetNames: readonly string[],
   arch: NodeJS.Architecture
 ): string | null {
-  const slicePatterns = SLICE_INSTALLER_PATTERNS[platform]
   const pattern = isWindowsArm64Build(platform, arch)
     ? WINDOWS_ARM64_INSTALLER_PATTERN
-    : slicePatterns
-      ? slicePatterns[arch]
-      : PLATFORM_INSTALLER_PATTERNS[platform]
+    : platform === 'darwin'
+      ? MAC_SLICE_INSTALLER_PATTERNS[arch]
+      : platform === 'linux' && arch === 'arm64'
+        ? LINUX_ARM64_INSTALLER_PATTERN
+        : platform === 'linux' && arch === 'x64'
+          ? LINUX_X64_INSTALLER_PATTERN
+          : PLATFORM_INSTALLER_PATTERNS[platform]
   if (!pattern) {
     return null
   }

@@ -4,7 +4,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { translate } from '@/i18n/i18n'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { cn } from '@/lib/class-names'
-import { formatUsageTokens } from '@/components/stats/usage-overview-model'
+import { formatTokens } from '@/components/stats/usage-formatters'
 import type { TeamClaudeLeaderboardEntry } from '../../../../../shared/teamclaude-leaderboard/teamclaude-leaderboard-types'
 import { TeamClaudeLeaderboardRankCell } from './TeamClaudeLeaderboardMedal'
 import type { TeamClaudeLeaderboardOkSnapshot } from './teamclaude-leaderboard-standing'
@@ -35,10 +35,10 @@ function LeaderboardRow({ entry }: { entry: TeamClaudeLeaderboardEntry }): React
             {entry.person}
           </span>
           <span role="cell" className="text-right tabular-nums">
-            {formatUsageTokens(entry.tokens)}
+            {formatTokens(entry.tokens)}
           </span>
           <span role="cell" className="text-right tabular-nums text-muted-foreground">
-            {formatUsageTokens(entry.outputTokens)}
+            {formatTokens(entry.outputTokens)}
           </span>
         </div>
       </HoverCardTrigger>
@@ -52,7 +52,7 @@ function LeaderboardRow({ entry }: { entry: TeamClaudeLeaderboardEntry }): React
           {translate(
             'teamclaudeLeaderboard.rawTotal',
             '{{tokens}} raw tokens, cache reads included',
-            { tokens: formatUsageTokens(entry.totalTokens) }
+            { tokens: formatTokens(entry.totalTokens) }
           )}
         </div>
       </HoverCardContent>

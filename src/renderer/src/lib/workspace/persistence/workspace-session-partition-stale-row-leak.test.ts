@@ -45,16 +45,13 @@ function sshPatches(patch: ReturnType<typeof vi.fn>): unknown[] {
   return patch.mock.calls.filter(([, hostId]) => hostId === SSH_HOST_ID).map(([args]) => args)
 }
 
-function localRecordWrites(patch: ReturnType<typeof vi.fn>): unknown[] {
-  return (
-    patch.mock.calls
-      // The local slice is written with no host argument at all, not with the local id.
-      .filter(([, hostId]) => hostId === undefined || hostId === LOCAL_EXECUTION_HOST_ID)
-      .map(([args]) => {
-        const slice: Partial<WorkspaceSessionState> = args
-        return slice.sleepingAgentSessionsByPaneKey
-      })
-  )
+function nonLocalRecordWrites(patch: ReturnType<typeof vi.fn>): unknown[] {
+  return patch.mock.calls
+    .filter(([, hostId]) => hostId !== undefined && hostId !== LOCAL_EXECUTION_HOST_ID)
+    .filter(([args]) => {
+      const slice: Partial<WorkspaceSessionState> = args
+      return Object.keys(slice.sleepingAgentSessionsByPaneKey ?? {}).length > 0
+    })
 }
 
 function makeApi(partitions: Record<string, WorkspaceSessionState>) {
@@ -82,7 +79,9 @@ describe('a sleeping-record field emptied on a non-local partition', () => {
     // Local is always fetched; an unproven `ssh:<id>` partition never is, so guessing it loses
     // the handle for good while parking locally corrects itself on the next write.
     expect(sshPatches(patch)).toEqual([])
-    expect(localRecordWrites(patch)).toContainEqual({ [record.paneKey]: record })
+    // Main owns the local partition's records now (upstream #63447): the window reports them to
+    // main instead of writing them, so no partition but local is ever named for this record.
+    expect(nonLocalRecordWrites(patch)).toEqual([])
   })
 
   it('never clears a partition holding rows the boot merge parked', async () => {

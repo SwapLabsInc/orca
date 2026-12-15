@@ -1,6 +1,8 @@
 import type { BrowserWindow } from 'electron'
 import type {
+  InstallReadiness,
   LinuxPackageInstallInstructions,
+  QuitAndInstallAdmission,
   ReleaseSourceStatus,
   UpdateCheckOptions,
   UpdateStatus
@@ -79,8 +81,12 @@ export function downloadUpdate(): void {
   updater.downloadUpdate()
 }
 
-export function quitAndInstall(): void {
-  updater.quitAndInstall('manual')
+export function quitAndInstall(): QuitAndInstallAdmission {
+  return updater.quitAndInstall('manual')
+}
+
+export function getInstallReadiness(expectedVersion?: string): InstallReadiness {
+  return updater.getInstallReadiness(expectedVersion)
 }
 
 export function snoozeRequiredUpdate(): Promise<void> {

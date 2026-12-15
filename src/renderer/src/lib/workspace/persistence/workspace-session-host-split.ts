@@ -147,17 +147,36 @@ function buildSliceTemplates(state: WorkspaceSessionState): SliceTemplates {
   return { local: template, nonLocal: hostPartitionSliceTemplate(template) }
 }
 
+type SplitWorkspaceSessionOptions = {
+  worktreeIdByTabId?: Map<string, string>
+  /** Hosts whose rows this write speaks for in full: a field it carries replaces theirs even when
+   *  none of their workspaces has an entry left, or main's fieldwise patch keeps the stale rows (#23914). */
+  emptyContainerHostIds?: readonly ExecutionHostId[]
+  sleepingRecordOrigins?: SleepingRecordOriginHosts
+}
+
 /** Route unified entries by workspace owner, with globals local. Unknown orphan tabs/files/pages stay local rather than disappearing; worktreeIdByTabId supplies partial-payload routing. */
 export function splitWorkspaceSessionByHost(
   state: WorkspaceSessionState,
   hostIdByWorktreeId: HostIdByWorktreeId,
-  options: {
-    worktreeIdByTabId?: Map<string, string>
-    /** Hosts whose rows this write speaks for in full: a field it carries replaces theirs even when
-     *  none of their workspaces has an entry left, or main's fieldwise patch keeps the stale rows (#23914). */
-    emptyContainerHostIds?: readonly ExecutionHostId[]
-    sleepingRecordOrigins?: SleepingRecordOriginHosts
-  } = {}
+  options: SplitWorkspaceSessionOptions = {}
+): HostSessionSlices {
+  return splitSessionByHostImpl(state, hostIdByWorktreeId, options)
+}
+
+/** Test-only oracle entrypoint sharing the exact split implementation without tripping production split spies. */
+export function splitWorkspaceSessionByHostForOracle(
+  state: WorkspaceSessionState,
+  hostIdByWorktreeId: HostIdByWorktreeId,
+  options: SplitWorkspaceSessionOptions = {}
+): HostSessionSlices {
+  return splitSessionByHostImpl(state, hostIdByWorktreeId, options)
+}
+
+function splitSessionByHostImpl(
+  state: WorkspaceSessionState,
+  hostIdByWorktreeId: HostIdByWorktreeId,
+  options: SplitWorkspaceSessionOptions
 ): HostSessionSlices {
   const templates = buildSliceTemplates(state)
 

@@ -1,3 +1,4 @@
+import '../testing/updater-http-client.fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setHostSliceForTest } from '../../updater-host-slice.fixture'
 import { installNetRequestFetchAdapter } from '../testing/updater-net-request.fixture'

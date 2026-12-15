@@ -1,4 +1,4 @@
-import { compareAppVersions, isValidAppVersion } from '../../app-lifecycle/identity/app-version'
+import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-update'
 import { readRemoteServerUpdateSupport } from '../host-catalog/remote-server-update-help-url'
 import { shareReleaseSource } from '../../updater/release-sources'
@@ -20,7 +20,10 @@ import {
   downloadRemoteServerUpdate,
   installRemoteServerUpdate
 } from './remote-server-update-stages'
-import { getRemoteServerNewerThanClientVersion } from './remote-server-version-skew'
+import {
+  getRemoteServerNewerThanClientVersion,
+  isRemoteServerOlderThanClientVersion
+} from './remote-server-version-skew'
 import {
   pollRemoteServerUpdater,
   RemoteServerUpdaterStatusError
@@ -82,7 +85,8 @@ export async function inspectRemoteServerUpdate(
   const versionsValid =
     currentVersion !== null && isValidAppVersion(currentVersion) && isValidAppVersion(clientVersion)
   const versionComparable = versionsValid && sameReleaseSource
-  const outdated = versionComparable && compareAppVersions(currentVersion, clientVersion) < 0
+  const outdated =
+    versionComparable && isRemoteServerOlderThanClientVersion(currentVersion, clientVersion)
   // A newer server is not heading to this app's version; offering it would read as a downgrade.
   const comparedTarget =
     getRemoteServerNewerThanClientVersion({ currentVersion, clientVersion }) === null
@@ -94,7 +98,9 @@ export async function inspectRemoteServerUpdate(
     runtimeId: status.runtimeId,
     liveTabCount: status.liveTabCount,
     liveLeafCount: status.liveLeafCount,
-    support
+    support,
+    isLinuxOrcad:
+      status.hostPlatform === 'linux' && support?.installMode === 'unsupported-headless-serve'
   }
 
   if (!supportsRemoteUpdate || !support?.automatic) {
@@ -113,17 +119,20 @@ export async function inspectRemoteServerUpdate(
         throw new RemoteServerUpdaterStatusError(first.status)
       }
       const checked =
-        first.status.state === 'available' || first.status.state === 'not-available'
-          ? first
-          : await pollRemoteServerUpdater(
+        first.status.state === 'checking'
+          ? await pollRemoteServerUpdater(
               environment.id,
               transport,
               timing,
-              (snapshot) =>
-                snapshot.status.state === 'available' || snapshot.status.state === 'not-available',
+              (snapshot) => snapshot.status.state !== 'checking',
               () => undefined
             )
-      if (checked.status.state === 'available') {
+          : first
+      if (
+        checked.status.state === 'available' ||
+        checked.status.state === 'downloading' ||
+        checked.status.state === 'downloaded'
+      ) {
         return {
           ...base,
           ...statusFields,

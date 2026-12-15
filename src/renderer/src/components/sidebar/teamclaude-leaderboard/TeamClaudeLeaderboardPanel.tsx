@@ -1,6 +1,6 @@
 import { ChevronUp, CloudOff } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { formatUsageTokens } from '@/components/stats/usage-overview-model'
+import { formatTokens } from '@/components/stats/usage-formatters'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import { TeamClaudeLeaderboardBoard } from './TeamClaudeLeaderboardBoard'
@@ -28,11 +28,11 @@ function gapLabel(gap: TeamClaudeLeaderboardGap): string {
   switch (gap.kind) {
     case 'leading':
       return translate('teamclaudeLeaderboard.ahead', '{{tokens}} ahead', {
-        tokens: formatUsageTokens(gap.tokens)
+        tokens: formatTokens(gap.tokens)
       })
     case 'behind':
       return translate('teamclaudeLeaderboard.behind', '{{tokens}} behind #{{rank}}', {
-        tokens: formatUsageTokens(gap.tokens),
+        tokens: formatTokens(gap.tokens),
         rank: gap.rank
       })
     case 'tied':
@@ -49,7 +49,7 @@ function standingLines(view: OkView): { headline: string; detail: string | null 
       detail: leader
         ? translate('teamclaudeLeaderboard.leader', '{{person}} leads with {{tokens}}', {
             person: leader.person,
-            tokens: formatUsageTokens(leader.tokens)
+            tokens: formatTokens(leader.tokens)
           })
         : null
     }
@@ -63,7 +63,7 @@ function standingLines(view: OkView): { headline: string; detail: string | null 
     return { headline, detail: null }
   }
   const tokens = translate('teamclaudeLeaderboard.selfTokens', '{{tokens}} tokens', {
-    tokens: formatUsageTokens(selfEntry.tokens)
+    tokens: formatTokens(selfEntry.tokens)
   })
   const gap = getTeamClaudeLeaderboardGap(snapshot.entries, selfEntry)
   return { headline, detail: gap ? `${tokens} · ${gapLabel(gap)}` : tokens }

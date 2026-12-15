@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { findInstallerAssetName, type ReleaseBuild } from './release-channel'
+import type * as ManualInstallModule from './manual-install-requirement.js'
 import type * as ReleaseChannelModule from './release-channel.js'
 import {
   FORK_RELEASE_SOURCES_LITERAL,
@@ -43,10 +44,15 @@ describe('release installer asset', () => {
 })
 
 /** Re-evaluates the channel table against a two-source registry, as a fork build would see it. */
-async function loadForkChannels(): Promise<typeof ReleaseChannelModule> {
+async function loadForkChannels(): Promise<
+  typeof ReleaseChannelModule & typeof ManualInstallModule
+> {
   vi.resetModules()
   setReleaseSourcesLiteralForTest(FORK_RELEASE_SOURCES_LITERAL)
-  return import('./release-channel.js')
+  return {
+    ...(await import('./release-channel.js')),
+    ...(await import('./manual-install-requirement.js'))
+  }
 }
 
 describe('release channel with a second source', () => {

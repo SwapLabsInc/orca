@@ -204,6 +204,8 @@ export function createDaemonInitMocks(): DaemonInitMocks {
         ensureConnected: vi.fn(async () => {}),
         ensureConnectedWithin: vi.fn(async () => {}),
         request: vi.fn(),
+        // Upstream's preflight reads the incumbent's pid from the adoption client (#67821).
+        getDaemonIdentity: vi.fn(() => null),
         disconnect: vi.fn()
       }
     })

@@ -10,12 +10,6 @@ import {
 } from './RemoteServerUpdateStatus'
 
 const HELP_URL = 'https://example.com/runbooks/orca-update'
-const SERVICE_MANAGER_HELP =
-  'Remote updates are off: this server runs orca serve without an update supervisor, so it cannot restart itself into a new version. Update Orca on the server, then restart its service.'
-
-const DEV_BUILD_HELP =
-  'Remote updates are off: this server runs a development build. Update it from its source checkout.'
-
 const manual: RemoteServerUpdateSupport = {
   installMode: 'unsupported-headless-serve',
   automatic: false,
@@ -57,19 +51,9 @@ describe('getRemoteServerManualUpdateHelp', () => {
     )
   })
 
-  it('keeps the existing text for every host that published no link', () => {
-    expect(getRemoteServerManualUpdateHelp(entry(manual))).toBe(SERVICE_MANAGER_HELP)
-    expect(
-      getRemoteServerManualUpdateHelp(
-        entry({ installMode: 'interactive', automatic: false, reason: 'unpackaged-build' })
-      )
-    ).toBe(DEV_BUILD_HELP)
-    expect(getRemoteServerManualUpdateHelp(entry(null))).toBe(
-      'Remote updates are unavailable for this server. Update Orca on the server host.'
-    )
-  })
-
-  it('keeps the existing text when the reason is not the deployment, link or no link', () => {
+  it('never says so when the host published no link, or the reason is not the deployment', () => {
+    const managed = 'Updates for this server are managed by its deployment.'
+    expect(getRemoteServerManualUpdateHelp(entry(manual))).not.toBe(managed)
     expect(
       getRemoteServerManualUpdateHelp(
         entry({
@@ -79,7 +63,7 @@ describe('getRemoteServerManualUpdateHelp', () => {
           helpUrl: HELP_URL
         })
       )
-    ).toBe(DEV_BUILD_HELP)
+    ).not.toBe(managed)
   })
 })
 

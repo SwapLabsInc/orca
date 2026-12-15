@@ -11,6 +11,7 @@ import {
   type TerminalInputKind
 } from '../../../../shared/terminal/input/terminal-input-kind'
 import { typedPromptInputEffect } from './terminal-typed-prompt-input'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 
 export type TerminalRunFacts = {
   /** This process was started for its pane, not reattached, adopted or cold-restored. */
@@ -46,6 +47,8 @@ type TerminalRunRecord = {
   /** When main committed a process it started (spawn, split or cold restore); null for one it
    *  attached to, whose start main never saw. */
   processStartedAt: number | null
+  /** Options on the command Orca started this process with. */
+  launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
 }
 
 // Why not the binding origin: a split outranks a reattach there, but only an attach keeps a process.
@@ -61,6 +64,7 @@ export class TerminalRunFactsRegister {
   private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly heldMailNoticeAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
+  private readonly typedInputRevisionByPtyId = new Map<string, number>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly typedInputByPtyId = new Map<string, TerminalTypedInput>()
   private typedInputSerial = 0
@@ -114,6 +118,7 @@ export class TerminalRunFactsRegister {
       this.lastDrivingInputAtByPtyId.delete(commit.id)
       this.heldMailNoticeAtByPtyId.delete(commit.id)
       this.lastTypedInputAtByPtyId.delete(commit.id)
+      this.typedInputRevisionByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.typedInputByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
@@ -147,6 +152,7 @@ export class TerminalRunFactsRegister {
         this.recordTypedInput(ptyId, data, now)
         if (!isTerminalPointerReportOnly(data)) {
           this.lastTypedInputAtByPtyId.set(ptyId, now)
+          this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
         }
       }
       for (const listener of this.inputListeners) {
@@ -162,6 +168,34 @@ export class TerminalRunFactsRegister {
     if (run && isDrivingInputKind(inputKind)) {
       run.firstUserInputAt ??= now
     }
+  }
+
+  /** Attaches the launch options to the run main just committed for this incarnation. */
+  noteLaunchSessionOptions(
+    ptyId: string,
+    incarnationId: string | null,
+    values: Readonly<Record<string, SessionOptionValue>>
+  ): void {
+    const run = this.runsByPtyId.get(ptyId)
+    if (run && run.incarnationId === incarnationId) {
+      run.launchSessionOptions = values
+    }
+  }
+
+  /** The options Orca launched this process with, only while no input has driven it (pointer
+   *  reports included, as a click can pick in a TUI): after that they may no longer hold. */
+  readUntypedLaunchSessionOptions(
+    ptyId: string,
+    incarnationId: string | null
+  ): Readonly<Record<string, SessionOptionValue>> | undefined {
+    const run = this.runsByPtyId.get(ptyId)
+    const facts = this.read(ptyId, incarnationId)
+    return run?.incarnationId === incarnationId &&
+      facts.freshSpawn &&
+      facts.firstUserInputAt === null &&
+      !this.lastDrivingInputAtByPtyId.has(ptyId)
+      ? run.launchSessionOptions
+      : undefined
   }
 
   /** A client opened this PTY's tab by the user's act; a later process starts unopened. */
@@ -202,6 +236,11 @@ export class TerminalRunFactsRegister {
    *  pointer reports (hover, clicks, wheel) don't count. */
   readLastTypedInputAt(ptyId: string): number | null {
     return this.lastTypedInputAtByPtyId.get(ptyId) ?? null
+  }
+
+  /** Monotonic count of typed (non-pointer) driving inputs on this PTY's current process. */
+  readTypedInputRevision(ptyId: string): number {
+    return this.typedInputRevisionByPtyId.get(ptyId) ?? 0
   }
 
   /** When a composer draft no recorded input explains was first seen, e.g. one typed before an Orca
@@ -245,6 +284,7 @@ export class TerminalRunFactsRegister {
     this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.heldMailNoticeAtByPtyId.delete(ptyId)
     this.lastTypedInputAtByPtyId.delete(ptyId)
+    this.typedInputRevisionByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.typedInputByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)

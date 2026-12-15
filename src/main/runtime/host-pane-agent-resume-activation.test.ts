@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { makeAgentStatusStoreWiring } from './terminal/identity/agent-status-store-wiring.test-fixture'
+import { registerBoundPty } from './terminal/layout/bind-first-pane.test-fixture'
 
 // Fragments stay side-effect ordered: mocks, then lifecycle, then fixtures.
 await import('./construction/test-context/runtime-test-module-registration.spec')
@@ -161,7 +162,8 @@ describe('re-creating a pane whose terminal was lost', () => {
 
   it('leaves a session to the pane whose terminal still runs it', async () => {
     const { runtime, spawn, statusStore } = makeLostPaneRuntime()
-    runtime.registerPty('other-pty', TEST_WORKTREE_ID, null, {
+    // Main binds a pane in its layout before a terminal registers for it.
+    registerBoundPty(runtime, 'other-pty', TEST_WORKTREE_ID, null, {
       tabId: 'other-tab',
       leafId: HEADLESS_SECOND_LEAF_ID
     })

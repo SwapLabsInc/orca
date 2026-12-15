@@ -2,7 +2,10 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { RemoteDispatchAttachmentRow } from '../../../../../orchestration/db/orchestration-records'
 import type { WorkerTerminalArchiveRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
-import type { WorkerOutputArchiveCapture } from '../../../../../orchestration/workers/archives/worker-output-archive'
+import {
+  captureWorkerOutputReference,
+  type WorkerOutputArchiveCapture
+} from '../../../../../orchestration/workers/archives/worker-output-archive'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 
 /** Fits the 30 s a coordinator gives a federated release (and the CLI's 60 s) beside capture and stop. */
@@ -96,6 +99,17 @@ export function noteClosingTurnInArchive(
   }
   const content: CutOffOutputReference = { ...capture.content, closingTurnCutOff: true }
   return { ...capture, content }
+}
+
+/** A federated release's output reference, noting a closing turn the release cut off. */
+export function captureOutputWithClosingTurn(
+  closingTurn: WorkerClosingTurn | undefined,
+  source: Parameters<typeof captureWorkerOutputReference>[0]
+): WorkerOutputArchiveCapture {
+  return noteClosingTurnInArchive(
+    captureWorkerOutputReference(source),
+    closingTurn ?? 'not_observed'
+  )
 }
 
 /** A released worker's output, warning when its release cut the closing turn off. */

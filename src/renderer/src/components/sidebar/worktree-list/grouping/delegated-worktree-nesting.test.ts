@@ -13,7 +13,7 @@ import type {
   NewExternalWorktreesInboxCandidate,
   PendingCreationRef,
   Row,
-  SectionGroupBy
+  WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 
 const REMOTE_HOST = 'runtime:env-1' as const
@@ -94,7 +94,7 @@ const notices = {
 function rowsFor(
   edges: readonly DelegatedWorktreeEdge[],
   overrides: {
-    groupBy?: SectionGroupBy
+    groupBy?: WorktreeGroupBy
     defaultHostId?: ExecutionHostId
     importedWorktreesByRepo?: ReadonlyMap<string, ImportedWorktreesCardCandidate>
     newExternalWorktreesInboxByRepo?: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
@@ -108,6 +108,7 @@ function rowsFor(
     sortBy: 'smart',
     worktrees,
     repoMap,
+    repos: [...repoMap.values()],
     prGroupOf: createSidebarPRGroupReader(repoMap, null),
     workspaceStatuses: cloneDefaultWorkspaceStatuses(),
     projectOrderBy: 'manual',

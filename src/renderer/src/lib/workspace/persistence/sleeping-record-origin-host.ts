@@ -5,7 +5,7 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import type { HostPersistenceState } from './workspace-session-host-persistence'
+import type { HostPersistenceState } from './workspace-session-host-entries-write'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 
 /** Catalog fields the origin id spaces are read from, carried on the persistence state. */
@@ -28,9 +28,6 @@ export type SleepingRecordOriginHosts = {
   runtimeEnvironmentIds: ReadonlySet<string>
   sshTargetIds: ReadonlySet<string> | null
 }
-
-/** What a session routing carries so a write can route a sleeping record by its own capture. */
-export type OriginRouting = { sleepingRecordOrigins: SleepingRecordOriginHosts }
 
 /**
  * The host a sleeping record's own capture names, or null when this client cannot prove one.
