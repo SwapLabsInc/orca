@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 
 export type TitlebarAppVersion = {
   /** The upstream Orca version the build is based on, e.g. `1.4.197` or `1.4.198-rc.1`. */
@@ -25,7 +27,7 @@ export function parseTitlebarAppVersion(version: string): TitlebarAppVersion | n
   }
 }
 
-export function useTitlebarAppVersion(): TitlebarAppVersion | null {
+function useTitlebarAppVersion(): TitlebarAppVersion | null {
   const [appVersion, setAppVersion] = useState<TitlebarAppVersion | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -43,4 +45,15 @@ export function useTitlebarAppVersion(): TitlebarAppVersion | null {
     }
   }, [])
   return appVersion
+}
+
+export function useTitlebarAppName(): string {
+  const t = useTranslate()
+  const appVersion = useTitlebarAppVersion()
+  const name = swapLabsString(t, 'titlebarAppName', {
+    version: appVersion ? ` ${appVersion.upstream}` : '',
+    revision: appVersion?.revision ? `/${appVersion.revision}` : ''
+  })
+  // Why: upstream's label stays the fallback, and its catalog entry needs a call site now that the fork's name is not in the catalogs.
+  return name || t('auto.App.5096cbbc86', 'Orca')
 }

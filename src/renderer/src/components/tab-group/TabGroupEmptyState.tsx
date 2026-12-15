@@ -3,7 +3,7 @@ import { TerminalSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { shouldShowTabGroupEmptyState } from './tab-group-empty-state-visibility'
@@ -42,12 +42,13 @@ export function TabGroupEmptyState({
 }
 
 function NewTerminalPrompt({ onNewTerminal }: { onNewTerminal: () => void }): React.JSX.Element {
+  const t = useTranslate()
   const shortcut = useShortcutKeyDetails('tab.newTerminal')
   return (
     <div className="absolute inset-0 flex items-center justify-center" data-tab-group-empty-state>
       <Button type="button" variant="ghost" size="sm" onClick={onNewTerminal}>
         <TerminalSquare />
-        {translate('auto.components.tab.bar.TabBar.d364f3c8d4', 'New Terminal')}
+        {t('auto.components.tab.bar.TabBar.d364f3c8d4', 'New Terminal')}
         {shortcut.keys.length > 0 ? (
           <ShortcutKeyCombo keys={shortcut.keys} doubleTap={shortcut.doubleTap} />
         ) : null}

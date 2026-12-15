@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Trophy } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { cn } from '@/lib/class-names'
 import {
   getTeamClaudeLeaderboardMedal,
@@ -54,6 +55,7 @@ export function TeamClaudeLeaderboardRankChangeBadge({
 }: {
   change: TeamClaudeLeaderboardRankChange
 }): React.JSX.Element {
+  const t = useTranslate()
   const up = change.direction === 'up'
   const places = Math.abs(change.from - change.to)
   const Arrow = up ? ArrowUp : ArrowDown
@@ -72,11 +74,7 @@ export function TeamClaudeLeaderboardRankChangeBadge({
       <Arrow className="size-3" aria-hidden="true" />
       <span aria-hidden="true">{places}</span>
       <span className="sr-only">
-        {up
-          ? translate('teamclaudeLeaderboard.rankUp', 'Up from #{{rank}}', { rank: change.from })
-          : translate('teamclaudeLeaderboard.rankDown', 'Down from #{{rank}}', {
-              rank: change.from
-            })}
+        {swapLabsString(t, up ? 'leaderboardRankUp' : 'leaderboardRankDown', { rank: change.from })}
       </span>
     </span>
   )

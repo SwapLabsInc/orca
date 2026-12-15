@@ -1,0 +1,46 @@
+{
+  "en": {
+    "titlebarAppName": "Forca{{version}} (SwapLabs{{revision}})",
+    "serverUpdateManagedByDeployment": "Updates for this server are managed by its deployment.",
+    "serverUpdateHowToUpdate": "How to update",
+    "leaderboardRawTotal": "{{tokens}} raw tokens, cache reads included",
+    "leaderboardUpdated": "Updated {{age}}",
+    "leaderboardStale": "Stale",
+    "leaderboardTitle": "TeamClaude today",
+    "leaderboardEmpty": "No usage today yet",
+    "leaderboardAriaLabel": "TeamClaude leaderboard",
+    "leaderboardPerson": "Person",
+    "leaderboardFreshTokens": "Fresh",
+    "leaderboardOutputTokens": "Output",
+    "leaderboardRankUp": "Up from #{{rank}}",
+    "leaderboardRankDown": "Down from #{{rank}}",
+    "leaderboardAhead": "{{tokens}} ahead",
+    "leaderboardBehind": "{{tokens}} behind #{{rank}}",
+    "leaderboardTied": "tied for #{{rank}}",
+    "leaderboardNotRanked": "No usage today",
+    "leaderboardLeader": "{{person}} leads with {{tokens}}",
+    "leaderboardRank": "#{{rank}} of {{of}} today",
+    "leaderboardSelfTokens": "{{tokens}} tokens",
+    "leaderboardUnavailable": "Leaderboard unavailable"
+  },
+  "es": {
+    "serverUpdateManagedByDeployment": "Las actualizaciones de este servidor las gestiona su despliegue.",
+    "serverUpdateHowToUpdate": "Cómo actualizar"
+  },
+  "fr": {
+    "serverUpdateManagedByDeployment": "Les mises à jour de ce serveur sont gérées par son déploiement.",
+    "serverUpdateHowToUpdate": "Comment mettre à jour"
+  },
+  "ja": {
+    "serverUpdateManagedByDeployment": "このサーバーの更新はデプロイ環境で管理されています。",
+    "serverUpdateHowToUpdate": "更新方法"
+  },
+  "ko": {
+    "serverUpdateManagedByDeployment": "이 서버의 업데이트는 배포 환경에서 관리됩니다.",
+    "serverUpdateHowToUpdate": "업데이트 방법"
+  },
+  "zh": {
+    "serverUpdateManagedByDeployment": "此服务器的更新由其部署管理。",
+    "serverUpdateHowToUpdate": "如何更新"
+  }
+}
