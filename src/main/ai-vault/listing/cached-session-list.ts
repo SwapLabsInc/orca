@@ -135,11 +135,9 @@ export async function listAiVaultSessions(
         scanSignal,
         scanProgressWithAliases
       )
-      // The bound this scan ran under, echoed so a reader can tell a whole answer from a slice
-      // instead of guessing from the row count.
-      const result: AiVaultListResult = carryOverUnconfirmedWslSessions(
+      const result = carryOverUnconfirmedWslSessions(
         key,
-        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId, appliedSessionDepth: depth },
+        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
         wslConfirmed
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.

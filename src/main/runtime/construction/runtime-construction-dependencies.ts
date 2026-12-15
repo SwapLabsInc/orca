@@ -18,7 +18,6 @@ import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contrac
 import type { StructuredAgentSessionStatusSink } from '../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import type { ObservedAgentStatusPaneIdentity } from '../../ipc/agent-hooks/agent-status-ipc-boundary'
 import type { AgentHookAuthorityAttestation } from '../../agent-hooks/server/server-types'
-import type { TerminalLossAgentResume } from '../../agent-hooks/server/server-retained-identity'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
@@ -93,11 +92,6 @@ export type RuntimeConstructionDependencies = {
     paneKeys: Iterable<string>,
     sleep?: { ptyId: string; incarnationId?: string }
   ) => void
-  /** The agent session the host store lets a re-created pane resume after its terminal was lost. */
-  selectTerminalLossAgentResume?: (
-    paneKey: string,
-    isPaneTerminalLive: (paneKey: string) => boolean
-  ) => TerminalLossAgentResume | null
   /** A worker attached to these panes; an exit the hook store proved before then is not its own. */
   forgetHookAgentExit?: (paneKeys: Iterable<string>) => void
   dropAgentStatusForRemovedWorktree?: (worktreeId: string, host?: ExecutionHostScope) => void

@@ -246,15 +246,14 @@ function withRuntimeExecutionHost(
   executionHostId: `runtime:${string}`,
   pairingRevision: number | undefined
 ): AiVaultListResult {
-  // Spread, not a field list: retagging owns host identity only. Rebuilding the result by hand
-  // silently drops whatever else the host answered — `appliedSessionDepth` went that way, and its
-  // absence reads as a truncated scan, which disables recovery for every runtime host.
   return {
-    ...result,
     sessions: result.sessions.map((session) =>
       retagRuntimeSession(session, executionHostId, pairingRevision)
     ),
-    issues: result.issues.map((issue) => ({ ...issue, executionHostId }))
+    ...(result.hiddenRowCount ? { hiddenRowCount: result.hiddenRowCount } : {}),
+    issues: result.issues.map((issue) => ({ ...issue, executionHostId })),
+    scannedAt: result.scannedAt,
+    ...(result.fingerprint ? { fingerprint: result.fingerprint } : {})
   }
 }
 

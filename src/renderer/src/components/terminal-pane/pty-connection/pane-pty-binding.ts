@@ -1,13 +1,11 @@
 import type { IDisposable } from '@xterm/xterm'
 import type { resolveTerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
 import type { HasPty } from './lifecycle/terminal-dead-session-reconcile'
-import { releaseAgentResumeReservationOnDispose } from './lifecycle/agent-resume-reservation-release'
 import { consumeRestartReplacement } from './spawn/restart-replacement-on-show'
 import { shouldReconcileMissingSession } from './lifecycle/terminal-dead-session-reconcile'
 import { cancelPendingSafeFitContinuations } from '@/lib/pane-manager/terminal-fit/pane-fit-continuation-registry'
 import { PANE_PTY_RESIZE_HOLD_FLUSH_EVENT } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
-import { clearPendingAgentResumeChoicesForOwner } from '@/lib/agent-session/resume/pending-agent-resume-choices'
 import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -114,9 +112,6 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
 
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
-      // Why here: a pane that lost its resume handle recovers only once it is actually looked
-      // at, so a host restart never respawns a whole workspace behind the user's back.
-      void session.attemptAgentResumeRecovery?.()
     },
     reassertPtySizeAfterWindowWake() {
       session.foregroundGridDriftProbeSettled = false
@@ -155,17 +150,6 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
     dispose() {
       session.disposed = true
       session.deps.releaseResumeInPlace?.()
-      // A replaced connection must not leave a resume handler pointing at a transport that no
-      // longer owns this pane.
-      session.agentResumeRecoveryUnregister?.()
-      // The hydration retry watches the store for the life of the connection; a retired binding
-      // must stop watching or it keeps re-asking on behalf of a pane it no longer owns.
-      session.agentResumeRecoveryStatusUnsubscribe?.()
-      session.agentResumeRecoveryStatusUnsubscribe = null
-      // Identity, not the pane slot, decides whose chooser this is: a published choice names the
-      // binding that scanned it, so a retired one is dropped here and a successor's is left be.
-      // Without that, the stale chooser stayed up and reached the successor's handler.
-      clearPendingAgentResumeChoicesForOwner(session.cacheKey, session.transport)
       session.discardAgentPreReadyDraft?.()
       session.cleanupKittyFileReader()
       session.disposeSpawnDeferral()
@@ -181,7 +165,6 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       const currentPaneTransport = session.deps.paneTransportsRef.current.get(session.pane.id)
       if (!currentPaneTransport || currentPaneTransport === session.transport) {
         session.deps.onPtyErrorClearedRef?.current?.(session.pane.id)
-        releaseAgentResumeReservationOnDispose(session)
       }
       // Detached observers cede byte-derived agent-status authority to the host’s next mirror snapshot.
       session.releaseRendererOwnedAgentStatusPane?.()

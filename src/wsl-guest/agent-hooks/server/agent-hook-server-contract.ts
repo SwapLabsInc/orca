@@ -1,6 +1,5 @@
 import type {
   AgentHookRelayEnvelope,
-  AgentHookRelayUserEndedSessionEnvelope,
   AgentHookUnavailableEnvelope
 } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { TmuxManagedPty } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-contract'
@@ -19,8 +18,6 @@ export type RelayHookServerOptions = {
   preferredPort?: number
   forwardUnavailable?: (envelope: AgentHookUnavailableEnvelope) => void
   forward: RelayHookForward
-  /** Where a user-ended Claude session goes; set only where the host may resume this relay's panes. */
-  forwardUserEndedSession?: (envelope: AgentHookRelayUserEndedSessionEnvelope) => void
   forwardClaudeAgentView?: (body: unknown) => Promise<unknown>
   // Retired pane posts own no client surface; absent this callback, forward everything for legacy listeners without PTY state.
   getTmuxManagedPty?: (paneKey: string) => Promise<TmuxManagedPty | null>

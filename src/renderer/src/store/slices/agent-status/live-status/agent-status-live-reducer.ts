@@ -5,10 +5,6 @@ import type { AppState } from '../../../types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { MAX_LIVE_AGENT_STATUSES } from './agent-status-capacity-eviction'
 import type { AgentLaunchConfigRegistryEntry } from '../contracts/agent-status-contract'
-import {
-  refreshRetainedSleepingRecord,
-  shouldRetireSleepingRecord
-} from '../../../../../../shared/agent-session/lifecycle/resume/retained-resume-record'
 import type { AgentStatusLiveEntryBuild } from './agent-status-live-entry-contract'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { liveResumeRecordChange } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
@@ -41,18 +37,11 @@ export function reduceAgentStatusLiveUpdate(
   } = build
   const paneKey = entry.paneKey
   const previousLive = state.agentStatusByPaneKey
-  const retainsSleepingRecord =
-    existingSleepingRecord !== undefined &&
-    !liveRecoveryRecord &&
-    !shouldRetireSleepingRecord({ entry, existingRecord: existingSleepingRecord, providerSession })
-  const launchRetired = retiresLaunch(previousLive.get(paneKey), entry)
   let launchConfig: AgentLaunchConfigRegistryEntry | null | undefined
-  // A completed turn or changed provider id consumes the launch token unless a retained resume
-  // handle needs it to wake with its flags; the owner retiring the launch always consumes it.
   if (
-    (launchRetired ||
-      ((providerSessionChanged || (entry.state === 'done' && entry.sessionBoundary !== true)) &&
-        !retainsSleepingRecord)) &&
+    (providerSessionChanged ||
+      (entry.state === 'done' && entry.sessionBoundary !== true) ||
+      retiresLaunch(previousLive.get(paneKey), entry)) &&
     paneKey in state.agentLaunchConfigByPaneKey
   ) {
     launchConfig = null
@@ -74,17 +63,6 @@ export function reduceAgentStatusLiveUpdate(
     entry,
     conversationReset
   )
-  let sleepingRecord: SleepingAgentSessionRecord | null | undefined
-  // No live record only means this status built none; without positive evidence the handle stays.
-  if (retainsSleepingRecord) {
-    const refreshed = refreshRetainedSleepingRecord(existingSleepingRecord, entry, launchRetired)
-    sleepingRecord = refreshed !== existingSleepingRecord ? refreshed : undefined
-  } else {
-    sleepingRecord =
-      recordChange === 'clear' || (existingSleepingRecord && !liveRecoveryRecord)
-        ? null
-        : recordChange?.set
-  }
   const nextLive = previousLive.replace([[paneKey, entry]])
   const evictedPaneKeys = nextLive.projection.evictionKeys(
     nextLive,
@@ -114,7 +92,7 @@ export function reduceAgentStatusLiveUpdate(
   const sleepingRecordReplacements = paneRecordReplacements<SleepingAgentSessionRecord>(
     state.sleepingAgentSessionsByPaneKey,
     paneKey,
-    sleepingRecord,
+    recordChange === 'clear' ? null : recordChange?.set,
     evictedUnplacedPaneKeys
   )
   nextLive.replace(evictedPaneKeys.map((key) => [key, null] as const))

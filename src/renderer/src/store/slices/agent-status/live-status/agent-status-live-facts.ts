@@ -12,7 +12,6 @@ import {
   isAgentCompletionState
 } from '../pane-authority/agent-status-pane-key-tab-binding'
 import { pruneMigrationUnsupportedEntries } from '../retirement/agent-status-migration-unsupported-entries'
-import { resolveInterruptedMarker } from '../../../../../../shared/agent-session/lifecycle/resume/retained-resume-record'
 import { liveResumeRecord } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 
@@ -95,7 +94,7 @@ export function deriveAgentStatusLiveFacts(args: AgentStatusLiveFactsArgs): Agen
     doneRowFieldsChanged
   const existingSleepingRecord = state.sleepingAgentSessionsByPaneKey[paneKey]
   const liveRecoveryRecord = liveResumeRecord({
-    entry: { ...entry, interrupted: resolveInterruptedMarker(entry, existingSleepingRecord) },
+    entry,
     retainsResumableIdentity: retainsResumableRecoveryIdentity,
     worktreeIdOf: () => entry.worktreeId ?? findAgentPaneWorktreeId(state, paneKey),
     tabOf: (worktreeId) => findTabForAgentEntry(state, worktreeId, entry),

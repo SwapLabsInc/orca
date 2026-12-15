@@ -21,7 +21,6 @@ import type {
   AgentHookStatusChangeEntry,
   AgentHookStatusFreshnessObservation,
   AgentStatusDispositionEvent,
-  ClearPaneStateOptions,
   EnrichedAgentHookEventPayload,
   NormalizedLocalHook,
   RetiredPaneAlias,
@@ -186,7 +185,15 @@ export abstract class AgentHookServerStateContract {
     options?: { preserveResumeIdentity?: boolean; endedPresence?: AgentProcessPresence }
   ): number
 
-  protected abstract clearPaneState(paneKey: string, options?: ClearPaneStateOptions): void
+  protected abstract clearPaneState(
+    paneKey: string,
+    options?: {
+      emitStatusRowMutation?: boolean
+      preserveTmuxInnerSubjects?: boolean
+      statusUnavailable?: true
+      forgetAgentExit?: true
+    }
+  ): void
 
   protected abstract deleteStatusEntry(
     paneKey: string,

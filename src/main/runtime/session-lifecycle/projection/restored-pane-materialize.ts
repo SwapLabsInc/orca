@@ -6,7 +6,7 @@ import type {
   MobileTerminalCommand,
   MobileTerminalResumeCommand
 } from '../../terminal/launch/mobile-terminal-startup'
-import { OrcaRuntimeWithHostPaneAgentResumeStart } from './host-pane-agent-resume-start'
+import { OrcaRuntimeWithDelegatedWorktreeEdgeSync } from './delegated-worktree-edge-graph-sync'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { isSavedResumeRefused, markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -33,7 +33,7 @@ import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon
 import type { WorkspaceLayoutStream } from '../../terminal/surface/workspace-layout-stream'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
-export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithHostPaneAgentResumeStart {
+export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithDelegatedWorktreeEdgeSync {
   protected abstract resolveAgentLaunchRuntime(
     scope: TerminalWorkspaceLaunchScope,
     agent: TuiAgent | undefined
@@ -225,8 +225,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithHo
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const { automatic = false, targetsHost = false, sessionId, wslUserAct, resumeHint } = trigger
     // Recover undelivered startup commands (#7587) or recorded agent sessions (#27147, #27777); live-session attach skips startup commands, preventing double launches.
-    // SwapLabs #30: the fork's resolver also notes a resume of the hook store's session.
-    const resumeStartup = await this.resolveRestoredPaneStartup(worktreeId, tab, resumeHint)
+    const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab, resumeHint)
     // After a claimed-record resume starts, mark that record live.
     const paneKey = `${tab.parentTabId}:${tab.leafId}`
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
@@ -285,7 +284,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithHo
             ? {
                 resumeProviderSession: agentStartup.resumeProviderSession,
                 resumeOrigin: 'saved' as const,
-                spawnIntent: this.restoreSpawnIntent(resumeStartup, automatic)
+                spawnIntent: automatic ? 'automatic-restore' : 'user-resume'
               }
             : {}),
           launchRuntime: agentStartup.launchRuntime,
@@ -327,8 +326,6 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithHo
       return created
     } catch (err) {
       resumeClaim?.settleFailure(dispatched, err)
-      // SwapLabs #30: a refused hook-store resume opens the pane's shell (host-pane-resume-recovery.ts).
-      this.throwRefusedHostResume(resumeStartup, err)
       if (
         !(automatic && isWorktreeTerminalsSleepingError(err)) &&
         sessionId &&

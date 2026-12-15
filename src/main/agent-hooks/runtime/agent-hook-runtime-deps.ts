@@ -105,8 +105,6 @@ export function agentHookRuntimeDeps(
       }
       server.reconcileEndedProcessForPaneKeys(keys)
     },
-    selectTerminalLossAgentResume: (paneKey, isPaneTerminalLive) =>
-      server.selectTerminalLossResume(paneKey, isPaneTerminalLive),
     forgetHookAgentExit: (paneKeys) => {
       for (const paneKey of paneKeys) {
         server.forgetAgentExit(paneKey)

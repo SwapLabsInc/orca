@@ -68,7 +68,3 @@ A pull request into `swaplabs/main` whose head is `main` or a `sync/upstream-*` 
 - the conflict resolutions in the sync branch's merge commits, as `git show --remerge-diff <merge>` shows them.
 
 Do not comment on any other line of a sync pull request. Review every other pull request as usual.
-
-## Agent Resume
-
-Before changing how the agent-hook store keeps a pane's resume identity, or how a host resumes a re-created pane's agent, read [`docs/reference/swaplabs-agent-resume.md`](./docs/reference/swaplabs-agent-resume.md).

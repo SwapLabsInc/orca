@@ -29,7 +29,6 @@
 1 src/main/runtime/session-lifecycle/projection/antigravity-running-pane-account-move.ts # census: every live agy terminal on this machine, teammates' included, for a switch of this machine's agy login
 1 src/main/runtime/session-lifecycle/projection/automatic-terminal-adapters.ts # census: every live local PTY id on this machine, teammates' included, to validate the host account-switch holder snapshot
 1 src/main/runtime/session-lifecycle/projection/claude-running-pane-account-move.ts # census: every live Claude terminal on this machine, teammates' included, for a move of this machine's account
-1 src/main/runtime/session-lifecycle/projection/host-pane-agent-resume-start.ts # fork #30, lookup by pane: whether the re-created pane's own terminal is live on the host; predates this ratchet
 1 src/main/runtime/session-lifecycle/projection/mcp-stale-terminal-restart.ts # census: every live local pane's provider session, so a restart never duplicates one
 1 src/main/runtime/session-lifecycle/projection/perform-mobile-session-pty-records-refresh.ts # lookup by pane: whether a pane still holds an agent session
 1 src/main/runtime/session-lifecycle/projection/prune-mobile-session-tab-group-layout.ts # lookup by pane: a host tab's live terminals before pruning its layout

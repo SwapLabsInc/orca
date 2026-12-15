@@ -166,4 +166,5 @@ export type AgentStatusSlice = {
   ) => void
   clearSleepingAgentSessionsByPaneKey: (paneKeys: readonly string[]) => void
   clearSleepingAgentSessionsByWorktree: (worktreeId: string) => void
+  pruneSleepingAgentSessions: (validWorktreeIds: Set<string>) => void
 }

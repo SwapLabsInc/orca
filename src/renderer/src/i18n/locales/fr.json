@@ -25581,25 +25581,6 @@
       },
       "paste": {
         "clipboardUnpastable": "Impossible de coller le fichier copié. Essayez de le faire glisser dans le terminal."
-      },
-      "AgentResumeChooser": {
-        "label": "Choisissez une session à reprendre",
-        "title": "Quelle session ce terminal doit-il reprendre ?",
-        "help": "Appuyez sur un chiffre ou Enter pour reprendre, Esc pour un shell simple.",
-        "dismiss": "Démarrer un shell simple",
-        "age": {
-          "unknown": "inconnu",
-          "newest": "la plus récente",
-          "minutes_one": "{{count}} min plus ancienne",
-          "minutes_other": "{{count}} min plus anciennes",
-          "minutes_many": "{{count}} min plus anciennes",
-          "hours_one": "{{count}} h plus ancienne",
-          "hours_other": "{{count}} h plus anciennes",
-          "hours_many": "{{count}} h plus anciennes",
-          "days_one": "{{count}} j plus ancienne",
-          "days_other": "{{count}} j plus anciennes",
-          "days_many": "{{count}} j plus anciennes"
-        }
       }
     },
     "settings": {

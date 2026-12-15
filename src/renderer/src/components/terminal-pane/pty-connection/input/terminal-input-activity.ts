@@ -5,16 +5,10 @@ import {
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { useAppStore } from '@/store'
 import { requestTerminalWritePipelineProbe } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
-import {
-  isRealUserTerminalInput,
-  subscribeToTerminalUserInput
-} from '../../input/terminal-user-input-signal'
+import { subscribeToTerminalUserInput } from '../../input/terminal-user-input-signal'
 
 export function initializeTerminalInputActivityState(session: ConnectPanePtySession): void {
   session.lastTerminalInputAt = Number.NEGATIVE_INFINITY
-  // Keystrokes, IME and paste only. lastTerminalInputAt also counts mouse reports, focus reports
-  // and xterm's query replies, none of which mean the user claimed the shell.
-  session.lastRealUserInputAt = Number.NEGATIVE_INFINITY
   session.lastInteractiveRedrawInputAt = Number.NEGATIVE_INFINITY
   session.inputEchoDelay = createTerminalInputEchoDelay()
 }
@@ -23,11 +17,6 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
   session.markTerminalInputSent = (): void => {
     session.lastTerminalInputAt = performance.now()
     session.markInteractiveRedrawInput()
-  }
-  session.markRealUserTerminalInput = (data: string, wasUserInput: boolean): void => {
-    if (isRealUserTerminalInput(data, wasUserInput)) {
-      session.lastRealUserInputAt = performance.now()
-    }
   }
   session.markInteractiveRedrawInput = (): void => {
     session.lastInteractiveRedrawInputAt = performance.now()

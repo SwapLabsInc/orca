@@ -48,11 +48,7 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
           this.canonicalStatusStore.applyMutation({ parent: { subject } })
         }
         this.clearTmuxSelectedStatus(paneKey, true)
-        this.clearPaneState(paneKey, {
-          preserveTmuxInnerSubjects: true,
-          statusUnavailable: true,
-          retainIdentity: false
-        })
+        this.clearPaneState(paneKey, { preserveTmuxInnerSubjects: true, statusUnavailable: true })
       }
     })
     return this.tmuxOwner
@@ -68,7 +64,7 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     if (this.getAgentStatusDisposition(event.paneKey, event) === 'suppress') {
       return
     }
-    this.clearPaneState(event.paneKey, { preserveTmuxInnerSubjects: true, retainIdentity: false })
+    this.clearPaneState(event.paneKey, { preserveTmuxInnerSubjects: true })
     const previous = this.canonicalStatusStore.getParent(subject)?.status
     const status = commitTmuxSelectedStatus(
       this.canonicalStatusStore,

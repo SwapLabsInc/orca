@@ -35,9 +35,6 @@ export type AgentResumeLaunchTargetArgs = {
   terminalWindowsShell: string | null | undefined
   /** Per-tab Windows shell override, which beats the global setting at spawn time. */
   tabShellOverride?: string | null
-  /** The remote host's own platform when its scan row reported one. Beats the SSH fallback
-   *  below: a Windows SSH host quoted for POSIX produces a resume argv its shell rejects. */
-  hostPlatform?: NodeJS.Platform | null
   /** OS the SSH execution host reported; null/undefined when unknown. */
   remotePlatform?: NodeJS.Platform | null
   /** OS a paired Orca server reported; null/undefined when unknown. */
@@ -119,10 +116,6 @@ function resolveResumeLaunchPlatform(args: AgentResumeLaunchTargetArgs): NodeJS.
   if (args.projectRuntime?.status === 'resolved' && args.projectRuntime.runtime.kind === 'wsl') {
     return 'linux'
   }
-  // The host said what it is; SSH is a transport, not a platform.
-  if (args.hostPlatform) {
-    return args.hostPlatform
-  }
   const reported = reportedRemotePlatform(args)
   if (reported && isRemoteResumeTarget(args)) {
     // Why: a WSL UNC cwd on a Windows host still launches inside that distro.
@@ -160,7 +153,7 @@ function resolveResumeAgentHostPlatform(
 ): NodeJS.Platform | null {
   // Why: a remote host that has not reported its OS may be Windows; leave it unknown.
   if (isRemoteResumeTarget(args)) {
-    return args.hostPlatform || reportedRemotePlatform(args) ? platform : null
+    return reportedRemotePlatform(args) ? platform : null
   }
   // Why: a project runtime swaps a WSL shell setting for the host shell at spawn.
   return args.projectRuntime

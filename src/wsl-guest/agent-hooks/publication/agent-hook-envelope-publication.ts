@@ -3,8 +3,7 @@ import {
   AGENT_HOOK_SHED_FIELDS_KEY,
   createShedSubagentsField,
   type AgentHookUnavailableEnvelope,
-  type AgentHookRelayEnvelope,
-  type AgentHookRelayUserEndedSessionEnvelope
+  type AgentHookRelayEnvelope
 } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { fitInteractivePrompt } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
 import type { RelayDispatcher } from '../../transport/publication/dispatcher'
@@ -186,25 +185,6 @@ export function publishAgentHookEnvelope(
       field === 'subagents' ? createShedSubagentsField(candidate.payload.subagents ?? []) : field
     delete candidate.payload[field]
     shedFields.push(shedField)
-  }
-}
-
-/** Publishes a user-ended-session notice through the pane's latest-wins redelivery slot, so a
- *  status snapshot still waiting there can never reach the host after it. */
-export function publishAgentHookUserEndedSession(
-  dispatcher: RelayDispatcher,
-  envelope: AgentHookRelayUserEndedSessionEnvelope
-): void {
-  const clientIds = dispatcher.activeClientIds()
-  if (clientIds.length === 0) {
-    return
-  }
-  const params: Record<string, unknown> = { ...envelope }
-  const rejected = publishToClients(dispatcher, params, clientIds)
-  if (rejected.length === 0) {
-    clearPendingEnvelope(dispatcher, envelope.paneKey)
-  } else {
-    setPendingEnvelope(dispatcher, envelope.paneKey, params, rejected)
   }
 }
 

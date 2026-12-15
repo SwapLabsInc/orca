@@ -288,7 +288,7 @@ export async function closeElectronAppForE2E(
   await daemonCleanup
 }
 
-export function readDaemonPidFiles(userDataDir: string): number[] {
+function readDaemonPidFiles(userDataDir: string): number[] {
   const daemonDir = path.join(userDataDir, 'daemon')
   if (!existsSync(daemonDir)) {
     return []

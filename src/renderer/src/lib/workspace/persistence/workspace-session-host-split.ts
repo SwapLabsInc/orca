@@ -6,10 +6,6 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import {
-  sleepingRecordOriginHostId,
-  type SleepingRecordOriginHosts
-} from './sleeping-record-origin-host'
-import {
   GLOBAL_WORKSPACE_SESSION_FIELDS,
   hostPartitionSliceTemplate,
   WORKSPACE_SESSION_FIELD_OWNERSHIP
@@ -39,9 +35,7 @@ export type HostIdByWorktreeId = (worktreeId: string) => ExecutionHostId
  *  - browserWorkspaceKeyed: Record keyed by browser-workspace id; follows the
  *    page record's own worktreeId.
  *  - fileKeyed: Record keyed by editor file id; follows the open file's worktree.
- *  - sleepingAgentKeyed: Record keyed by pane key; follows the record's worktreeId, falling back
- *    to the host the record's own capture names when routing has no row for that worktree
- *    (sleeping-record-origin-host.ts proves that stamp's host kind first).
+ *  - sleepingAgentKeyed: Record keyed by pane key; follows the record's worktreeId.
  *  - surfaceTombstoneKeyed: Record under an opaque key whose value names its own worktreeId --
  *    the only routing available once the tab or pane it describes is gone. */
 type SplitContext = {
@@ -117,34 +111,18 @@ function assignKeyedByResolvedWorktree(
   field: keyof WorkspaceSessionState,
   value: unknown,
   resolveWorktreeId: (key: string, entry: unknown) => string | undefined,
-  ctx: SplitContext,
-  resolveHostFromEntry?: (entry: unknown) => ExecutionHostId | null
+  ctx: SplitContext
 ): void {
   if (!isWorkspaceSessionRecord(value)) {
     return
   }
   for (const [key, entry] of Object.entries(value)) {
     const worktreeId = resolveWorktreeId(key, entry)
-    const routed = worktreeId ? ctx.hostIdByWorktreeId(worktreeId) : LOCAL_EXECUTION_HOST_ID
-    // Why only on 'local': it is also the routing resolver's answer for a worktree it has no row
-    // for, so it is the one verdict that may be silence rather than a host.
-    const host =
-      routed === LOCAL_EXECUTION_HOST_ID ? (resolveHostFromEntry?.(entry) ?? routed) : routed
+    const host = worktreeId ? ctx.hostIdByWorktreeId(worktreeId) : LOCAL_EXECUTION_HOST_ID
     const slice = ensureSlice(slices, host, templates) as WorkspaceSessionRecord
     const target = (slice[field] ??= {}) as WorkspaceSessionRecord
     target[key] = entry
   }
-}
-
-function buildSliceTemplates(state: WorkspaceSessionState): SliceTemplates {
-  // Copy only present global own-keys: partial patches must not inject undefined over absent fields; explicit undefined remains intentional.
-  const template = {} as WorkspaceSessionState
-  for (const field of GLOBAL_WORKSPACE_SESSION_FIELDS) {
-    if (Object.hasOwn(state, field)) {
-      ;(template as WorkspaceSessionRecord)[field] = state[field]
-    }
-  }
-  return { local: template, nonLocal: hostPartitionSliceTemplate(template) }
 }
 
 type SplitWorkspaceSessionOptions = {
@@ -152,7 +130,6 @@ type SplitWorkspaceSessionOptions = {
   /** Hosts whose rows this write speaks for in full: a field it carries replaces theirs even when
    *  none of their workspaces has an entry left, or main's fieldwise patch keeps the stale rows (#23914). */
   emptyContainerHostIds?: readonly ExecutionHostId[]
-  sleepingRecordOrigins?: SleepingRecordOriginHosts
 }
 
 /** Route unified entries by workspace owner, with globals local. Unknown orphan tabs/files/pages stay local rather than disappearing; worktreeIdByTabId supplies partial-payload routing. */
@@ -178,7 +155,18 @@ function splitSessionByHostImpl(
   hostIdByWorktreeId: HostIdByWorktreeId,
   options: SplitWorkspaceSessionOptions
 ): HostSessionSlices {
-  const templates = buildSliceTemplates(state)
+  // Copy only present global own-keys: partial patches must not inject undefined over absent fields; explicit undefined remains intentional.
+  const template = {} as WorkspaceSessionState
+  for (const field of GLOBAL_WORKSPACE_SESSION_FIELDS) {
+    if (Object.hasOwn(state, field)) {
+      ;(template as WorkspaceSessionRecord)[field] = state[field]
+    }
+  }
+
+  const templates: SliceTemplates = {
+    local: template,
+    nonLocal: hostPartitionSliceTemplate(template)
+  }
 
   const slices: HostSessionSlices = {}
   // Always include local, the global/hydration anchor even when all workspaces are remote.
@@ -246,10 +234,7 @@ function splitSessionByHostImpl(
           field,
           value,
           (key, entry) => sessionEntryWorkspaceId(ownership, key, entry, ctx),
-          ctx,
-          ownership === 'sleepingAgentKeyed'
-            ? (record) => sleepingRecordOriginHostId(record, options.sleepingRecordOrigins)
-            : undefined
+          ctx
         )
         break
     }

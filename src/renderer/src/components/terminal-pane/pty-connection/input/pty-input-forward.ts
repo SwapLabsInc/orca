@@ -35,8 +35,6 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     ) {
       return
     }
-    // Before the drops below: a keystroke the pane refuses to deliver still means the user is here.
-    session.markRealUserTerminalInput(data, wasUserInput)
     const currentPtyId = session.transport.getPtyId()
     // Protocol replies keep the TUI responsive while an account notice blocks typing.
     if (isTerminalQueryReply(data)) {
