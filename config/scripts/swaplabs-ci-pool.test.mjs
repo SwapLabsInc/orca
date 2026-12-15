@@ -53,5 +53,22 @@ describe('self-hosted pool jobs', () => {
         workflow([]).replace(/&& 'swaplabs-ci-trusted'/, "&& 'x'")
       )
     ).not.toEqual([])
+    // Runner labels and context names match whatever their case.
+    expect(
+      poolViolations(
+        'pr-description.yml',
+        workflow(['  other:', '    runs-on: SwapLabs-CI-Trusted'])
+      )
+    ).toHaveLength(1)
+    expect(
+      poolViolations('pr-description.yml', `env:\n  ALL: \${{ toJSON(Secrets) }}\n${workflow([])}`)
+    ).toHaveLength(1)
+    // A fallback that is the pool itself would take every run there, outside ones too.
+    expect(
+      poolViolations(
+        'pr-description.yml',
+        workflow([]).replace("|| 'ubuntu-slim'", "|| 'swaplabs-ci-trusted'")
+      )
+    ).toHaveLength(1)
   })
 })

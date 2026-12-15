@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { parse } from 'yaml'
 
 // LOCAL: which CI jobs run on the organisation's self-hosted runners, and the one `runs-on`
@@ -30,24 +30,33 @@ export const POOL_JOBS = {
 
 export const poolJobKey = (file, job) => `${file.replace(/\.ya?ml$/, '')}-${job}`
 
-// Why each term: the pool is for the organisation's own code. A pull request runs its own copy
-// of this line, so this keeps honest runs off the pool; outside contributors are held by the
-// repository's approval setting, not by this.
+// Why each term: the pool is for the organisation's own people and code. Anyone can open a pull
+// request between two branches of a public repository, hence the author's association. A pull
+// request from a fork runs its own copy of this line: the approval setting holds that one.
 const TRUSTED = [
   `github.repository == '${POOL_REPOSITORY}'`,
   "github.event.sender.type == 'User'",
-  "(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && github.event.pull_request.head.repo.full_name == github.repository))"
+  `(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.head.repo.full_name == github.repository))`
 ].join(' && ')
 
 export function poolCondition(key) {
   return `${TRUSTED} && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',${key},')`
 }
 
+const NAMES_POOL = new RegExp(POOL_LABEL, 'i')
 const WRAPPED = new RegExp(`^\\$\\{\\{ .* && '${POOL_LABEL}' \\|\\| (.+) \\}\\}$`)
 
 // The hosted runner upstream chose, as an expression operand.
 function hostedOperand(value) {
   const wrapped = WRAPPED.exec(value)
+  const operand = wrapped ? wrapped[1] : value
+  if (NAMES_POOL.test(operand)) {
+    throw new Error(`the fallback names the pool: ${value}`)
+  }
+  // A matrix can hold macOS and Windows legs, and the pool is Linux only.
+  if (/\bmatrix\b/.test(operand)) {
+    throw new Error(`cannot wrap a matrix runner: ${value}`)
+  }
   if (wrapped) {
     return wrapped[1]
   }
@@ -71,7 +80,7 @@ export function poolRunsOn(key, upstreamValue) {
   return `\${{ ${poolCondition(key)} && '${POOL_LABEL}' || ${hostedOperand(upstreamValue)} }}`
 }
 
-// Rewrites the `runs-on` line of each listed job; every other byte stays upstream's.
+// Rewrites the `runs-on` line of each listed job and of none other.
 export function applyPoolJobs(file, source) {
   const lines = source.split('\n')
   const pending = new Set(POOL_JOBS[file] ?? [])
@@ -99,6 +108,9 @@ export function applyPoolJobs(file, source) {
   return lines.join('\n')
 }
 
+// Any use of the secrets context in an expression, whatever its case or form.
+const READS_SECRET = /\$\{\{[^}]*\bsecrets\b/i
+
 const grantsWrite = (permissions) =>
   permissions !== undefined &&
   (typeof permissions === 'string'
@@ -109,19 +121,28 @@ const grantsWrite = (permissions) =>
 export function poolViolations(file, source) {
   const violations = []
   const listed = new Set(POOL_JOBS[file] ?? [])
-  if (applyPoolJobs(file, source) !== source) {
-    violations.push(`${file}: a listed job's runs-on is not the generated line; run --write`)
+  try {
+    if (applyPoolJobs(file, source) !== source) {
+      violations.push(`${file}: a listed job's runs-on is not the generated line; run --write`)
+    }
+  } catch (error) {
+    violations.push(error.message)
   }
   const workflow = parse(source)
+  const sharedEnvironment = JSON.stringify(workflow.env ?? {})
   for (const [job, definition] of Object.entries(workflow.jobs ?? {})) {
     const text = JSON.stringify(definition)
     if (!listed.has(job)) {
-      if (text.includes(POOL_LABEL)) {
+      if (NAMES_POOL.test(text)) {
         violations.push(`${file}: job ${job} names ${POOL_LABEL} but is not in POOL_JOBS`)
       }
       continue
     }
-    if (/\bsecrets\s*[.[]|secrets:\s*inherit/.test(text) || definition.secrets !== undefined) {
+    if (
+      READS_SECRET.test(text) ||
+      READS_SECRET.test(sharedEnvironment) ||
+      definition.secrets !== undefined
+    ) {
       violations.push(`${file}: pool job ${job} reads a secret`)
     }
     if (workflow.permissions === undefined || grantsWrite(workflow.permissions)) {
@@ -160,6 +181,7 @@ function main(argv) {
   process.exitCode = violations.length > 0 ? 1 : 0
 }
 
-if (process.argv[1] === import.meta.filename) {
+// Why realpath: called through a symlinked path, a plain comparison would skip the run in silence.
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   main(process.argv.slice(2))
 }

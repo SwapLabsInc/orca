@@ -30,7 +30,7 @@ A listed job runs on the pool only when all of these hold. Otherwise it runs on 
 
 - The repository is `SwapLabsInc/orca`.
 - A person caused the event (an account of type `User`), not an app.
-- The event is a push, a manual run, or a pull request that a person opened from a branch of this repository.
+- The event is a push, a manual run, or a pull request from a branch of this repository whose author is a person GitHub calls an owner, a member or a collaborator of it.
 - `CI_POOL_OFF` does not name the job.
 
 ## Sending a job back
@@ -49,7 +49,9 @@ A job reads the variable when its run starts. A job already waiting for a pool r
 
 The pool is for the organisation's own code. This repository is public, so anyone can open a pull request, and a pull request runs its own copy of the workflow files: it can write `runs-on: swaplabs-ci-trusted` itself, whatever the lines here say.
 
-Two things keep such code off the pool:
+Anyone can also open a pull request between two branches that already exist here. Its code is ours, but its author is not, so the author's association is part of the line above and such a run goes to GitHub's runners.
+
+Two things keep a fork's code off the pool:
 
 - **The repository setting** "Require approval for all external contributors" (Settings, Actions, General; set on 15 December 2026). A run caused by anyone who is not a member of the organisation or a collaborator waits until a maintainer approves it.
 - **The rule for whoever approves.** Approve a run only when the pull request changes no file under `.github/workflows/`. Then the lines here apply, and the run goes to GitHub's runners. If it changes a workflow file, do not approve: review the change and bring it in on a branch of this repository.
@@ -88,8 +90,14 @@ Upstream owns the workflow files. When a sync conflicts in a `runs-on` line, tak
 node config/scripts/swaplabs-ci-pool.mjs --write
 ```
 
-Without `--write` the script only checks, and `config/scripts/swaplabs-ci-pool.test.mjs` runs the same check: a listed job must carry the generated line, no other job may name the pool, and no pool job may read a secret or hold a token that can write. A job upstream renamed or removed fails the check until it leaves `POOL_JOBS`. A job upstream adds stays on GitHub's runners.
+Without `--write` the script only checks, and `config/scripts/swaplabs-ci-pool.test.mjs` runs the same check:
+
+- a listed job must carry the generated line, whose fallback is never the pool;
+- no other job may write the pool's label, in any case. A label built by an expression or read from a variable is not seen, so never do that;
+- no pool job may use the `secrets` context, in its own lines or in the workflow's `env`, or hold a token that can write.
+
+A job whose runner comes from a matrix cannot be listed: its macOS and Windows legs would go to the pool. A job upstream renamed or removed fails the check until it leaves `POOL_JOBS`. A job upstream adds stays on GitHub's runners.
 
 ## Adding or removing a job
 
-Edit `POOL_JOBS`, run the script with `--write`, and update the tables above. A job taken off the list gets upstream's line back.
+Edit `POOL_JOBS`, run the script with `--write`, and update the tables above. A job taken off the list gets upstream's runner back, written as `${{ … }}` with spaces if it was an expression.
