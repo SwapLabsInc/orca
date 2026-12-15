@@ -151,12 +151,13 @@ describe('parseSwaplabsBaseVersion and requireSwaplabsDelta', () => {
     expect(() => parseSwaplabsBaseVersion('1.4.198-rc.01')).toThrow(/leading zero/)
   })
 
-  it('mirrors the orca-fork-ops delta rules', () => {
+  it('takes a delta of dot-separated alphanumerics and nothing else', () => {
     expect(() => requireSwaplabsDelta('')).toThrow(/empty/)
     expect(() => requireSwaplabsDelta('resume.')).toThrow(/empty dot-separated/)
     expect(() => requireSwaplabsDelta('résumé.1')).toThrow(/alphanumerics/)
     expect(() => requireSwaplabsDelta('resume.1')).not.toThrow()
-    expect(() => requireSwaplabsDelta('fix-123')).not.toThrow()
+    // The host pin's tag pattern takes no dash, so hosts would never move to such a build.
+    expect(() => requireSwaplabsDelta('hot-fix')).toThrow(/without a dash/)
   })
 })
 
@@ -200,8 +201,7 @@ describe('getSwaplabsBuildIdentity', () => {
     })
   })
 
-  // Why: the app finds a release by mapping its own version to this tag, and offers one by
-  // mapping the tag back; the devvms pin takes only tags of this form.
+  // Why: the app maps a version to its tag and back, and the host pin takes only this tag form.
   it.each([
     ['1.4.197', ''],
     ['1.4.198-rc.1', ''],
@@ -263,15 +263,13 @@ describe('isSwaplabsBuildVersion', () => {
       ['1.4.197', ''],
       ['1.4.198-rc.1', ''],
       ['1.4.197', 'resume.1'],
-      ['1.4.198-rc.1', 'hotfix-2']
+      ['1.4.198-rc.1', 'hotfix2']
     ]) {
       expect(isSwaplabsBuildVersion(createSwaplabsBuildVersion(base, at, delta))).toBe(true)
     }
   })
 
-  // Why: this one check gates packaging and the manifest, so anything the
-  // updater's semver parser would refuse must be refused here first, and so must a
-  // version the app would not take for a fork build: it would update from upstream.
+  // Why: this check gates packaging, and a version the updater's semver parser or the app's fork rule refuses must fail here first.
   it.each([
     ['a bare package version', '1.4.197'],
     ['the fork identifier after another prerelease', '1.4.197-beta.1.swaplabs.202609241530'],
@@ -289,8 +287,7 @@ describe('isSwaplabsBuildVersion', () => {
     expect(isSwaplabsBuildVersion(version)).toBe(false)
   })
 
-  // The app's rule lives in src/shared/updater/swaplabs-release.ts, which a plain node script
-  // cannot import; this pins the two together.
+  // Why here: a plain node script cannot import the app's rule, so this pins the two together.
   it.each([
     '1.4.197-swaplabs.202609241530',
     '1.4.198-rc.1.swaplabs.202609241530',

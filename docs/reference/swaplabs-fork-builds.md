@@ -105,8 +105,9 @@ runtime, notarization and `forceCodeSigning` stay off (`ORCA_MAC_RELEASE` unset)
 ### Version, tag and title
 
 [`config/scripts/swaplabs-build-version.mjs`](../../config/scripts/swaplabs-build-version.mjs)
-emits three spellings of one identity; its unit test pins them against what
-`orca-fork-ops build-version` produces so the two cannot drift.
+emits three spellings of one identity. `orca-fork-ops` in SwapLabsInc/SwapLabs does
+not emit the same strings today: its tag and version carry no stamp.
+SwapLabsInc/SwapLabs#608 tracks bringing the skill in line.
 
 | Form          | Example                                                    | Notes                                                                                                 |
 | ------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
