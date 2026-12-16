@@ -10,7 +10,7 @@ export const POOL_REPOSITORY = 'SwapLabsInc/orca'
 export const WORKFLOW_DIRECTORY = new URL('../../.github/workflows/', import.meta.url)
 
 // A job's key is its workflow file's name and its id; CI_POOL_OFF names keys.
-// Why pr.yml only: more workflow files that differ from `main` time out GitHub's check on fork releases.
+// Why pr.yml only: more workflow files that differ from `main` time out GitHub's check on fork releases (orca#188).
 export const POOL_JOBS = {
   'pr.yml': [
     'code_paths',
