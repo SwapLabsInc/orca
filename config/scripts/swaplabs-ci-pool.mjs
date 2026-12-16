@@ -127,9 +127,12 @@ const grantsWrite = (permissions) =>
 export function poolViolations(file, source) {
   const violations = []
   const listed = new Set(POOL_JOBS[file] ?? [])
+  if (listed.size > 0 && file !== 'pr.yml') {
+    violations.push(`${file}: only pr.yml may have pool jobs, or fork releases fail (orca#188)`)
+  }
   try {
     if (applyPoolJobs(file, source) !== source) {
-      violations.push(`${file}: a listed job's runs-on is not the generated line; run --write`)
+      violations.push(`${file}: a runs-on line does not match POOL_JOBS; run --write`)
     }
   } catch (error) {
     violations.push(error.message)

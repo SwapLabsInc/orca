@@ -22,7 +22,12 @@ A job's key is its workflow file's name and its job id.
 | `pr-dependency_isolation` | `pr.yml` | dependency isolation under the global virtual store |
 | `pr-verify`               | `pr.yml` | PR checks passed                                    |
 
-Only `pr.yml` is changed, on purpose. GitHub lets the fork build create a release only after it has checked the commit's workflow files, and each file that differs from `main` makes that check slower until it times out and refuses the release with a 403. It did so after pull request 181, which changed three files. Until [issue 188](https://github.com/SwapLabsInc/orca/issues/188) is settled, list no job of another workflow file.
+Only `pr.yml` has pool jobs, on purpose. GitHub lets the fork build create a release only after it has checked the commit's workflow files, and the more of them differ from `main`, the longer that takes, until it times out and refuses the release with a 403. Releases pass with two files that differ (`pr.yml` and the fork's own `swaplabs-build.yml`) and failed with four, after pull request 181. Until [issue 188](https://github.com/SwapLabsInc/orca/issues/188) is settled:
+
+- list no job of another workflow file (the script refuses it), and add no other workflow file to the fork;
+- expect the same 403 from a build made while `main` is ahead of `swaplabs/main`, because upstream's own workflow changes count too.
+
+`selection_evidence` (`unit-selection-evidence.yml`) and the Performance section (`pr-description.yml`) passed on the pool and went back to GitHub's runners for this reason alone.
 
 ## Which runs get the pool
 
@@ -82,17 +87,16 @@ Read from the pool's own runs on 15 December 2026 (pull request 181).
 
 Each of these was tried on the pool and failed, or was not reached. Move one only after it passes there.
 
-| Job                                                                                              | Why                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| unit tests (`unit-tests.yml`)                                                                    | 26 of 32 shards failed: tests timed out with every shard using all of a shared host's cores, some tests expect not to be root, and the Electron tests need `xvfb-run` |
-| static analysis (`pr.yml` `preflight`)                                                           | the Windows title bar check starts Chromium, whose libraries the image lacks                                                                                          |
-| package (`pr.yml`)                                                                               | Electron's libraries are missing                                                                                                                                      |
-| orcad terminal smoke (`pr.yml`)                                                                  | needs `cargo`                                                                                                                                                         |
-| Mobile verify (`mobile.yml`)                                                                     | CocoaPods refuses to run as root, and `rpc:diff` fails                                                                                                                |
-| e2e (`e2e.yml`), managed hooks on Node 18, unit plan                                             | did not run in the trial                                                                                                                                              |
-| `selection_evidence` (`unit-selection-evidence.yml`), Performance section (`pr-description.yml`) | both pass on the pool; they are one job each in a workflow file the fork must not change (above)                                                                      |
-| every macOS and Windows job                                                                      | the pool is Linux only                                                                                                                                                |
-| `swaplabs-build.yml`                                                                             | its jobs hold secrets or a token that can write, which no pool job may                                                                                                |
+| Job                                                  | Why                                                                                                                                                                   |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| unit tests (`unit-tests.yml`)                        | 26 of 32 shards failed: tests timed out with every shard using all of a shared host's cores, some tests expect not to be root, and the Electron tests need `xvfb-run` |
+| static analysis (`pr.yml` `preflight`)               | the Windows title bar check starts Chromium, whose libraries the image lacks                                                                                          |
+| package (`pr.yml`)                                   | Electron's libraries are missing                                                                                                                                      |
+| orcad terminal smoke (`pr.yml`)                      | needs `cargo`                                                                                                                                                         |
+| Mobile verify (`mobile.yml`)                         | CocoaPods refuses to run as root, and `rpc:diff` fails                                                                                                                |
+| e2e (`e2e.yml`), managed hooks on Node 18, unit plan | did not run in the trial                                                                                                                                              |
+| every macOS and Windows job                          | the pool is Linux only                                                                                                                                                |
+| `swaplabs-build.yml`                                 | its jobs hold secrets or a token that can write, which no pool job may                                                                                                |
 
 ## After an upstream sync
 
