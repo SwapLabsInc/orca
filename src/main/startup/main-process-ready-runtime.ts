@@ -1,5 +1,5 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { app, nativeTheme, shell, webContents } from 'electron'
+import { app, nativeTheme, powerMonitor, shell, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
@@ -27,11 +27,8 @@ import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
-import {
-  runAfterFirstWindowShown,
-  runOnlyAfterFirstWindowShown
-} from './main-window/first-window-deferral'
-import { reportMacSelfUpdateLaunchOutcome } from '../updater/mac-self-update/mac-self-update-launch-outcome'
+import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { scheduleMacSelfUpdateLaunchReport } from '../updater/mac-self-update/mac-self-update-launch-report-schedule'
 import {
   composeDesktopCore,
   type DesktopCoreNative
@@ -180,6 +177,11 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startObservers: () => initializeMainProcessObservers(store),
     getWorkingAgentCount: () => getMaintenanceActiveWorktreeIds().length,
     getMaintenanceActiveWorktreeIds,
+    isOnBatteryPower: () => powerMonitor.isOnBatteryPower(),
+    subscribeBattery: (listener) => {
+      powerMonitor.on('on-battery', listener)
+      return () => powerMonitor.off('on-battery', listener)
+    },
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,
@@ -302,17 +304,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
       isPackaged: app.isPackaged
     },
     native: desktopCoreNative(store),
+    awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
-  // LOCAL: a window that can paint is the health signal the self-update helper waits for (a
-  // fallback timer would certify a renderer that hung before it); the report also says how the
-  // previous launch's install went and prunes what it left behind. Headless serve opens no
-  // window and never certifies: the self-updater is inactive under a supervised serve.
-  if (!state.isServeMode) {
-    runOnlyAfterFirstWindowShown(() => {
-      reportMacSelfUpdateLaunchOutcome()
-    })
-  }
+  // LOCAL: certifies a self-updated macOS build once its first window can paint.
+  scheduleMacSelfUpdateLaunchReport(state.isServeMode)
   // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
   await startBunAotRuntimeLifecycle(store)
   // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.

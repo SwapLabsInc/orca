@@ -122,7 +122,6 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
     args.settle(ptyId, flight)
   }
-  flight.typedInputSerialAtWrite = args.deps.readTypedInputSerial(ptyId) ?? undefined
   flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
   try {
     const writeResult = args.deps.writePty(ptyId, pointer)
@@ -169,7 +168,6 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
-          readTypedInputSerial: args.deps.readTypedInputSerial,
           preparePtyScreenBeforeEnter: args.deps.preparePtyScreenBeforeEnter,
           isPtyBlockedBeforeEnter: args.deps.isPtyBlockedBeforeEnter,
           canResumeDeferredEnter: args.deps.canResumeDeferredEnter,

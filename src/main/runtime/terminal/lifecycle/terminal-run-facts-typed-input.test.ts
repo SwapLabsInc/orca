@@ -22,7 +22,7 @@ describe('terminal run facts typed input', () => {
     expect(facts.readTypedInput('pty-1')).toMatchObject({ at: 99 + chunks.length, unsubmitted })
   })
 
-  it('counts typed input from clients only, without mouse reports, until a new process', () => {
+  it('counts typed input from clients only, without mouse reports or Down and Left, until a new process', () => {
     const facts = new TerminalRunFactsRegister()
     facts.recordSpawnCommit({ id: 'pty-1', incarnationId: 'inc-1' })
     facts.recordInput('pty-1', 'orchestration', 'You have 1 orchestration message.', 100)
@@ -30,11 +30,11 @@ describe('terminal run facts typed input', () => {
     expect(facts.readTypedInput('pty-1')).toBeNull()
 
     facts.recordInput('pty-1', 'driving', 'a', 200)
-    const first = facts.readTypedInput('pty-1')?.serial ?? 0
     facts.recordInput('pty-1', 'driving', '\x1b[<64;10;5M\x1b[<65;10;5M', 300)
-    expect(facts.readTypedInput('pty-1')).toEqual({ at: 200, serial: first, unsubmitted: true })
+    facts.recordInput('pty-1', 'driving', '\x1b[B\x1bOD', 310)
+    expect(facts.readTypedInput('pty-1')).toEqual({ at: 200, unsubmitted: true })
     facts.recordInput('pty-1', 'driving', '\r', 400)
-    expect(facts.readTypedInput('pty-1')?.serial).toBeGreaterThan(first)
+    expect(facts.readTypedInput('pty-1')).toEqual({ at: 400, unsubmitted: false })
 
     facts.recordSpawnCommit({ id: 'pty-1', incarnationId: 'inc-2' })
     expect(facts.readTypedInput('pty-1')).toBeNull()
