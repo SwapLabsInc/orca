@@ -98,6 +98,8 @@ export const JOB_RUNNERS = {
   'unit-tests.yml': { test: { 'ubuntu-24.04-arm': null, 'ubuntu-24.04': null } },
   // Blacksmith's macOS image has a newer Rust, whose Clippy rejects upstream's code.
   'rust-native.yml': { rust: { 'macos-15': null } },
+  // Its cleanup finds its folder still in use on Blacksmith's Windows runners (2 runs of 3).
+  'pi-provider-runtime.yml': { runtime: { 'windows-latest': null } },
   // WSL does not start on Blacksmith's Windows runners.
   'windows-wsl-e2e.yml': { 'wsl-terminal': { 'windows-2022': null } }
 }
