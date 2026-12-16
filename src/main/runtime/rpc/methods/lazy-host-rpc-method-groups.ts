@@ -49,6 +49,20 @@ export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     }
   ),
   prefixRpcMethodGroup(
+    [],
+    async () => (await import('./workspaces/workspace-space-methods')).WORKSPACE_SPACE_METHODS,
+    {
+      exactNames: [
+        'workspaceSpace.analyze',
+        'workspaceSpace.analyzeStream',
+        'workspaceSpace.cancel',
+        'workspaceSpace.getCachedAnalysis',
+        'workspaceSpace.getAnalysisPage'
+      ],
+      streamingNames: ['workspaceSpace.analyzeStream']
+    }
+  ),
+  prefixRpcMethodGroup(
     ['teamclaude.'],
     async () =>
       (await import('./teamclaude-leaderboard/teamclaude-leaderboard'))
