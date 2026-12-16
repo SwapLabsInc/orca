@@ -23,8 +23,6 @@ export type TerminalRunFacts = {
 /** Keys a client typed into the PTY's current process that could edit an agent's prompt. */
 export type TerminalTypedInput = {
   at: number
-  /** Grows with every such input on any PTY, so a reader can tell whether more arrived since. */
-  serial: number
   /** Whether keys arrived after the last submit or clear, so a draft may be waiting unsent. */
   unsubmitted: boolean
 }
@@ -67,7 +65,6 @@ export class TerminalRunFactsRegister {
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly typedInputByPtyId = new Map<string, TerminalTypedInput>()
-  private typedInputSerial = 0
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
     string,
@@ -294,10 +291,8 @@ export class TerminalRunFactsRegister {
   private recordTypedInput(ptyId: string, data: string, now: number): void {
     const effect = typedPromptInputEffect(data)
     if (effect) {
-      this.typedInputSerial += 1
       this.typedInputByPtyId.set(ptyId, {
         at: now,
-        serial: this.typedInputSerial,
         unsubmitted: effect === 'edit'
       })
     }

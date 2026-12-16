@@ -40,8 +40,6 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
   getCliCommand: (terminalHandle: string) => OrchestrationCliCommand
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
-  /** Serial of the last keys a client typed into the PTY (TerminalTypedInput); null if none. */
-  readTypedInputSerial: (ptyId: string) => number | null
   redriveMailbox: (mailboxHandle: string, reservedTypes?: ReadonlySet<string>) => void
 } & OrchestrationPointerPty
 

@@ -10,6 +10,7 @@ import {
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import { isUserTypingToPointerTarget } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-typing-hold'
+import { readRecognizedAgentComposerDraftFromContext } from '../input/agent-composer-draft-reader'
 import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-guard'
 import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 
@@ -62,7 +63,13 @@ export function evaluatePtyDeliveryHold(args: {
     return args.screenHold
   }
   const { ptyId, facts, state } = args
-  if (isUserTypingToPointerTarget(facts.readTypedInput(ptyId), Date.now())) {
+  const composerRecognized =
+    readRecognizedAgentComposerDraftFromContext(
+      state?.emulator.getCursorLineContext() ?? null,
+      args.agent,
+      args.agent === 'antigravity'
+    ) !== null
+  if (isUserTypingToPointerTarget(facts.readTypedInput(ptyId), composerRecognized, Date.now())) {
     return 'draft'
   }
   if (isPtyActivelyTyping(facts, ptyId)) {
