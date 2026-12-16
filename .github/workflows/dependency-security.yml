@@ -46,7 +46,7 @@ env:
 jobs:
   javascript:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && (fromJSON('{"ubuntu-slim":"blacksmith-2vcpu-ubuntu-2404","ubuntu-latest":"blacksmith-4vcpu-ubuntu-2404","ubuntu-24.04":"blacksmith-4vcpu-ubuntu-2404","ubuntu-22.04":"blacksmith-4vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-4vcpu-ubuntu-2404-arm","windows-latest":"blacksmith-4vcpu-windows-2025","windows-2025":"blacksmith-4vcpu-windows-2025","windows-2022":"blacksmith-4vcpu-windows-2025","macos-latest":"blacksmith-6vcpu-macos-15","macos-15":"blacksmith-6vcpu-macos-15"}')[(inputs.runner || 'ubuntu-24.04')] || (inputs.runner || 'ubuntu-24.04'))) || (inputs.runner || 'ubuntu-24.04') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -79,7 +79,7 @@ jobs:
 
   rust:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && (fromJSON('{"ubuntu-slim":"blacksmith-2vcpu-ubuntu-2404","ubuntu-latest":"blacksmith-4vcpu-ubuntu-2404","ubuntu-24.04":"blacksmith-4vcpu-ubuntu-2404","ubuntu-22.04":"blacksmith-4vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-4vcpu-ubuntu-2404-arm","windows-latest":"blacksmith-4vcpu-windows-2025","windows-2025":"blacksmith-4vcpu-windows-2025","windows-2022":"blacksmith-4vcpu-windows-2025","macos-latest":"blacksmith-6vcpu-macos-15","macos-15":"blacksmith-6vcpu-macos-15"}')[(inputs.runner || 'ubuntu-24.04')] || (inputs.runner || 'ubuntu-24.04'))) || (inputs.runner || 'ubuntu-24.04') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6

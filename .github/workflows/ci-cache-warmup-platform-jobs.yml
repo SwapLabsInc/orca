@@ -17,7 +17,7 @@ jobs:
       matrix:
         # Native keys are image-scoped, and ci-cache-warmup.yml warms hosted 24.04 x64.
         runner: [ubuntu-24.04-arm, ubuntu-22.04]
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && (fromJSON('{"ubuntu-slim":"blacksmith-2vcpu-ubuntu-2404","ubuntu-latest":"blacksmith-4vcpu-ubuntu-2404","ubuntu-24.04":"blacksmith-4vcpu-ubuntu-2404","ubuntu-22.04":"blacksmith-4vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-4vcpu-ubuntu-2404-arm","windows-latest":"blacksmith-4vcpu-windows-2025","windows-2025":"blacksmith-4vcpu-windows-2025","windows-2022":"blacksmith-4vcpu-windows-2025","macos-latest":"blacksmith-6vcpu-macos-15","macos-15":"blacksmith-6vcpu-macos-15"}')[(matrix.runner)] || (matrix.runner))) || (matrix.runner) }}
     timeout-minutes: 10
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -46,7 +46,7 @@ jobs:
     concurrency:
       group: ci-cache-warmup-macos-runtime-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name != 'schedule' }}
-    runs-on: macos-15
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-6vcpu-macos-15') || 'macos-15' }}
     timeout-minutes: 15
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -74,7 +74,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-11-arm, windows-2025]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && (fromJSON('{"ubuntu-slim":"blacksmith-2vcpu-ubuntu-2404","ubuntu-latest":"blacksmith-4vcpu-ubuntu-2404","ubuntu-24.04":"blacksmith-4vcpu-ubuntu-2404","ubuntu-22.04":"blacksmith-4vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-4vcpu-ubuntu-2404-arm","windows-latest":"blacksmith-4vcpu-windows-2025","windows-2025":"blacksmith-4vcpu-windows-2025","windows-2022":"blacksmith-4vcpu-windows-2025","macos-latest":"blacksmith-6vcpu-macos-15","macos-15":"blacksmith-6vcpu-macos-15"}')[(matrix.os)] || (matrix.os))) || (matrix.os) }}
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -166,7 +166,7 @@ jobs:
     concurrency:
       group: ci-cache-warmup-windows-electron-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name != 'schedule' }}
-    runs-on: windows-2022
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-windows-2025') || 'windows-2022' }}
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -184,7 +184,7 @@ jobs:
     concurrency:
       group: ci-cache-warmup-linux-electron-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name != 'schedule' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -228,7 +228,7 @@ jobs:
     concurrency:
       group: ci-cache-warmup-mobile-bundle-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name != 'schedule' }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404-arm') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 15
     env:
       BUNDLE_FROZEN: 'true'
@@ -269,7 +269,7 @@ jobs:
     concurrency:
       group: ci-cache-warmup-linux-package-fixtures-ubuntu-24.04-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name != 'schedule' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       ORCA_BACKGROUND_LAUNCH: '1'

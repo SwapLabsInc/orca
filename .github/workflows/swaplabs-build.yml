@@ -85,7 +85,7 @@ jobs:
     # Why the guard: a further fork of this fork must not publish into us, and
     # this file is inherited by every clone the way upstream's guarded workflows are.
     if: github.repository == 'SwapLabsInc/orca'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       should_build: ${{ steps.freshness.outputs.should_build }}
@@ -224,7 +224,7 @@ jobs:
   draft:
     needs: preflight
     if: needs.preflight.outputs.should_build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -318,7 +318,7 @@ jobs:
             unpacked: dist/linux-arm64-unpacked
             deb_arch: arm64
             rpm_arch: aarch64
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && (fromJSON('{"ubuntu-slim":"blacksmith-2vcpu-ubuntu-2404","ubuntu-latest":"blacksmith-4vcpu-ubuntu-2404","ubuntu-24.04":"blacksmith-4vcpu-ubuntu-2404","ubuntu-22.04":"blacksmith-4vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-4vcpu-ubuntu-2404-arm","windows-latest":"blacksmith-4vcpu-windows-2025","windows-2025":"blacksmith-4vcpu-windows-2025","windows-2022":"blacksmith-4vcpu-windows-2025","macos-latest":"blacksmith-6vcpu-macos-15","macos-15":"blacksmith-6vcpu-macos-15"}')[(matrix.runner)] || (matrix.runner))) || (matrix.runner) }}
     timeout-minutes: 90
     permissions:
       contents: write
@@ -535,7 +535,7 @@ jobs:
           - arch: arm64
             runner: macos-15
             app: dist/mac-arm64/Orca.app
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && (fromJSON('{"ubuntu-slim":"blacksmith-2vcpu-ubuntu-2404","ubuntu-latest":"blacksmith-4vcpu-ubuntu-2404","ubuntu-24.04":"blacksmith-4vcpu-ubuntu-2404","ubuntu-22.04":"blacksmith-4vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-4vcpu-ubuntu-2404-arm","windows-latest":"blacksmith-4vcpu-windows-2025","windows-2025":"blacksmith-4vcpu-windows-2025","windows-2022":"blacksmith-4vcpu-windows-2025","macos-latest":"blacksmith-6vcpu-macos-15","macos-15":"blacksmith-6vcpu-macos-15"}')[(matrix.runner)] || (matrix.runner))) || (matrix.runner) }}
     timeout-minutes: 90
     permissions:
       contents: write
@@ -926,7 +926,7 @@ jobs:
   # and the prune must run only after a live publish.
   publish:
     needs: [preflight, draft, build-linux]
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -1065,7 +1065,7 @@ jobs:
   notify-devvms:
     needs: [draft, publish]
     if: needs.publish.outputs.published == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -1098,7 +1098,7 @@ jobs:
       always() && github.repository == 'SwapLabsInc/orca' &&
       !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fork-test/')) &&
       (needs.preflight.outputs.should_build == 'true' || needs.preflight.result == 'failure')
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -1144,7 +1144,7 @@ jobs:
     if: >-
       always() && github.repository == 'SwapLabsInc/orca' &&
       needs.draft.outputs.tag != '' && needs.publish.result != 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: write

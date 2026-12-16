@@ -14,7 +14,7 @@ concurrency:
 jobs:
   performance:
     name: Performance section
-    runs-on: ubuntu-slim
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-2vcpu-ubuntu-2404') || 'ubuntu-slim' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v6

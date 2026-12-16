@@ -1,16 +1,16 @@
 import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { parse } from 'yaml'
 
-// LOCAL: which CI jobs run on the organisation's self-hosted runners, and the one `runs-on`
-// line each of them carries. Why a script: upstream owns these workflow files, so a sync
-// takes upstream's line and `--write` puts the fork's back (docs/reference/swaplabs-ci-pool.md).
+// LOCAL: where the fork's CI jobs run, and the one `runs-on` line each of them carries: the
+// organisation's self-hosted runners for the listed jobs, Blacksmith for the rest. Why a script:
+// upstream owns these workflow files, so a sync takes upstream's line and `--write` puts the
+// fork's back (docs/reference/swaplabs-ci-pool.md).
 
 export const POOL_LABEL = 'swaplabs-ci-trusted'
 export const POOL_REPOSITORY = 'SwapLabsInc/orca'
 export const WORKFLOW_DIRECTORY = new URL('../../.github/workflows/', import.meta.url)
 
 // A job's key is its workflow file's name and its id; CI_POOL_OFF names keys.
-// Why pr.yml only: more workflow files that differ from `main` time out GitHub's check on fork releases (orca#188).
 export const POOL_JOBS = {
   'pr.yml': [
     'code_paths',
@@ -27,14 +27,65 @@ export const POOL_JOBS = {
   ]
 }
 
+// The workflow files whose jobs run in the fork: on its pull requests, on a push to
+// swaplabs/main, or called by one of those.
+export const MOVED_FILES = [
+  'ci-cache-warmup-platform-jobs.yml',
+  'ci-cache-warmup-platforms.yml',
+  'ci-cache-warmup.yml',
+  'cloud-verify.yml',
+  'computer-e2e.yml',
+  'computer-macos-native.yml',
+  'computer-task-benchmark.yml',
+  'dependency-security.yml',
+  'docs.yml',
+  'e2e.yml',
+  'journal-file-lock.yml',
+  'mobile-native-fingerprint.yml',
+  'mobile.yml',
+  'node-server-tests.yml',
+  'orca-server-artifact.yml',
+  'performance-contracts.yml',
+  'pi-owner-runtime.yml',
+  'pi-provider-runtime.yml',
+  'pr-description.yml',
+  'pr.yml',
+  'rust-native.yml',
+  'swaplabs-build.yml',
+  'unit-plan.yml',
+  'unit-selection-evidence.yml',
+  'unit-tests.yml',
+  'win-orcad-serve-switch-e2e.yml',
+  'windows-typecheck-parity.yml',
+  'windows-wsl-e2e.yml',
+  'zcode-credential-contract.yml'
+]
+
+// GitHub's runner label to the Blacksmith one that stands in for it. A label with no entry
+// (Intel macOS, Windows on ARM) has no Blacksmith runner and stays on GitHub's.
+export const BLACKSMITH = {
+  'ubuntu-slim': 'blacksmith-2vcpu-ubuntu-2404',
+  'ubuntu-latest': 'blacksmith-4vcpu-ubuntu-2404',
+  'ubuntu-24.04': 'blacksmith-4vcpu-ubuntu-2404',
+  'ubuntu-22.04': 'blacksmith-4vcpu-ubuntu-2204',
+  'ubuntu-24.04-arm': 'blacksmith-4vcpu-ubuntu-2404-arm',
+  'windows-latest': 'blacksmith-4vcpu-windows-2025',
+  'windows-2025': 'blacksmith-4vcpu-windows-2025',
+  'windows-2022': 'blacksmith-4vcpu-windows-2025',
+  'macos-latest': 'blacksmith-6vcpu-macos-15',
+  'macos-15': 'blacksmith-6vcpu-macos-15'
+}
+
+// Jobs that failed on Blacksmith and keep upstream's runner, with the reason.
+export const GITHUB_ONLY = {}
+
 export const poolJobKey = (file, job) => `${file.replace(/\.ya?ml$/, '')}-${job}`
 
+const IN_FORK = `github.repository == '${POOL_REPOSITORY}'`
 // Why each term: the pool is for the organisation's own people and code. Anyone can open a pull
 // request between two branches of a public repository, hence the list of authors: the event
-// calls a member whose membership is private a contributor, like upstream's. A pull request
-// from a fork runs its own copy of this line: the approval setting holds that one.
+// calls a member whose membership is private a contributor, like upstream's.
 const TRUSTED = [
-  `github.repository == '${POOL_REPOSITORY}'`,
   "github.event.sender.type == 'User'",
   `(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository))`
 ].join(' && ')
@@ -44,21 +95,13 @@ export function poolCondition(key) {
 }
 
 const NAMES_POOL = new RegExp(POOL_LABEL, 'i')
-const WRAPPED = new RegExp(`^\\$\\{\\{ .* && '${POOL_LABEL}' \\|\\| (.+) \\}\\}$`)
+const BLACKSMITH_ON = "vars.CI_BLACKSMITH_OFF != 'all'"
+const BLACKSMITH_MAP = `fromJSON('${JSON.stringify(BLACKSMITH)}')`
 
-// The hosted runner upstream chose, as an expression operand.
-function hostedOperand(value) {
-  const wrapped = WRAPPED.exec(value)
-  const operand = wrapped ? wrapped[1] : value
-  if (NAMES_POOL.test(operand)) {
-    throw new Error(`the fallback names the pool: ${value}`)
-  }
-  // A matrix can hold macOS and Windows legs, and the pool is Linux only.
-  if (/\bmatrix\b/.test(operand)) {
-    throw new Error(`cannot wrap a matrix runner: ${value}`)
-  }
-  if (wrapped) {
-    return wrapped[1]
+// Upstream's runner as an expression operand: a quoted label, or its expression in brackets.
+function upstreamOperand(value) {
+  if (NAMES_POOL.test(value)) {
+    throw new Error(`upstream's runner names the pool: ${value}`)
   }
   const expression = /^\$\{\{\s*(.+?)\s*\}\}$/.exec(value)
   if (expression) {
@@ -70,18 +113,72 @@ function hostedOperand(value) {
   return `'${value}'`
 }
 
-function upstreamRunsOn(value) {
-  const operand = WRAPPED.exec(value)[1]
-  const label = /^'([^']+)'$/.exec(operand)
-  return label ? label[1] : `\${{ ${operand.slice(1, -1)} }}`
+const labelOf = (operand) => /^'([^']+)'$/.exec(operand)?.[1]
+
+// The Blacksmith runner for upstream's, or null when a fixed label has none.
+function blacksmithOperand(operand) {
+  const label = labelOf(operand)
+  if (label) {
+    return BLACKSMITH[label] ? `'${BLACKSMITH[label]}'` : null
+  }
+  return `(${BLACKSMITH_MAP}[${operand}] || ${operand})`
 }
 
-export function poolRunsOn(key, upstreamValue) {
-  return `\${{ ${poolCondition(key)} && '${POOL_LABEL}' || ${hostedOperand(upstreamValue)} }}`
+// The fork's line for one job, or upstream's own when nothing moves it.
+export function forkRunsOn(file, job, upstreamValue) {
+  const operand = upstreamOperand(upstreamValue)
+  const pool = (POOL_JOBS[file] ?? []).includes(job)
+  // A matrix can hold macOS and Windows legs, and the pool is Linux only.
+  if (pool && !labelOf(operand) && /\bmatrix\b/.test(operand)) {
+    throw new Error(`${file}: job ${job} takes its runner from a matrix and cannot use the pool`)
+  }
+  const hosted = GITHUB_ONLY[file]?.[job] ? null : blacksmithOperand(operand)
+  const choices = []
+  if (pool) {
+    choices.push(`${poolCondition(poolJobKey(file, job))} && '${POOL_LABEL}'`)
+  }
+  if (hosted) {
+    choices.push(`${BLACKSMITH_ON} && ${hosted}`)
+  }
+  if (choices.length === 0) {
+    return upstreamValue
+  }
+  return `\${{ ${IN_FORK} && (${choices.join(' || ')}) || ${operand} }}`
 }
 
-// Rewrites the `runs-on` line of each listed job and of none other.
-export function applyPoolJobs(file, source) {
+const PREFIX = `\${{ ${IN_FORK} && (`
+
+// Upstream's value behind one of the fork's lines; any other value is upstream's already.
+// Why try each split: the line is rebuilt from the candidate, so only an exact one is taken.
+export function upstreamRunsOn(file, job, value) {
+  if (!value.startsWith(PREFIX)) {
+    return value
+  }
+  for (let at = value.indexOf(') || '); at !== -1; at = value.indexOf(') || ', at + 1)) {
+    const operand = value.slice(at + 5, -3)
+    const label = labelOf(operand)
+    const candidate = label ?? `\${{ ${operand.slice(1, -1)} }}`
+    if (label || /^\(.*\)$/.test(operand)) {
+      try {
+        if (forkRunsOn(file, job, candidate) === value) {
+          return candidate
+        }
+      } catch {
+        // Not this split.
+      }
+    }
+  }
+  // A line written for an older list: upstream's operand is still its last term.
+  const stale = /\) \|\| ('[A-Za-z0-9._-]+') \}\}$/.exec(value)
+  if (stale) {
+    return labelOf(stale[1])
+  }
+  throw new Error(`${file}: cannot read upstream's runner for job ${job} from: ${value}`)
+}
+
+// Rewrites the `runs-on` line of every job in a moved file, and of none other.
+export function applyRunners(file, source) {
+  const moved = MOVED_FILES.includes(file)
   const lines = source.split('\n')
   const pending = new Set(POOL_JOBS[file] ?? [])
   let job = null
@@ -95,12 +192,9 @@ export function applyPoolJobs(file, source) {
     if (!runsOn) {
       continue
     }
-    if (pending.delete(job)) {
-      lines[index] = runsOn[1] + poolRunsOn(poolJobKey(file, job), runsOn[2])
-    } else if (WRAPPED.test(runsOn[2])) {
-      // A job taken off the list gets upstream's line back.
-      lines[index] = runsOn[1] + upstreamRunsOn(runsOn[2])
-    }
+    const upstream = upstreamRunsOn(file, job, runsOn[2])
+    pending.delete(job)
+    lines[index] = runsOn[1] + (moved ? forkRunsOn(file, job, upstream) : upstream)
   }
   if (pending.size > 0) {
     throw new Error(`${file}: no runs-on line for job(s) ${[...pending].join(', ')}`)
@@ -127,12 +221,12 @@ const grantsWrite = (permissions) =>
 export function poolViolations(file, source) {
   const violations = []
   const listed = new Set(POOL_JOBS[file] ?? [])
-  if (listed.size > 0 && file !== 'pr.yml') {
-    violations.push(`${file}: only pr.yml may have pool jobs, or fork releases fail (orca#188)`)
+  if (listed.size > 0 && !MOVED_FILES.includes(file)) {
+    violations.push(`${file}: has pool jobs but is not in MOVED_FILES`)
   }
   try {
-    if (applyPoolJobs(file, source) !== source) {
-      violations.push(`${file}: a runs-on line does not match POOL_JOBS; run --write`)
+    if (applyRunners(file, source) !== source) {
+      violations.push(`${file}: a runs-on line is not the generated one; run --write`)
     }
   } catch (error) {
     violations.push(error.message)
@@ -170,7 +264,7 @@ function main(argv) {
     const url = new URL(file, WORKFLOW_DIRECTORY)
     let source = readFileSync(url, 'utf8')
     if (write) {
-      const next = applyPoolJobs(file, source)
+      const next = applyRunners(file, source)
       if (next !== source) {
         writeFileSync(url, next)
         source = next
