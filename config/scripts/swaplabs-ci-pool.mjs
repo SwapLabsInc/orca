@@ -29,7 +29,6 @@ export const POOL_JOBS = {
   'cloud-verify.yml': ['security', 'build', 'containers', 'test'],
   'dependency-security.yml': ['javascript'],
   'docs.yml': ['check'],
-  'e2e.yml': ['build', 'e2e', 'changed-e2e', 'changed-e2e-layout-oracle'],
   'mobile-native-fingerprint.yml': ['native-fingerprint'],
   'node-server-tests.yml': [
     'changes',
@@ -93,9 +92,10 @@ export const BLACKSMITH = {
 
 // One job's own answer for a label: another Blacksmith runner, or null to stay on GitHub's.
 export const JOB_RUNNERS = {
-  // Blacksmith's ARM image lacks the libraries Chromium and Electron load, and its bash prints a sudo hint.
+  // Blacksmith's ARM image lacks the libraries Chromium loads.
   'pr.yml': { preflight: { 'ubuntu-24.04-arm': 'blacksmith-4vcpu-ubuntu-2404' } },
-  'unit-tests.yml': { test: { 'ubuntu-24.04-arm': 'blacksmith-4vcpu-ubuntu-2404' } },
+  // Nine test files fail on Blacksmith's Linux images: bash prints a sudo hint there, and file swaps go unseen.
+  'unit-tests.yml': { test: { 'ubuntu-24.04-arm': null, 'ubuntu-24.04': null } },
   // Blacksmith's macOS image has a newer Rust, whose Clippy rejects upstream's code.
   'rust-native.yml': { rust: { 'macos-15': null } },
   // WSL does not start on Blacksmith's Windows runners.
