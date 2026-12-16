@@ -14,7 +14,8 @@ name: SwapLabs Fork Build
 #     is no Windows leg.
 #   - No tests, no lint, no e2e. Upstream PR CI already gated every commit the
 #     mirror carries; local changes are reviewed on their fork PR.
-#   - GitHub-hosted runners only. The fork has no third-party runner pool.
+#   - Blacksmith's runners, and GitHub's for Intel macOS (docs/reference/swaplabs-ci-pool.md).
+#     Never the self-hosted ones: these jobs hold secrets or a token that can write.
 #
 # Structure is the hourly workflow's: preflight → draft release → build legs
 # upload into the draft → verify manifests → flip live → prune. One difference:
@@ -400,6 +401,13 @@ jobs:
       # Fail here, not after a 20-minute build.
       - name: Verify the fork packaging identity
         run: node config/scripts/verify-swaplabs-packaging.mjs
+
+      # Why: Blacksmith's ARM image lacks the libraries Electron loads when the packager starts it.
+      - name: Install Electron's libraries
+        if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libnss3 libgbm1 libasound2t64
 
       # Why: upstream's Wayland clipboard image installs from mirrors.mit.edu alone, so an outage there fails both Linux legs.
       - name: Use Ubuntu's own archives when the build image's mirror is down

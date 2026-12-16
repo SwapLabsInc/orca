@@ -30,14 +30,8 @@ export const POOL_JOBS = {
   'dependency-security.yml': ['javascript'],
   'docs.yml': ['check'],
   'mobile-native-fingerprint.yml': ['native-fingerprint'],
-  'node-server-tests.yml': [
-    'changes',
-    'mobile_web_bundle',
-    'linux_glibc217_compat',
-    'desktop_template'
-  ],
+  'node-server-tests.yml': ['changes', 'mobile_web_bundle', 'linux_glibc217_compat'],
   'pr-description.yml': ['performance'],
-  'unit-plan.yml': ['plan'],
   'unit-selection-evidence.yml': ['selection_evidence']
 }
 
@@ -90,18 +84,19 @@ export const BLACKSMITH = {
   'macos-15': 'blacksmith-6vcpu-macos-15'
 }
 
-// One job's own answer for a label: another Blacksmith runner, or null to stay on GitHub's.
+// Where a job differs: another Blacksmith runner for a label, or null for GitHub's (null for
+// the whole job keeps every label there).
 export const JOB_RUNNERS = {
   // Blacksmith's ARM image lacks the libraries Chromium loads.
   'pr.yml': { preflight: { 'ubuntu-24.04-arm': 'blacksmith-4vcpu-ubuntu-2404' } },
   // Nine test files fail on Blacksmith's Linux images: bash prints a sudo hint there, and file swaps go unseen.
-  'unit-tests.yml': { test: { 'ubuntu-24.04-arm': null, 'ubuntu-24.04': null } },
+  'unit-tests.yml': { test: null },
   // Blacksmith's macOS image has a newer Rust, whose Clippy rejects upstream's code.
   'rust-native.yml': { rust: { 'macos-15': null } },
   // Its cleanup finds its folder still in use on Blacksmith's Windows runners (2 runs of 3).
   'pi-provider-runtime.yml': { runtime: { 'windows-latest': null } },
   // WSL does not start on Blacksmith's Windows runners.
-  'windows-wsl-e2e.yml': { 'wsl-terminal': { 'windows-2022': null } }
+  'windows-wsl-e2e.yml': { 'wsl-terminal': null }
 }
 
 export const poolJobKey = (file, job) => `${file.replace(/\.ya?ml$/, '')}-${job}`
@@ -122,7 +117,6 @@ export function poolCondition(key) {
 const NAMES_POOL = new RegExp(POOL_LABEL, 'i')
 const BLACKSMITH_ON = "vars.CI_BLACKSMITH_OFF != 'all'"
 
-// Upstream's runner as an expression operand: a quoted label, or its expression in brackets.
 function upstreamOperand(value) {
   if (NAMES_POOL.test(value)) {
     throw new Error(`upstream's runner names the pool: ${value}`)
@@ -132,17 +126,20 @@ function upstreamOperand(value) {
     return `(${expression[1]})`
   }
   if (!/^[A-Za-z0-9._-]+$/.test(value)) {
-    throw new Error(`cannot wrap runs-on value: ${value}`)
+    throw new Error(`cannot wrap this runs-on value: ${value}`)
   }
   return `'${value}'`
 }
 
 const labelOf = (operand) => /^'([^']+)'$/.exec(operand)?.[1]
 
-// The Blacksmith runner for upstream's, or null when a fixed label has none.
 function blacksmithOperand(file, job, operand) {
+  const own = JOB_RUNNERS[file]?.[job]
+  if (own === null) {
+    return null
+  }
   const runners = Object.fromEntries(
-    Object.entries({ ...BLACKSMITH, ...JOB_RUNNERS[file]?.[job] }).filter(([, runner]) => runner)
+    Object.entries({ ...BLACKSMITH, ...own }).filter(([, runner]) => runner)
   )
   const label = labelOf(operand)
   if (label) {
@@ -151,13 +148,15 @@ function blacksmithOperand(file, job, operand) {
   return `(fromJSON('${JSON.stringify(runners)}')[${operand}] || ${operand})`
 }
 
-// The fork's line for one job, or upstream's own when nothing moves it.
 export function forkRunsOn(file, job, upstreamValue) {
   const operand = upstreamOperand(upstreamValue)
   const pool = (POOL_JOBS[file] ?? []).includes(job)
-  // A matrix can hold macOS and Windows legs, and the pool is Linux only.
-  if (pool && !labelOf(operand) && /\bmatrix\b/.test(operand)) {
-    throw new Error(`${file}: job ${job} takes its runner from a matrix and cannot use the pool`)
+  // Why: the pool is Linux only, and a matrix can hold macOS and Windows legs.
+  if (
+    pool &&
+    !(labelOf(operand) ?? (/\bmatrix\b/.test(operand) ? '' : 'ubuntu')).startsWith('ubuntu')
+  ) {
+    throw new Error(`job ${job} cannot use the pool: its runner is ${upstreamValue}`)
   }
   const hosted = blacksmithOperand(file, job, operand)
   const choices = []
@@ -175,7 +174,6 @@ export function forkRunsOn(file, job, upstreamValue) {
 
 const PREFIX = `\${{ ${IN_FORK} && (`
 
-// Where the bracket opened at `open` closes, skipping quoted strings.
 function closingBracket(text, open) {
   let depth = 0
   let quoted = false
@@ -195,15 +193,14 @@ function closingBracket(text, open) {
   return -1
 }
 
-// Upstream's value behind one of the fork's lines; any other value is upstream's already.
-export function upstreamRunsOn(file, job, value) {
+export function upstreamRunsOn(job, value) {
   if (!value.startsWith(PREFIX)) {
     return value
   }
   const close = closingBracket(value, PREFIX.length - 1)
   const tail = close === -1 ? null : /^ \|\| (.+) \}\}$/.exec(value.slice(close + 1))
   if (!tail) {
-    throw new Error(`${file}: cannot read upstream's runner for job ${job} from: ${value}`)
+    throw new Error(`cannot read upstream's runner for job ${job} from: ${value}`)
   }
   return labelOf(tail[1]) ?? `\${{ ${tail[1].slice(1, -1)} }}`
 }
@@ -224,12 +221,12 @@ export function applyRunners(file, source) {
     if (!runsOn) {
       continue
     }
-    const upstream = upstreamRunsOn(file, job, runsOn[2])
+    const upstream = upstreamRunsOn(job, runsOn[2])
     pending.delete(job)
     lines[index] = runsOn[1] + (moved ? forkRunsOn(file, job, upstream) : upstream)
   }
   if (pending.size > 0) {
-    throw new Error(`${file}: no runs-on line for job(s) ${[...pending].join(', ')}`)
+    throw new Error(`no runs-on line for job(s) ${[...pending].join(', ')}`)
   }
   return lines.join('\n')
 }
@@ -253,15 +250,12 @@ const grantsWrite = (permissions) =>
 export function poolViolations(file, source) {
   const violations = []
   const listed = new Set(POOL_JOBS[file] ?? [])
-  if (listed.size > 0 && !MOVED_FILES.includes(file)) {
-    violations.push(`${file}: has pool jobs but is not in MOVED_FILES`)
-  }
   try {
     if (applyRunners(file, source) !== source) {
       violations.push(`${file}: a runs-on line is not the generated one; run --write`)
     }
   } catch (error) {
-    violations.push(error.message)
+    violations.push(`${file}: ${error.message}`)
   }
   const workflow = parse(source)
   for (const [job, definition] of Object.entries(workflow.jobs ?? {})) {
@@ -289,18 +283,67 @@ export function workflowFiles() {
   return readdirSync(WORKFLOW_DIRECTORY).filter((name) => /\.ya?ml$/.test(name))
 }
 
-function main(argv) {
-  const write = argv.includes('--write')
+const readWorkflow = (file) => readFileSync(new URL(file, WORKFLOW_DIRECTORY), 'utf8')
+
+// Why: an entry that upstream renamed away would stop applying in silence.
+export function listViolations() {
   const violations = []
+  const files = new Set(workflowFiles())
+  const runners = [
+    ...Object.values(BLACKSMITH),
+    ...Object.values(JOB_RUNNERS).flatMap(Object.values)
+  ]
+  if (NAMES_POOL.test(JSON.stringify(runners))) {
+    violations.push(
+      `BLACKSMITH or JOB_RUNNERS names ${POOL_LABEL}; only POOL_JOBS may send a job there`
+    )
+  }
+  for (const file of MOVED_FILES) {
+    if (!files.has(file)) {
+      violations.push(`${file}: in MOVED_FILES but not in .github/workflows`)
+    }
+  }
+  for (const file of new Set([...Object.keys(POOL_JOBS), ...Object.keys(JOB_RUNNERS)])) {
+    if (!MOVED_FILES.includes(file)) {
+      violations.push(`${file}: has jobs listed but is not in MOVED_FILES`)
+    }
+  }
+  for (const [file, jobs] of Object.entries(JOB_RUNNERS)) {
+    const workflow = files.has(file) ? parse(readWorkflow(file)) : { jobs: {} }
+    for (const [job, own] of Object.entries(jobs)) {
+      const definition = workflow.jobs[job]
+      if (!definition) {
+        violations.push(`${file}: JOB_RUNNERS names job ${job}, which is not there`)
+        continue
+      }
+      const upstream =
+        upstreamRunsOn(job, definition['runs-on']) + JSON.stringify(definition.strategy)
+      for (const label of Object.keys(own ?? {})) {
+        if (!upstream.includes(label)) {
+          violations.push(
+            `${file}: JOB_RUNNERS names ${label} for job ${job}, which does not use it`
+          )
+        }
+      }
+    }
+  }
+  return violations
+}
+
+function main(argv) {
+  const violations = listViolations()
   for (const file of workflowFiles()) {
-    const url = new URL(file, WORKFLOW_DIRECTORY)
-    let source = readFileSync(url, 'utf8')
-    if (write) {
-      const next = applyRunners(file, source)
-      if (next !== source) {
-        writeFileSync(url, next)
-        source = next
-        console.log(`rewrote ${file}`)
+    let source = readWorkflow(file)
+    if (argv.includes('--write')) {
+      try {
+        const next = applyRunners(file, source)
+        if (next !== source) {
+          writeFileSync(new URL(file, WORKFLOW_DIRECTORY), next)
+          source = next
+          console.log(`rewrote ${file}`)
+        }
+      } catch {
+        // Reported with the file's other violations below.
       }
     }
     violations.push(...poolViolations(file, source))

@@ -4,6 +4,7 @@ import {
   POOL_JOBS,
   WORKFLOW_DIRECTORY,
   applyRunners,
+  listViolations,
   poolViolations,
   workflowFiles
 } from './swaplabs-ci-pool.mjs'
@@ -14,7 +15,7 @@ describe('self-hosted pool jobs', () => {
     const violations = workflowFiles().flatMap((file) =>
       poolViolations(file, readFileSync(new URL(file, WORKFLOW_DIRECTORY), 'utf8'))
     )
-    expect(violations).toEqual([])
+    expect([...listViolations(), ...violations]).toEqual([])
   })
 
   it('refuses an unlisted job on the pool and a listed one that holds a secret or a write token', () => {

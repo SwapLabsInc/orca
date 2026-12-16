@@ -19,12 +19,11 @@ A job's key is its workflow file's name and its job id.
 | `dependency-security.yml`       | `javascript`                                                                                                                                                                                                                  |
 | `docs.yml`                      | `check`                                                                                                                                                                                                                       |
 | `mobile-native-fingerprint.yml` | `native-fingerprint`                                                                                                                                                                                                          |
-| `node-server-tests.yml`         | `changes`, `mobile_web_bundle`, `linux_glibc217_compat`, `desktop_template`                                                                                                                                                   |
+| `node-server-tests.yml`         | `changes`, `mobile_web_bundle`, `linux_glibc217_compat`                                                                                                                                                                       |
 | `pr-description.yml`            | `performance`                                                                                                                                                                                                                 |
-| `unit-plan.yml`                 | `plan`                                                                                                                                                                                                                        |
 | `unit-selection-evidence.yml`   | `selection_evidence`                                                                                                                                                                                                          |
 
-`managed_hook_node18`, `desktop_template` and `plan` did not run in the trial: nothing in it asks for them.
+All of them passed there, except `managed_hook_node18`, which did not come up in the trial: it only checks another job's result.
 
 ## Which runs get the pool
 
@@ -86,7 +85,7 @@ Read from the pool's own runs on 15 December 2026 (pull request 181).
 
 ## Blacksmith
 
-`BLACKSMITH` in the script maps each of GitHub's labels to Blacksmith's runner with the same number of cores. Blacksmith's only current Windows image is Server 2025, so it also stands in for `windows-2022`. Jobs that hold a secret or a token that can write, such as all of `swaplabs-build.yml`, go here and never to the pool.
+`BLACKSMITH` in the script maps each of GitHub's labels to the Blacksmith runner nearest in size. Blacksmith's Windows image is Server 2025, so it also stands in for `windows-2022`: no pull request here tests Server 2022 any more. Jobs that hold a secret or a token that can write, such as those of `swaplabs-build.yml`, go here and never to the pool.
 
 `JOB_RUNNERS` holds the exceptions. These Linux jobs failed on the pool and run on Blacksmith (x64 unless noted):
 
@@ -110,7 +109,7 @@ Read from the pool's own runs on 15 December 2026 (pull request 181).
 
 ## After an upstream sync
 
-Upstream owns the workflow files. When a sync conflicts in a `runs-on` line, take upstream's line, then:
+Upstream owns the workflow files. When a sync conflicts in a `runs-on` line, take upstream's line. After every sync, with a conflict or without, run this, because a job upstream added has no line of the fork's yet:
 
 ```sh
 node config/scripts/swaplabs-ci-pool.mjs --write
@@ -122,7 +121,7 @@ Without `--write` the script only checks, and `config/scripts/swaplabs-ci-pool.t
 - no unlisted job may write the pool's label, in any case. A label built by an expression or read from a variable is not seen, so never do that;
 - no pool job may use the `secrets` context, in its own lines or in the workflow's `env`, or hold a token that can write.
 
-A job whose runner comes from a matrix cannot be a pool job: its macOS and Windows legs would go there too. A job upstream renamed or removed fails the check until it leaves `POOL_JOBS`. A job upstream adds to a moved file goes to Blacksmith; a new workflow file stays on GitHub's runners until it joins `MOVED_FILES`.
+A job whose runner comes from a matrix cannot be a pool job: its macOS and Windows legs would go there too. A job or a label that upstream renamed or removed fails the check until it leaves `POOL_JOBS` or `JOB_RUNNERS`. A job upstream adds to a moved file goes to Blacksmith; a new workflow file stays on GitHub's runners until it joins `MOVED_FILES`.
 
 ## Adding or removing a job
 
