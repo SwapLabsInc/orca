@@ -63,13 +63,14 @@ export function evaluatePtyDeliveryHold(args: {
     return args.screenHold
   }
   const { ptyId, facts, state } = args
-  const composerRecognized =
+  // Only a composer read as empty ends the hold: the draft check below misses shapes this reader knows.
+  const composerSeenEmpty =
     readRecognizedAgentComposerDraftFromContext(
       state?.emulator.getCursorLineContext() ?? null,
       args.agent,
       args.agent === 'antigravity'
-    ) !== null
-  if (isUserTypingToPointerTarget(facts.readTypedInput(ptyId), composerRecognized, Date.now())) {
+    ) === ''
+  if (isUserTypingToPointerTarget(facts.readTypedInput(ptyId), composerSeenEmpty, Date.now())) {
     return 'draft'
   }
   if (isPtyActivelyTyping(facts, ptyId)) {
