@@ -8,21 +8,19 @@ Some pull request jobs of `SwapLabsInc/orca` run on the organisation's self-host
 
 A job's key is its workflow file's name and its job id.
 
-| Key                                          | Workflow                      | Job                                                 |
-| -------------------------------------------- | ----------------------------- | --------------------------------------------------- |
-| `pr-code_paths`                              | `pr.yml`                      | detect changes and check repository guards          |
-| `pr-preflight_quality`                       | `pr.yml`                      | code quality                                        |
-| `pr-typecheck`                               | `pr.yml`                      | typecheck                                           |
-| `pr-preflight_generated`                     | `pr.yml`                      | localization and generated files                    |
-| `pr-preflight_ratchets`                      | `pr.yml`                      | ratchets                                            |
-| `pr-xterm_patch_sync`                        | `pr.yml`                      | xterm patch sync                                    |
-| `pr-fish_test`                               | `pr.yml`                      | fish integration test                               |
-| `pr-mobile_web_app`                          | `pr.yml`                      | mobile web app bundle                               |
-| `pr-cross-version-wire`                      | `pr.yml`                      | cross-version wire compatibility                    |
-| `pr-dependency_isolation`                    | `pr.yml`                      | dependency isolation under the global virtual store |
-| `pr-verify`                                  | `pr.yml`                      | PR checks passed                                    |
-| `unit-selection-evidence-selection_evidence` | `unit-selection-evidence.yml` | selection_evidence                                  |
-| `pr-description-performance`                 | `pr-description.yml`          | Performance section                                 |
+| Key                       | Workflow | Job                                                 |
+| ------------------------- | -------- | --------------------------------------------------- |
+| `pr-code_paths`           | `pr.yml` | detect changes and check repository guards          |
+| `pr-preflight_quality`    | `pr.yml` | code quality                                        |
+| `pr-typecheck`            | `pr.yml` | typecheck                                           |
+| `pr-preflight_generated`  | `pr.yml` | localization and generated files                    |
+| `pr-preflight_ratchets`   | `pr.yml` | ratchets                                            |
+| `pr-xterm_patch_sync`     | `pr.yml` | xterm patch sync                                    |
+| `pr-fish_test`            | `pr.yml` | fish integration test                               |
+| `pr-mobile_web_app`       | `pr.yml` | mobile web app bundle                               |
+| `pr-cross-version-wire`   | `pr.yml` | cross-version wire compatibility                    |
+| `pr-dependency_isolation` | `pr.yml` | dependency isolation under the global virtual store |
+| `pr-verify`               | `pr.yml` | PR checks passed                                    |
 
 ## Which runs get the pool
 
