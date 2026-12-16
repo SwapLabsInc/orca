@@ -18,63 +18,46 @@ describe('self-hosted pool jobs', () => {
   })
 
   it('refuses an unlisted job on the pool and a listed one that holds a secret or a write token', () => {
-    const [job] = POOL_JOBS['pr-description.yml']
     const workflow = (extra) =>
       applyPoolJobs(
-        'pr-description.yml',
+        'pr.yml',
         [
           'permissions:',
           '  contents: read',
           'jobs:',
-          `  ${job}:`,
-          '    runs-on: ubuntu-slim',
+          ...POOL_JOBS['pr.yml'].flatMap((job) => [`  ${job}:`, '    runs-on: ubuntu-slim']),
           ...extra
         ].join('\n')
       )
-    expect(poolViolations('pr-description.yml', workflow([]))).toEqual([])
+    expect(poolViolations('pr.yml', workflow([]))).toEqual([])
     expect(
-      poolViolations(
-        'pr-description.yml',
-        workflow(['  other:', '    runs-on: swaplabs-ci-trusted'])
-      )
+      poolViolations('pr.yml', workflow(['  other:', '    runs-on: swaplabs-ci-trusted']))
     ).toHaveLength(1)
     expect(
-      poolViolations(
-        'pr-description.yml',
-        workflow(['    env:', '      TOKEN: ${{ secrets.TOKEN }}'])
-      )
+      poolViolations('pr.yml', workflow(['    env:', '      TOKEN: ${{ secrets.TOKEN }}']))
     ).toHaveLength(1)
     expect(
-      poolViolations('pr-description.yml', workflow(['    permissions:', '      contents: write']))
+      poolViolations('pr.yml', workflow(['    permissions:', '      contents: write']))
     ).toHaveLength(1)
     expect(
-      poolViolations(
-        'pr-description.yml',
-        workflow([]).replace(/&& 'swaplabs-ci-trusted'/, "&& 'x'")
-      )
+      poolViolations('pr.yml', workflow([]).replace(/&& 'swaplabs-ci-trusted'/, "&& 'x'"))
     ).not.toEqual([])
     // Runner labels and context names match whatever their case.
     expect(
-      poolViolations(
-        'pr-description.yml',
-        workflow(['  other:', '    runs-on: SwapLabs-CI-Trusted'])
-      )
+      poolViolations('pr.yml', workflow(['  other:', '    runs-on: SwapLabs-CI-Trusted']))
     ).toHaveLength(1)
     expect(
-      poolViolations('pr-description.yml', `env:\n  ALL: \${{ toJSON(Secrets) }}\n${workflow([])}`)
-    ).toHaveLength(1)
+      poolViolations('pr.yml', `env:\n  ALL: \${{ toJSON(Secrets) }}\n${workflow([])}`)
+    ).toHaveLength(11)
     expect(
       poolViolations(
-        'pr-description.yml',
+        'pr.yml',
         workflow(['    env:', "      AUTH: ${{ format('Bearer {0}', secrets.TOKEN) }}"])
       )
     ).toHaveLength(1)
     // A fallback that is the pool itself would take every run there, outside ones too.
     expect(
-      poolViolations(
-        'pr-description.yml',
-        workflow([]).replace("|| 'ubuntu-slim'", "|| 'swaplabs-ci-trusted'")
-      )
+      poolViolations('pr.yml', workflow([]).replace("|| 'ubuntu-slim'", "|| 'swaplabs-ci-trusted'"))
     ).toHaveLength(1)
   })
 })

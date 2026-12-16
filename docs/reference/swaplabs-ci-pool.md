@@ -8,21 +8,26 @@ Some pull request jobs of `SwapLabsInc/orca` run on the organisation's self-host
 
 A job's key is its workflow file's name and its job id.
 
-| Key                                          | Workflow                      | Job                                                 |
-| -------------------------------------------- | ----------------------------- | --------------------------------------------------- |
-| `pr-code_paths`                              | `pr.yml`                      | detect changes and check repository guards          |
-| `pr-preflight_quality`                       | `pr.yml`                      | code quality                                        |
-| `pr-typecheck`                               | `pr.yml`                      | typecheck                                           |
-| `pr-preflight_generated`                     | `pr.yml`                      | localization and generated files                    |
-| `pr-preflight_ratchets`                      | `pr.yml`                      | ratchets                                            |
-| `pr-xterm_patch_sync`                        | `pr.yml`                      | xterm patch sync                                    |
-| `pr-fish_test`                               | `pr.yml`                      | fish integration test                               |
-| `pr-mobile_web_app`                          | `pr.yml`                      | mobile web app bundle                               |
-| `pr-cross-version-wire`                      | `pr.yml`                      | cross-version wire compatibility                    |
-| `pr-dependency_isolation`                    | `pr.yml`                      | dependency isolation under the global virtual store |
-| `pr-verify`                                  | `pr.yml`                      | PR checks passed                                    |
-| `unit-selection-evidence-selection_evidence` | `unit-selection-evidence.yml` | selection_evidence                                  |
-| `pr-description-performance`                 | `pr-description.yml`          | Performance section                                 |
+| Key                       | Workflow | Job                                                 |
+| ------------------------- | -------- | --------------------------------------------------- |
+| `pr-code_paths`           | `pr.yml` | detect changes and check repository guards          |
+| `pr-preflight_quality`    | `pr.yml` | code quality                                        |
+| `pr-typecheck`            | `pr.yml` | typecheck                                           |
+| `pr-preflight_generated`  | `pr.yml` | localization and generated files                    |
+| `pr-preflight_ratchets`   | `pr.yml` | ratchets                                            |
+| `pr-xterm_patch_sync`     | `pr.yml` | xterm patch sync                                    |
+| `pr-fish_test`            | `pr.yml` | fish integration test                               |
+| `pr-mobile_web_app`       | `pr.yml` | mobile web app bundle                               |
+| `pr-cross-version-wire`   | `pr.yml` | cross-version wire compatibility                    |
+| `pr-dependency_isolation` | `pr.yml` | dependency isolation under the global virtual store |
+| `pr-verify`               | `pr.yml` | PR checks passed                                    |
+
+Only `pr.yml` has pool jobs, on purpose. GitHub lets the fork build create a release only after it has checked the commit's workflow files, and the more of them differ from `main`, the longer that takes, until it times out and refuses the release with a 403. Releases pass with two files that differ (`pr.yml` and the fork's own `swaplabs-build.yml`) and failed with four, after pull request 181. Until [issue 188](https://github.com/SwapLabsInc/orca/issues/188) is settled:
+
+- list no job of another workflow file (the script refuses it), and add no other workflow file to the fork;
+- expect the same 403 from a build made while `main` is ahead of `swaplabs/main`, because upstream's own workflow changes count too.
+
+`selection_evidence` (`unit-selection-evidence.yml`) and the Performance section (`pr-description.yml`) passed on the pool and went back to GitHub's runners for this reason alone.
 
 ## Which runs get the pool
 

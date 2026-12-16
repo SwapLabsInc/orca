@@ -10,6 +10,7 @@ export const POOL_REPOSITORY = 'SwapLabsInc/orca'
 export const WORKFLOW_DIRECTORY = new URL('../../.github/workflows/', import.meta.url)
 
 // A job's key is its workflow file's name and its id; CI_POOL_OFF names keys.
+// Why pr.yml only: more workflow files that differ from `main` time out GitHub's check on fork releases (orca#188).
 export const POOL_JOBS = {
   'pr.yml': [
     'code_paths',
@@ -23,9 +24,7 @@ export const POOL_JOBS = {
     'cross-version-wire',
     'dependency_isolation',
     'verify'
-  ],
-  'unit-selection-evidence.yml': ['selection_evidence'],
-  'pr-description.yml': ['performance']
+  ]
 }
 
 export const poolJobKey = (file, job) => `${file.replace(/\.ya?ml$/, '')}-${job}`
@@ -128,9 +127,12 @@ const grantsWrite = (permissions) =>
 export function poolViolations(file, source) {
   const violations = []
   const listed = new Set(POOL_JOBS[file] ?? [])
+  if (listed.size > 0 && file !== 'pr.yml') {
+    violations.push(`${file}: only pr.yml may have pool jobs, or fork releases fail (orca#188)`)
+  }
   try {
     if (applyPoolJobs(file, source) !== source) {
-      violations.push(`${file}: a listed job's runs-on is not the generated line; run --write`)
+      violations.push(`${file}: a runs-on line does not match POOL_JOBS; run --write`)
     }
   } catch (error) {
     violations.push(error.message)

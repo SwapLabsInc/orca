@@ -14,7 +14,7 @@ concurrency:
 jobs:
   performance:
     name: Performance section
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-description-performance,') && 'swaplabs-ci-trusted' || 'ubuntu-slim' }}
+    runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v6
