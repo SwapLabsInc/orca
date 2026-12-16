@@ -27,8 +27,7 @@ export const POOL_JOBS = {
     'managed_hook_node18'
   ],
   'cloud-verify.yml': ['security', 'build', 'containers', 'test'],
-  'computer-task-benchmark.yml': ['linux'],
-  'dependency-security.yml': ['javascript', 'rust'],
+  'dependency-security.yml': ['javascript'],
   'docs.yml': ['check'],
   'e2e.yml': ['build', 'e2e', 'changed-e2e', 'changed-e2e-layout-oracle'],
   'mobile-native-fingerprint.yml': ['native-fingerprint'],
@@ -92,8 +91,16 @@ export const BLACKSMITH = {
   'macos-15': 'blacksmith-6vcpu-macos-15'
 }
 
-// Jobs that failed on Blacksmith and keep upstream's runner, with the reason.
-export const GITHUB_ONLY = {}
+// One job's own answer for a label: another Blacksmith runner, or null to stay on GitHub's.
+export const JOB_RUNNERS = {
+  // Blacksmith's ARM image lacks the libraries Chromium and Electron load, and its bash prints a sudo hint.
+  'pr.yml': { preflight: { 'ubuntu-24.04-arm': 'blacksmith-4vcpu-ubuntu-2404' } },
+  'unit-tests.yml': { test: { 'ubuntu-24.04-arm': 'blacksmith-4vcpu-ubuntu-2404' } },
+  // Blacksmith's macOS image has a newer Rust, whose Clippy rejects upstream's code.
+  'rust-native.yml': { rust: { 'macos-15': null } },
+  // WSL does not start on Blacksmith's Windows runners.
+  'windows-wsl-e2e.yml': { 'wsl-terminal': { 'windows-2022': null } }
+}
 
 export const poolJobKey = (file, job) => `${file.replace(/\.ya?ml$/, '')}-${job}`
 
@@ -112,7 +119,6 @@ export function poolCondition(key) {
 
 const NAMES_POOL = new RegExp(POOL_LABEL, 'i')
 const BLACKSMITH_ON = "vars.CI_BLACKSMITH_OFF != 'all'"
-const BLACKSMITH_MAP = `fromJSON('${JSON.stringify(BLACKSMITH)}')`
 
 // Upstream's runner as an expression operand: a quoted label, or its expression in brackets.
 function upstreamOperand(value) {
@@ -132,12 +138,15 @@ function upstreamOperand(value) {
 const labelOf = (operand) => /^'([^']+)'$/.exec(operand)?.[1]
 
 // The Blacksmith runner for upstream's, or null when a fixed label has none.
-function blacksmithOperand(operand) {
+function blacksmithOperand(file, job, operand) {
+  const runners = Object.fromEntries(
+    Object.entries({ ...BLACKSMITH, ...JOB_RUNNERS[file]?.[job] }).filter(([, runner]) => runner)
+  )
   const label = labelOf(operand)
   if (label) {
-    return BLACKSMITH[label] ? `'${BLACKSMITH[label]}'` : null
+    return runners[label] ? `'${runners[label]}'` : null
   }
-  return `(${BLACKSMITH_MAP}[${operand}] || ${operand})`
+  return `(fromJSON('${JSON.stringify(runners)}')[${operand}] || ${operand})`
 }
 
 // The fork's line for one job, or upstream's own when nothing moves it.
@@ -148,7 +157,7 @@ export function forkRunsOn(file, job, upstreamValue) {
   if (pool && !labelOf(operand) && /\bmatrix\b/.test(operand)) {
     throw new Error(`${file}: job ${job} takes its runner from a matrix and cannot use the pool`)
   }
-  const hosted = GITHUB_ONLY[file]?.[job] ? null : blacksmithOperand(operand)
+  const hosted = blacksmithOperand(file, job, operand)
   const choices = []
   if (pool) {
     choices.push(`${poolCondition(poolJobKey(file, job))} && '${POOL_LABEL}'`)

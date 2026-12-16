@@ -200,7 +200,7 @@ jobs:
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.managed_hook_node18 == 'true'
     # Free hosted ARM: no job on the gate's critical path waits for preflight.
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404-arm') || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 180
     outputs:
       managed_hook_node18: ${{ steps.managed_hook_node18.outcome }}
