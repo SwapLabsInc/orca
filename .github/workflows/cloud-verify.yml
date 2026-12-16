@@ -33,7 +33,7 @@ jobs:
   security:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: Secret scan
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',cloud-verify-security,') && 'swaplabs-ci-trusted' || vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
@@ -83,7 +83,7 @@ jobs:
   # Compile without Postgres: no database access occurs here, avoiding ~13s service startup.
   build:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',cloud-verify-build,') && 'swaplabs-ci-trusted' || vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
@@ -119,7 +119,7 @@ jobs:
   containers:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: Container security (${{ matrix.app }})
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',cloud-verify-containers,') && 'swaplabs-ci-trusted' || vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -191,7 +191,7 @@ jobs:
   # Run tests beside build; pretest hooks compile their own workspace dependencies.
   test:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',cloud-verify-test,') && 'swaplabs-ci-trusted' || vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
     timeout-minutes: 180
     services:
       postgres:

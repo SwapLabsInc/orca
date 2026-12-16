@@ -23,8 +23,24 @@ export const POOL_JOBS = {
     'mobile_web_app',
     'cross-version-wire',
     'dependency_isolation',
-    'verify'
-  ]
+    'verify',
+    'managed_hook_node18'
+  ],
+  'cloud-verify.yml': ['security', 'build', 'containers', 'test'],
+  'computer-task-benchmark.yml': ['linux'],
+  'dependency-security.yml': ['javascript', 'rust'],
+  'docs.yml': ['check'],
+  'e2e.yml': ['build', 'e2e', 'changed-e2e', 'changed-e2e-layout-oracle'],
+  'mobile-native-fingerprint.yml': ['native-fingerprint'],
+  'node-server-tests.yml': [
+    'changes',
+    'mobile_web_bundle',
+    'linux_glibc217_compat',
+    'desktop_template'
+  ],
+  'pr-description.yml': ['performance'],
+  'unit-plan.yml': ['plan'],
+  'unit-selection-evidence.yml': ['selection_evidence']
 }
 
 // The workflow files whose jobs run in the fork: on its pull requests, on a push to
@@ -148,32 +164,37 @@ export function forkRunsOn(file, job, upstreamValue) {
 
 const PREFIX = `\${{ ${IN_FORK} && (`
 
+// Where the bracket opened at `open` closes, skipping quoted strings.
+function closingBracket(text, open) {
+  let depth = 0
+  let quoted = false
+  for (let index = open; index < text.length; index += 1) {
+    const char = text[index]
+    if (char === "'") {
+      quoted = !quoted
+    } else if (!quoted && char === '(') {
+      depth += 1
+    } else if (!quoted && char === ')') {
+      depth -= 1
+      if (depth === 0) {
+        return index
+      }
+    }
+  }
+  return -1
+}
+
 // Upstream's value behind one of the fork's lines; any other value is upstream's already.
-// Why try each split: the line is rebuilt from the candidate, so only an exact one is taken.
 export function upstreamRunsOn(file, job, value) {
   if (!value.startsWith(PREFIX)) {
     return value
   }
-  for (let at = value.indexOf(') || '); at !== -1; at = value.indexOf(') || ', at + 1)) {
-    const operand = value.slice(at + 5, -3)
-    const label = labelOf(operand)
-    const candidate = label ?? `\${{ ${operand.slice(1, -1)} }}`
-    if (label || /^\(.*\)$/.test(operand)) {
-      try {
-        if (forkRunsOn(file, job, candidate) === value) {
-          return candidate
-        }
-      } catch {
-        // Not this split.
-      }
-    }
+  const close = closingBracket(value, PREFIX.length - 1)
+  const tail = close === -1 ? null : /^ \|\| (.+) \}\}$/.exec(value.slice(close + 1))
+  if (!tail) {
+    throw new Error(`${file}: cannot read upstream's runner for job ${job} from: ${value}`)
   }
-  // A line written for an older list: upstream's operand is still its last term.
-  const stale = /\) \|\| ('[A-Za-z0-9._-]+') \}\}$/.exec(value)
-  if (stale) {
-    return labelOf(stale[1])
-  }
-  throw new Error(`${file}: cannot read upstream's runner for job ${job} from: ${value}`)
+  return labelOf(tail[1]) ?? `\${{ ${tail[1].slice(1, -1)} }}`
 }
 
 // Rewrites the `runs-on` line of every job in a moved file, and of none other.

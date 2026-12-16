@@ -48,7 +48,7 @@ describe('self-hosted pool jobs', () => {
     ).toHaveLength(2)
     expect(
       poolViolations('pr.yml', `env:\n  ALL: \${{ toJSON(Secrets) }}\n${workflow([])}`)
-    ).toHaveLength(11)
+    ).toHaveLength(12)
     expect(
       poolViolations(
         'pr.yml',
