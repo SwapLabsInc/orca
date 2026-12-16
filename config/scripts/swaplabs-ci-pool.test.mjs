@@ -63,6 +63,12 @@ describe('self-hosted pool jobs', () => {
     expect(
       poolViolations('pr-description.yml', `env:\n  ALL: \${{ toJSON(Secrets) }}\n${workflow([])}`)
     ).toHaveLength(1)
+    expect(
+      poolViolations(
+        'pr-description.yml',
+        workflow(['    env:', "      AUTH: ${{ format('Bearer {0}', secrets.TOKEN) }}"])
+      )
+    ).toHaveLength(1)
     // A fallback that is the pool itself would take every run there, outside ones too.
     expect(
       poolViolations(

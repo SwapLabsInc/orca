@@ -109,8 +109,14 @@ export function applyPoolJobs(file, source) {
   return lines.join('\n')
 }
 
-// Any use of the secrets context in an expression, whatever its case or form.
-const READS_SECRET = /\$\{\{[^}]*\bsecrets\b/i
+// Any string with an expression that mentions the secrets context, whatever its case or form.
+// Why the whole string: an expression can hold braces of its own, as in format('{0}', secrets.X).
+function readsSecret(value) {
+  if (typeof value === 'string') {
+    return /\bsecrets\s*[.[]/i.test(value) || (value.includes('${{') && /\bsecrets\b/i.test(value))
+  }
+  return value !== null && typeof value === 'object' && Object.values(value).some(readsSecret)
+}
 
 const grantsWrite = (permissions) =>
   permissions !== undefined &&
@@ -130,7 +136,6 @@ export function poolViolations(file, source) {
     violations.push(error.message)
   }
   const workflow = parse(source)
-  const sharedEnvironment = JSON.stringify(workflow.env ?? {})
   for (const [job, definition] of Object.entries(workflow.jobs ?? {})) {
     const text = JSON.stringify(definition)
     if (!listed.has(job)) {
@@ -139,11 +144,7 @@ export function poolViolations(file, source) {
       }
       continue
     }
-    if (
-      READS_SECRET.test(text) ||
-      READS_SECRET.test(sharedEnvironment) ||
-      definition.secrets !== undefined
-    ) {
+    if (readsSecret(definition) || readsSecret(workflow.env) || definition.secrets !== undefined) {
       violations.push(`${file}: pool job ${job} reads a secret`)
     }
     if (workflow.permissions === undefined || grantsWrite(workflow.permissions)) {
