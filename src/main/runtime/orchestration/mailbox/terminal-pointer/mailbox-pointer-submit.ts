@@ -13,7 +13,6 @@ import type {
   OrchestrationMailboxPointerState
 } from './mailbox-pointer-state'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import { hasTypedSincePointerWrite } from './mailbox-pointer-typing-hold'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
 
 const MAX_UNREADABLE_DEFERRED_RESUMES = 15
@@ -37,7 +36,6 @@ type PointerSubmitDependencies = {
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   isPtyAwaitingUserInput: (ptyId: string) => boolean
-  readTypedInputSerial: (ptyId: string) => number | null
   preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
   isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
   canResumeDeferredEnter?: (ptyId: string) => boolean
@@ -115,11 +113,11 @@ export function submitOrchestrationMailboxPointer(
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
-      const typedSinceWrite =
-        !input.resumedFromDeferral &&
+      const typedAfterPointer =
         deps.readTypedInputRevision !== undefined &&
         input.flight.typedInputRevisionAtWrite !== undefined &&
         deps.readTypedInputRevision(input.ptyId) !== input.flight.typedInputRevisionAtWrite
+      const typedSinceWrite = !input.resumedFromDeferral && typedAfterPointer
       const blockedBeforeEnter =
         typedSinceWrite ||
         (input.resumedFromDeferral && deps.canResumeDeferredEnter
@@ -141,15 +139,6 @@ export function submitOrchestrationMailboxPointer(
       if (!terminal || !sameMailbox) {
         clearAndRedrive = true
       } else if (
-        hasTypedSincePointerWrite(
-          deps.readTypedInputSerial(input.ptyId),
-          input.flight.typedInputSerialAtWrite
-        )
-      ) {
-        // Keys after the pointer text share its composer, so Enter would send the user's draft too;
-        // the pointer stays there for them to send or delete, and its mail stays for `check`.
-        leftToUser = true
-      } else if (
         (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
         blockedBeforeEnter
       ) {
@@ -170,6 +159,11 @@ export function submitOrchestrationMailboxPointer(
               return
             }
             deferEnter(nextUnreadableResumes)
+            return
+          }
+          if (composerState === 'unrecognized' && typedAfterPointer) {
+            // LOCAL (#69): Enter could send the user's text with the notice; leave both to them.
+            leftToUser = true
             return
           }
           if (composerState === 'missing') {

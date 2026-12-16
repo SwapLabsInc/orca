@@ -15,7 +15,6 @@ import {
   temporaryDirectories,
   TERMINAL_HANDLE
 } from './orchestration-mailbox-notification-test-harness'
-import { POINTER_UNSUBMITTED_DRAFT_HOLD_MS } from './mailbox-pointer-typing-hold'
 
 const FIXTURES_DIR = join(__dirname, '../../../__fixtures__')
 
@@ -252,8 +251,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     // Clearing the draft lets the recheck flush the queued notice cleanly.
     runtime.onPtyData(PTY_ID, composer(), 3)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
-    // LOCAL: the unsent key still holds the pointer for the fork's draft hold (#69).
-    await vi.advanceTimersByTimeAsync(POINTER_UNSUBMITTED_DRAFT_HOLD_MS + 10_000)
+    await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
     expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
   } finally {
@@ -466,8 +464,7 @@ it('preserves reserved mail across delayed rechecks after a draft clears', async
       // Clear the draft and let only the delayed recheck fire — reserved question must stay held.
       runtime.onPtyData(PTY_ID, composer('>', '? for shortcuts', title), 2)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
-      // LOCAL: the unsent key still holds the pointer for the fork's draft hold (#69).
-      await vi.advanceTimersByTimeAsync(POINTER_UNSUBMITTED_DRAFT_HOLD_MS + 10_000)
+      await vi.advanceTimersByTimeAsync(10_000)
 
       expect(db.getMessageById(status.id)?.delivered_at).toEqual(expect.any(String))
       expect(db.getMessageById(reserved.id)).toMatchObject({ read: 0, delivered_at: null })

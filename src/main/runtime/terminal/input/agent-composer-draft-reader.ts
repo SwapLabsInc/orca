@@ -23,7 +23,8 @@ import {
 } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 
-export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable'
+// LOCAL (#69): 'unrecognized' is a composer no reader knows; Enter is blind there, so typed keys veto it.
+export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable' | 'unrecognized'
 
 const MAX_COMPOSER_FOOTER_LINES = 12
 const OPENCODE_BOX_GUTTER = '┃'
@@ -230,7 +231,7 @@ export function verifyDeferredPointerOnProviderScreen(
   if (agent === 'claude' || agent === 'codex' || agent === 'dsh') {
     return isHeldAgentPromptDraft(screen.draft, pointer, 0) ? 'matched' : 'missing'
   }
-  return 'matched'
+  return 'unrecognized'
 }
 
 /** True when a provider snapshot (without a live whole-screen model) shows a user draft in the composer. */
