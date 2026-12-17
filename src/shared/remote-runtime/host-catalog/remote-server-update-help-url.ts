@@ -51,3 +51,7 @@ export function readRemoteServerUpdateSupport(
       : null
   return valid === null ? rest : { ...rest, helpUrl: valid }
 }
+
+export function getManualUpdateHelpUrl(support: RemoteServerUpdateSupport | null): string | null {
+  return support?.reason === 'manual-service-update-required' ? (support.helpUrl ?? null) : null
+}

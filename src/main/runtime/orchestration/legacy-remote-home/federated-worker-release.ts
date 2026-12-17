@@ -119,6 +119,11 @@ export async function releaseFederatedWorker(
   }
 ): Promise<WorkerReleaseReceipt & { remoteOutput?: unknown }> {
   const cache = getOrchestrationPeerCapabilityCache(args.runtime)
+  const homeWorker = args.runtime.getOrchestrationDb().getWorkerDispatch(args.dispatchId)
+  const homeSettledState =
+    homeWorker?.state === 'abandoned' || homeWorker?.state === 'stopped'
+      ? homeWorker.state
+      : undefined
   // Require advertised durable pre-close archives; method_not_found alone cannot promise that safety.
   const capability = await resolveExecutionHostCapability(
     args,
@@ -142,7 +147,9 @@ export async function releaseFederatedWorker(
       await args.runtime.callOrchestrationWorkerServer(
         args.server.environmentId,
         'orchestration.federationRelease',
-        { dispatchId: args.dispatchId },
+        homeSettledState
+          ? { dispatchId: args.dispatchId, homeSettledState }
+          : { dispatchId: args.dispatchId },
         FEDERATED_RELEASE_TIMEOUT_MS,
         { orchestrationRequestId: args.requestId },
         { expectedEnvironmentPairingRevision: args.server.pairingRevision }

@@ -20,7 +20,8 @@ import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
-  FederationReadParams
+  FederationReadParams,
+  FederationReleaseParams
 } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-control-params'
 
 export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
@@ -72,7 +73,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
-    params: FederationDispatchParams,
+    params: FederationReleaseParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
         runtime,
@@ -82,7 +83,12 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       // Before observation, so the release judges the terminal the closing turn left behind.
       await awaitFederatedClosingTurn(runtime, params.dispatchId, attachment)
       const observation = await inspectRemoteAttachment(runtime, params.dispatchId)
-      return releaseRemoteAttachment({ runtime, attachment, observation })
+      return releaseRemoteAttachment({
+        runtime,
+        attachment,
+        observation,
+        homeSettledState: params.homeSettledState
+      })
     }
   }),
   defineOrchestrationMethod({

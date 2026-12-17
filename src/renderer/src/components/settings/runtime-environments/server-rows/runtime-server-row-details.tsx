@@ -11,10 +11,8 @@ import {
   getRuntimeCapabilitiesSummary,
   type RuntimeHostDetails
 } from '../catalog/runtime-environment-host-details'
-import {
-  getRemoteServerManualUpdateHelp,
-  RemoteServerManualUpdateHelpLink
-} from '../updates/RemoteServerUpdateStatus'
+import { getRemoteServerManualUpdateHelp } from '../updates/RemoteServerUpdateStatus'
+import { RemoteServerManualUpdateHelpLink } from '../updates/RemoteServerManualUpdateHelpLink'
 
 type RuntimeServerRowDetailsProps = {
   endpoint: string | null
