@@ -4,9 +4,9 @@ import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
 } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { getManualUpdateHelpUrl } from '../../../../../../shared/remote-runtime/host-catalog/remote-server-update-help-url'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
@@ -112,18 +112,11 @@ export function isOldOrcadManualUpdate(entry: RemoteServerUpdateEntry): boolean 
   )
 }
 
-function getRemoteServerManualUpdateHelpUrl(entry: RemoteServerUpdateEntry): string | null {
-  if (entry.support?.reason !== 'manual-service-update-required') {
-    return null
-  }
-  return entry.support.helpUrl ?? null
-}
-
 export function getRemoteServerManualUpdateHelp(
   entry: RemoteServerUpdateEntry,
   t: Translate = translate
 ): string {
-  if (getRemoteServerManualUpdateHelpUrl(entry)) {
+  if (getManualUpdateHelpUrl(entry.support)) {
     return swapLabsString(t, 'serverUpdateManagedByDeployment')
   }
   if (entry.managedOverSsh) {
@@ -189,32 +182,5 @@ export function getRemoteServerManualUpdateHelp(
   return t(
     'auto.components.settings.RemoteServerUpdateStatus.legacyHelp',
     'Update Orca on the server host.'
-  )
-}
-
-/** Trails the manual-update help text; renders nothing for a host that published no link. */
-export function RemoteServerManualUpdateHelpLink({
-  entry
-}: {
-  entry: RemoteServerUpdateEntry
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const helpUrl = getRemoteServerManualUpdateHelpUrl(entry)
-  if (!helpUrl) {
-    return null
-  }
-  return (
-    <>
-      {' '}
-      <Button
-        type="button"
-        variant="link"
-        size="xs"
-        className="h-auto align-baseline"
-        onClick={() => void window.api.shell.openUrl(helpUrl)}
-      >
-        {swapLabsString(t, 'serverUpdateHowToUpdate')}
-      </Button>
-    </>
   )
 }

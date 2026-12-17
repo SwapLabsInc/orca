@@ -18,11 +18,11 @@ async function awaitWorkerClosingTurn(
   runtime: ClosingTurnRuntime,
   terminalHandle: string
 ): Promise<void> {
-  // Why: a bare shell never reports agent idle, so waiting on it would only add the full bound.
-  if (!(await runtime.isTerminalRunningAgent(terminalHandle).catch(() => false))) {
-    return
-  }
   try {
+    // Why: a bare shell never reports agent idle, so waiting on it would only add the full bound.
+    if (!(await runtime.isTerminalRunningAgent(terminalHandle))) {
+      return
+    }
     await runtime.waitForTerminal(terminalHandle, {
       condition: 'tui-idle',
       timeoutMs: WORKER_RELEASE_CLOSING_TURN_TIMEOUT_MS

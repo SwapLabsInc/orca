@@ -323,7 +323,7 @@ export type PtyTransport = {
 }
 
 export type IpcPtyTransportOptions = {
-  getCellSize?: () => PtyCellSize | undefined
+  getCellSize?: (mode?: 'peek') => PtyCellSize | undefined
   /** Renderer-local observation before admission; never controls dispatch. */
   onDrivingInputAttempt?: (ptyId: string | null) => void
   cwd?: string
