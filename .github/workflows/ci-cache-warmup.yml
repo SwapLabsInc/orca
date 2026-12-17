@@ -70,7 +70,7 @@ jobs:
     concurrency:
       group: ci-cache-warmup-linux-x64-ubuntu-24.04-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name != 'schedule' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       ORCA_BACKGROUND_LAUNCH: '1'

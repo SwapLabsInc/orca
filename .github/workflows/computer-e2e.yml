@@ -73,7 +73,7 @@ jobs:
       matrix:
         # Use windows-2022 to hit the ci-cache-warmup seeded Windows native caches.
         os: [ubuntu-22.04, windows-2022]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && (fromJSON('{"ubuntu-slim":"blacksmith-2vcpu-ubuntu-2404","ubuntu-latest":"blacksmith-4vcpu-ubuntu-2404","ubuntu-24.04":"blacksmith-4vcpu-ubuntu-2404","ubuntu-22.04":"blacksmith-4vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-4vcpu-ubuntu-2404-arm","windows-latest":"blacksmith-4vcpu-windows-2025","windows-2025":"blacksmith-4vcpu-windows-2025","windows-2022":"blacksmith-4vcpu-windows-2025","macos-latest":"blacksmith-6vcpu-macos-15","macos-15":"blacksmith-6vcpu-macos-15"}')[(matrix.os)] || (matrix.os))) || (matrix.os) }}
     timeout-minutes: 180
     steps:
       - name: Parallelize Windows checkout
@@ -107,7 +107,7 @@ jobs:
         run: node config/scripts/diagnostics/runtime-lifecycle/windows-daemon-workspace-close-repro.mjs
   linux:
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-22.04
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2204') || 'ubuntu-22.04' }}
     timeout-minutes: 180
     env:
       ORCA_COMPUTER_E2E: '1'
@@ -131,7 +131,7 @@ jobs:
 
   windows:
     if: github.event_name != 'pull_request'
-    runs-on: windows-2022
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-windows-2025') || 'windows-2022' }}
     timeout-minutes: 180
     env:
       ORCA_COMPUTER_E2E: '1'

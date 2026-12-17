@@ -25,11 +25,15 @@ a sync that changed nothing costs a few seconds.
 
 Legs:
 
-| Leg                                                   | Runner                       | Required    | Signing                                                                                                                                   |
-| ----------------------------------------------------- | ---------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux x64 (AppImage, deb, rpm)                        | `ubuntu-latest`              | yes         | n/a                                                                                                                                       |
-| Linux arm64 (AppImage, deb, rpm)                      | `ubuntu-24.04-arm`           | yes         | n/a                                                                                                                                       |
-| macOS x64 + arm64 (DMG, update zip + signed manifest) | `macos-15-intel`, `macos-15` | best-effort | SwapLabs self-signed certificate, not notarized; ad-hoc and download-only when the [signing material](#macos-signing-material) is missing |
+| Leg                                                   | Runner                                             | Required    | Signing                                                                                                                                   |
+| ----------------------------------------------------- | -------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux x64 (AppImage, deb, rpm)                        | Blacksmith, Ubuntu 24.04                           | yes         | n/a                                                                                                                                       |
+| Linux arm64 (AppImage, deb, rpm)                      | Blacksmith, Ubuntu 24.04 ARM                       | yes         | n/a                                                                                                                                       |
+| macOS x64 + arm64 (DMG, update zip + signed manifest) | x64: `macos-15-intel`; arm64: Blacksmith, macOS 15 | best-effort | SwapLabs self-signed certificate, not notarized; ad-hoc and download-only when the [signing material](#macos-signing-material) is missing |
+
+The runners come from [`swaplabs-ci-pool.md`](./swaplabs-ci-pool.md): Blacksmith's, and GitHub's for Intel
+macOS, which Blacksmith does not have. The macOS signing secrets are therefore
+present on a Blacksmith machine during the arm64 leg.
 
 There is no Windows leg. macOS builds carry no Apple signature, so Gatekeeper
 prompts on the first launch of a DMG install either way. Nothing runs tests;
@@ -441,7 +445,7 @@ None of this has run on the fork yet; these were not verifiable from a checkout:
 
 - Actions must be enabled on `SwapLabsInc/orca`, with workflow permissions set to
   read and write so `GITHUB_TOKEN` can create releases.
-- The org must be able to allocate `ubuntu-24.04-arm` and `macos-15` hosted runners.
+- The org must be able to allocate Blacksmith runners and GitHub's `macos-15-intel`.
 - The keychain import, trust and `codesign` behaviour of the mac leg ran on
   `macos-15` from 2026-09-28: `sudo security add-trusted-cert -d` makes the
   self-signed identity "valid" headlessly, and the manifest step (which refuses a

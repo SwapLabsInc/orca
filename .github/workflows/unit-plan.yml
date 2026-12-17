@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   plan:
-    runs-on: ${{ inputs.defer_shadow && 'ubuntu-slim' || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && (fromJSON('{"ubuntu-slim":"blacksmith-2vcpu-ubuntu-2404","ubuntu-latest":"blacksmith-4vcpu-ubuntu-2404","ubuntu-24.04":"blacksmith-4vcpu-ubuntu-2404","ubuntu-22.04":"blacksmith-4vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-4vcpu-ubuntu-2404-arm","windows-latest":"blacksmith-4vcpu-windows-2025","windows-2025":"blacksmith-4vcpu-windows-2025","windows-2022":"blacksmith-4vcpu-windows-2025","macos-latest":"blacksmith-6vcpu-macos-15","macos-15":"blacksmith-6vcpu-macos-15"}')[(inputs.defer_shadow && 'ubuntu-slim' || 'ubuntu-24.04')] || (inputs.defer_shadow && 'ubuntu-slim' || 'ubuntu-24.04'))) || (inputs.defer_shadow && 'ubuntu-slim' || 'ubuntu-24.04') }}
     timeout-minutes: 5
     env:
       DEFER_SHADOW: ${{ inputs.defer_shadow }}

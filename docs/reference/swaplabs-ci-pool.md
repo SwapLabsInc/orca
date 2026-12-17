@@ -1,37 +1,33 @@
-# CI on the self-hosted runners (SwapLabs fork)
+# CI runners (SwapLabs fork)
 
-Some pull request jobs of `SwapLabsInc/orca` run on the organisation's self-hosted runners (label and runner group `swaplabs-ci-trusted`). Every other job runs on GitHub's runners, as upstream's workflows say.
+The fork's CI jobs run off GitHub's runners where they can. Each job takes the first of these that works for it:
 
-`config/scripts/swaplabs-ci-pool.mjs` holds the list (`POOL_JOBS`) and writes the one `runs-on` line each listed job carries. Nothing else in the workflow files differs from upstream for this.
+1. the organisation's self-hosted runners (label and runner group `swaplabs-ci-trusted`, "the pool"), for trusted Linux jobs that hold no secret and no token that can write;
+2. [Blacksmith](https://docs.blacksmith.sh/blacksmith-runners/overview), for everything else;
+3. GitHub's runner, as upstream's workflow says, for what neither can run.
 
-## What runs there
+`config/scripts/swaplabs-ci-pool.mjs` holds the lists and writes the one `runs-on` line of every job in the workflow files that run in the fork (`MOVED_FILES`). Upstream's runner stays in the line as the last choice. Nothing else in the workflow files differs from upstream for this.
+
+## What runs on the pool
 
 A job's key is its workflow file's name and its job id.
 
-| Key                       | Workflow | Job                                                 |
-| ------------------------- | -------- | --------------------------------------------------- |
-| `pr-code_paths`           | `pr.yml` | detect changes and check repository guards          |
-| `pr-preflight_quality`    | `pr.yml` | code quality                                        |
-| `pr-typecheck`            | `pr.yml` | typecheck                                           |
-| `pr-preflight_generated`  | `pr.yml` | localization and generated files                    |
-| `pr-preflight_ratchets`   | `pr.yml` | ratchets                                            |
-| `pr-xterm_patch_sync`     | `pr.yml` | xterm patch sync                                    |
-| `pr-fish_test`            | `pr.yml` | fish integration test                               |
-| `pr-mobile_web_app`       | `pr.yml` | mobile web app bundle                               |
-| `pr-cross-version-wire`   | `pr.yml` | cross-version wire compatibility                    |
-| `pr-dependency_isolation` | `pr.yml` | dependency isolation under the global virtual store |
-| `pr-verify`               | `pr.yml` | PR checks passed                                    |
+| Workflow                        | Job ids                                                                                                                                                                                                                       |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pr.yml`                        | `code_paths`, `preflight_quality`, `typecheck`, `preflight_generated`, `preflight_ratchets`, `xterm_patch_sync`, `fish_test`, `mobile_web_app`, `cross-version-wire`, `dependency_isolation`, `verify`, `managed_hook_node18` |
+| `cloud-verify.yml`              | `security`, `build`, `containers`, `test`                                                                                                                                                                                     |
+| `dependency-security.yml`       | `javascript`                                                                                                                                                                                                                  |
+| `docs.yml`                      | `check`                                                                                                                                                                                                                       |
+| `mobile-native-fingerprint.yml` | `native-fingerprint`                                                                                                                                                                                                          |
+| `node-server-tests.yml`         | `changes`, `mobile_web_bundle`, `linux_glibc217_compat`                                                                                                                                                                       |
+| `pr-description.yml`            | `performance`                                                                                                                                                                                                                 |
+| `unit-selection-evidence.yml`   | `selection_evidence`                                                                                                                                                                                                          |
 
-Only `pr.yml` has pool jobs, on purpose. GitHub lets the fork build create a release only after it has checked the commit's workflow files, and the more of them differ from `main`, the longer that takes, until it times out and refuses the release with a 403. Releases pass with two files that differ (`pr.yml` and the fork's own `swaplabs-build.yml`) and failed with four, after pull request 181. Until [issue 188](https://github.com/SwapLabsInc/orca/issues/188) is settled:
-
-- list no job of another workflow file (the script refuses it), and add no other workflow file to the fork;
-- expect the same 403 from a build made while `main` is ahead of `swaplabs/main`, because upstream's own workflow changes count too.
-
-`selection_evidence` (`unit-selection-evidence.yml`) and the Performance section (`pr-description.yml`) passed on the pool and went back to GitHub's runners for this reason alone.
+All of them passed there, except `managed_hook_node18`, which did not come up in the trial: it only checks another job's result.
 
 ## Which runs get the pool
 
-A listed job runs on the pool only when all of these hold. Otherwise it runs on the GitHub runner upstream chose.
+A listed job runs on the pool only when all of these hold. Otherwise it runs on Blacksmith.
 
 - The repository is `SwapLabsInc/orca`.
 - A person caused the event (an account of type `User`), not an app.
@@ -51,28 +47,32 @@ Why a list: GitHub's own answer (`author_association`) calls a member whose memb
 
 ## Sending a job back
 
-The variable `CI_POOL_OFF` sends jobs back to GitHub's runners with no commit. Its value is `all`, or a list of keys with commas and no spaces. It can be a repository or an organisation variable; the repository's wins.
+Two variables move jobs with no commit. Each can be a repository or an organisation variable; the repository's wins.
+
+- `CI_POOL_OFF` sends pool jobs to Blacksmith. Its value is `all`, or a list of keys with commas and no spaces.
+- `CI_BLACKSMITH_OFF` set to `all` sends every Blacksmith job to GitHub's runners, for an outage or a spending limit there.
 
 ```sh
 gh variable set CI_POOL_OFF --repo SwapLabsInc/orca --body pr-typecheck,pr-fish_test
-gh variable set CI_POOL_OFF --repo SwapLabsInc/orca --body all
+gh variable set CI_BLACKSMITH_OFF --repo SwapLabsInc/orca --body all
 gh variable delete CI_POOL_OFF --repo SwapLabsInc/orca
 ```
 
-A job reads the variable when its run starts. A job already waiting for a pool runner keeps waiting, and GitHub gives up on it after 24 hours: cancel the run and re-run it.
+A job reads the variables when its run starts. A job already waiting for a runner keeps waiting, and GitHub gives up on it after 24 hours: cancel the run and re-run it.
 
 ## Pull requests from outside the organisation
 
-The pool is for the organisation's own code. This repository is public, so anyone can open a pull request, and a pull request runs its own copy of the workflow files: it can write `runs-on: swaplabs-ci-trusted` itself, whatever the lines here say.
+The pool is for the organisation's own code, and a pull request runs its own copy of the workflow files: it can write `runs-on: swaplabs-ci-trusted` itself, whatever the lines here say. This repository is public, so three things keep a stranger's code off the pool:
 
-Anyone can also open a pull request between two branches that already exist here. Its code is ours, but its author is not on the list, so such a run goes to GitHub's runners.
+- **Only collaborators can open a pull request** (`pull_request_creation_policy` is `collaborators_only`, set on 16 December 2026).
+- **The repository setting** "Require approval for all external contributors" (Settings, Actions, General; set on 15 December 2026) holds any run a stranger still causes until a maintainer approves it. Do not approve one that changes a file under `.github/workflows/`.
+- **`CI_POOL_AUTHORS`**: a pull request by anyone who is not on the list goes to Blacksmith.
 
-Two things keep a fork's code off the pool:
+```sh
+gh api repos/SwapLabsInc/orca --jq .pull_request_creation_policy
+```
 
-- **The repository setting** "Require approval for all external contributors" (Settings, Actions, General; set on 15 December 2026). A run caused by anyone who is not a member of the organisation or a collaborator waits until a maintainer approves it.
-- **The rule for whoever approves.** Approve a run only when the pull request changes no file under `.github/workflows/`. Then the lines here apply, and the run goes to GitHub's runners. If it changes a workflow file, do not approve: review the change and bring it in on a branch of this repository.
-
-Do not loosen the setting while the runner group admits this repository.
+Do not loosen the first two while the runner group admits this repository.
 
 ## What differs on the pool
 
@@ -83,24 +83,33 @@ Read from the pool's own runs on 15 December 2026 (pull request 181).
 - A job sees every core of a host that other jobs share.
 - `/dev/shm` is 64 MB, and there is no `/dev/fuse`.
 
+## Blacksmith
+
+`BLACKSMITH` in the script maps each of GitHub's labels to the Blacksmith runner nearest in size. Blacksmith's Windows image is Server 2025, so it also stands in for `windows-2022`: no pull request here tests Server 2022 any more. Jobs that hold a secret or a token that can write, such as those of `swaplabs-build.yml`, go here and never to the pool.
+
+`JOB_RUNNERS` holds the exceptions. These Linux jobs failed on the pool and run on Blacksmith (x64 unless noted):
+
+| Job                                                         | Why not the pool                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------ |
+| static analysis (`pr.yml` `preflight`)                      | Chromium's libraries are missing                       |
+| package (`pr.yml`), e2e (`e2e.yml`), task benchmark         | Electron's libraries and `xvfb-run` are missing        |
+| orcad terminal smoke (`pr.yml`, ARM), Rust dependency check | no `cargo`                                             |
+| Mobile verify (`mobile.yml`, ARM)                           | CocoaPods refuses to run as root, and `rpc:diff` fails |
+
 ## What stays on GitHub's runners
 
-Each of these was tried on the pool and failed, or was not reached. Move one only after it passes there.
-
-| Job                                                  | Why                                                                                                                                                                   |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| unit tests (`unit-tests.yml`)                        | 26 of 32 shards failed: tests timed out with every shard using all of a shared host's cores, some tests expect not to be root, and the Electron tests need `xvfb-run` |
-| static analysis (`pr.yml` `preflight`)               | the Windows title bar check starts Chromium, whose libraries the image lacks                                                                                          |
-| package (`pr.yml`)                                   | Electron's libraries are missing                                                                                                                                      |
-| orcad terminal smoke (`pr.yml`)                      | needs `cargo`                                                                                                                                                         |
-| Mobile verify (`mobile.yml`)                         | CocoaPods refuses to run as root, and `rpc:diff` fails                                                                                                                |
-| e2e (`e2e.yml`), managed hooks on Node 18, unit plan | did not run in the trial                                                                                                                                              |
-| every macOS and Windows job                          | the pool is Linux only                                                                                                                                                |
-| `swaplabs-build.yml`                                 | its jobs hold secrets or a token that can write, which no pool job may                                                                                                |
+| Job                                                        | Why                                                                                                                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| unit tests (`unit-tests.yml`)                              | Blacksmith: nine test files fail, because its bash prints a sudo hint and its disk hides a swapped file. The pool: 26 of 32 shards failed (root, shared cores, no `xvfb`) |
+| Intel macOS and Windows on ARM, in every workflow          | Blacksmith has no such runner                                                                                                                                             |
+| Rust checks, macOS leg (`rust-native.yml`)                 | Blacksmith's image has a newer Rust, whose Clippy rejects upstream's code                                                                                                 |
+| Pi provider check, Windows leg (`pi-provider-runtime.yml`) | fails there in 2 runs of 3: its temporary folder is still in use when it cleans up                                                                                        |
+| real WSL terminal (`windows-wsl-e2e.yml`)                  | WSL does not start on Blacksmith                                                                                                                                          |
+| scheduled runs, and runs for a push to `main`              | they read the workflow files of `main`, which must stay upstream's                                                                                                        |
 
 ## After an upstream sync
 
-Upstream owns the workflow files. When a sync conflicts in a `runs-on` line, take upstream's line, then:
+Upstream owns the workflow files. When a sync conflicts in a `runs-on` line, take upstream's line. After every sync, with a conflict or without, run this, because a job upstream added has no line of the fork's yet:
 
 ```sh
 node config/scripts/swaplabs-ci-pool.mjs --write
@@ -108,12 +117,12 @@ node config/scripts/swaplabs-ci-pool.mjs --write
 
 Without `--write` the script only checks, and `config/scripts/swaplabs-ci-pool.test.mjs` runs the same check:
 
-- a listed job must carry the generated line, whose fallback is never the pool;
-- no other job may write the pool's label, in any case. A label built by an expression or read from a variable is not seen, so never do that;
+- every job in a moved file must carry the generated line, whose last choice is never the pool;
+- no unlisted job may write the pool's label, in any case. A label built by an expression or read from a variable is not seen, so never do that;
 - no pool job may use the `secrets` context, in its own lines or in the workflow's `env`, or hold a token that can write.
 
-A job whose runner comes from a matrix cannot be listed: its macOS and Windows legs would go to the pool. A job upstream renamed or removed fails the check until it leaves `POOL_JOBS`. A job upstream adds stays on GitHub's runners.
+A job whose runner comes from a matrix cannot be a pool job: its macOS and Windows legs would go there too. A job or a label that upstream renamed or removed fails the check until it leaves `POOL_JOBS` or `JOB_RUNNERS`. A job upstream adds to a moved file goes to Blacksmith; a new workflow file stays on GitHub's runners until it joins `MOVED_FILES`.
 
 ## Adding or removing a job
 
-Edit `POOL_JOBS`, run the script with `--write`, and update the tables above. A job taken off the list gets upstream's runner back, written as `${{ … }}` with spaces if it was an expression.
+Edit `POOL_JOBS`, `MOVED_FILES` or `JOB_RUNNERS`, run the script with `--write`, and update the tables above. Move a job only after it passes on its new runner. A push to a `fork-test/` branch tries `swaplabs-build.yml` without publishing. A file taken off `MOVED_FILES` gets upstream's lines back.

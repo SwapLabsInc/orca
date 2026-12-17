@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   POOL_JOBS,
   WORKFLOW_DIRECTORY,
-  applyPoolJobs,
+  applyRunners,
+  listViolations,
   poolViolations,
   workflowFiles
 } from './swaplabs-ci-pool.mjs'
@@ -14,25 +15,25 @@ describe('self-hosted pool jobs', () => {
     const violations = workflowFiles().flatMap((file) =>
       poolViolations(file, readFileSync(new URL(file, WORKFLOW_DIRECTORY), 'utf8'))
     )
-    expect(violations).toEqual([])
+    expect([...listViolations(), ...violations]).toEqual([])
   })
 
   it('refuses an unlisted job on the pool and a listed one that holds a secret or a write token', () => {
-    const workflow = (extra) =>
-      applyPoolJobs(
-        'pr.yml',
-        [
-          'permissions:',
-          '  contents: read',
-          'jobs:',
-          ...POOL_JOBS['pr.yml'].flatMap((job) => [`  ${job}:`, '    runs-on: ubuntu-slim']),
-          ...extra
-        ].join('\n')
-      )
+    const generated = applyRunners(
+      'pr.yml',
+      [
+        'permissions:',
+        '  contents: read',
+        'jobs:',
+        ...POOL_JOBS['pr.yml'].flatMap((job) => [`  ${job}:`, '    runs-on: ubuntu-slim'])
+      ].join('\n')
+    )
+    // Lines added by hand after the generator ran, as a bad edit would.
+    const workflow = (extra) => [generated, ...extra].join('\n')
     expect(poolViolations('pr.yml', workflow([]))).toEqual([])
     expect(
       poolViolations('pr.yml', workflow(['  other:', '    runs-on: swaplabs-ci-trusted']))
-    ).toHaveLength(1)
+    ).toHaveLength(2)
     expect(
       poolViolations('pr.yml', workflow(['    env:', '      TOKEN: ${{ secrets.TOKEN }}']))
     ).toHaveLength(1)
@@ -45,10 +46,10 @@ describe('self-hosted pool jobs', () => {
     // Runner labels and context names match whatever their case.
     expect(
       poolViolations('pr.yml', workflow(['  other:', '    runs-on: SwapLabs-CI-Trusted']))
-    ).toHaveLength(1)
+    ).toHaveLength(2)
     expect(
       poolViolations('pr.yml', `env:\n  ALL: \${{ toJSON(Secrets) }}\n${workflow([])}`)
-    ).toHaveLength(11)
+    ).toHaveLength(12)
     expect(
       poolViolations(
         'pr.yml',
@@ -57,7 +58,10 @@ describe('self-hosted pool jobs', () => {
     ).toHaveLength(1)
     // A fallback that is the pool itself would take every run there, outside ones too.
     expect(
-      poolViolations('pr.yml', workflow([]).replace("|| 'ubuntu-slim'", "|| 'swaplabs-ci-trusted'"))
+      poolViolations(
+        'pr.yml',
+        workflow([]).replace("|| 'ubuntu-slim' }}", "|| 'swaplabs-ci-trusted' }}")
+      )
     ).toHaveLength(1)
   })
 })

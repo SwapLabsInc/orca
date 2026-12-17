@@ -33,7 +33,7 @@ jobs:
   serve-switch:
     name: packaged Windows Electron/orcad serve switch (D7)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    runs-on: windows-2022
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-windows-2025') || 'windows-2022' }}
     timeout-minutes: 75
     env:
       NODE_OPTIONS: --max-old-space-size=4096
