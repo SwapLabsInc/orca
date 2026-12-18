@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   performance:
-    name: Performance section
+    name: Required sections
     runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',pr-description-performance,') && 'swaplabs-ci-trusted' || vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-2vcpu-ubuntu-2404') || 'ubuntu-slim' }}
     timeout-minutes: 2
     steps:
@@ -21,7 +21,7 @@ jobs:
         with:
           fetch-depth: 1
           filter: blob:none
-          sparse-checkout: .github/scripts/check-pr-performance-section.mjs
+          sparse-checkout: .github/scripts/check-pr-sections.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Check Performance answer
@@ -29,4 +29,4 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_EVENT_ACTION: ${{ github.event.action }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node .github/scripts/check-pr-performance-section.mjs
+        run: node .github/scripts/check-pr-sections.mjs
