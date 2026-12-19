@@ -1,10 +1,12 @@
 import { app, autoUpdater as nativeUpdater } from 'electron'
+import { access, constants } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { UpdateEngine } from '../update-engine'
 import { commitServeSupervisorParkOnQuit } from '../lifecycle/serve-supervisor-install-park'
+import { prepareThisProcessShipItStaging, shipItRequestPath } from './shipit-leftover-recovery'
 
 const MAC_INSTALL_READY_TIMEOUT_MS = 15000
 
@@ -38,6 +40,10 @@ export function registerMacUpdaterEvents({
 }): void {
   if (process.platform === 'darwin') {
     nativeUpdater.on('error', failMacStaging)
+    // Restart can reuse an update prepared before a later download cleared readiness.
+    nativeUpdater.on('before-quit-for-update', () => {
+      macInstallerReady ??= shipItHoldsUpdate ? { version: getPendingInstallVersion() } : null
+    })
     const readySource =
       updateEngine?.installerReadinessSource === 'staged-bundle' ? updateEngine : nativeUpdater
     readySource.on('update-downloaded', () => {
@@ -104,6 +110,7 @@ export function registerMacUpdaterEvents({
 }
 
 let macInstallerReady: { version: string | null } | null = null
+let shipItHoldsUpdate = false
 let macInstallPreflightInProgress = false
 
 export function setMacInstallPreflightInProgress(value: boolean): void {
@@ -138,6 +145,12 @@ export function resetMacInstallState(): void {
 export function beginMacUpdateDownload(): void {
   resetMacInstallState()
   macInstallerReady = null
+}
+
+export async function prepareRestart(): Promise<void> {
+  const shipItRunning = await prepareThisProcessShipItStaging()
+  const failure = await access(shipItRequestPath(), constants.R_OK).catch((error) => error)
+  shipItHoldsUpdate = shipItRunning === true && failure === undefined
 }
 
 export function markMacQuitAndInstallInFlight(): void {
