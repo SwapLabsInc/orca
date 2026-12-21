@@ -29,6 +29,12 @@ jobs:
     runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (github.event.sender.type == 'User' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.type == 'User' && contains(format(',{0},', vars.CI_POOL_AUTHORS), format(',{0},', github.event.pull_request.user.login)) && github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_POOL_OFF != 'all' && !contains(format(',{0},', vars.CI_POOL_OFF), ',mobile-native-fingerprint-native-fingerprint,') && 'swaplabs-ci-trusted' || vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     continue-on-error: true
+    env:
+      ORCA_FINGERPRINT_PATHS: |
+        .github/actions/setup-pnpm
+        config
+        mobile
+        src/packages
 
     defaults:
       run:
@@ -39,6 +45,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 2
+          # Switching to HEAD^1 can fetch changed mobile blobs from the public remote.
+          sparse-checkout: ${{ !github.event.repository.private && env.ORCA_FINGERPRINT_PATHS || '' }}
           persist-credentials: false
 
       - uses: actions/setup-node@v6
