@@ -5,6 +5,7 @@ import { sameReleaseSeries } from '../../updater/swaplabs-release'
 import type { PublicKnownRuntimeEnvironment } from '../host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
+import { publishesServerBuild } from '../../updater/release-channel'
 import { checkingRemoteServerUpdateEntry } from './remote-server-update-checking-entry'
 import {
   DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
@@ -152,13 +153,20 @@ export async function inspectRemoteServerUpdate(
     }
   }
 
-  // Why: without asking the host, the only offer the client can make is its own version.
-  return {
-    ...base,
-    ...statusFields,
-    phase: !sameReleaseSource ? 'manual' : versionComparable && !outdated ? 'current' : 'available',
-    targetVersion: sameReleaseSource ? comparedTarget : null
+  // LOCAL: the other series' build is not this client's to offer.
+  if (!sameReleaseSource) {
+    return { ...base, ...statusFields, phase: 'manual', targetVersion: null }
   }
+  if (versionComparable && !outdated) {
+    return { ...base, ...statusFields, phase: 'current', targetVersion: comparedTarget }
+  }
+  // The host's updater refuses targets with no server build; SSH deploys the bundled build instead.
+  if (!managedOverSshTransport(base, transport) && !publishesServerBuild(clientVersion)) {
+    return versionComparable
+      ? { ...base, ...statusFields, phase: 'current', targetVersion: currentVersion }
+      : { ...base, ...statusFields, phase: 'manual', targetVersion: null }
+  }
+  return { ...base, ...statusFields, phase: 'available', targetVersion: comparedTarget }
 }
 
 export async function runRemoteServerUpdate(
