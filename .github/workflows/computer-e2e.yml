@@ -183,7 +183,8 @@ jobs:
 
   windows:
     if: github.event_name != 'pull_request'
-    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-windows-2025') || 'windows-2022' }}
+    # The 2022 desktop shows only 3% of the test cover over Notepad. Keep native smoke on 2022.
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-windows-2025') || 'windows-2025' }}
     timeout-minutes: 180
     env:
       ORCA_COMPUTER_E2E: '1'
