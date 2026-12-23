@@ -4,6 +4,7 @@ import type { AppState } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 import type { WorktreeSlice } from './worktree-slice-contract'
 import type { DelegatedWorktreeEdge } from '../../../../../shared/worktree/delegated-worktree-edge'
+import { createWithPendingSidebarParent } from './metadata/pending-sidebar-parents'
 import { worktreeSliceInitialState } from './session/worktree-slice-initial-state'
 import { createFetchDetectedWorktrees } from './listing/fetch-detected-worktrees'
 import { createFetchWorktrees } from './listing/fetch-worktrees'
@@ -84,6 +85,7 @@ export const createWorktreeSlice: StateCreator<AppState, [], [], WorktreeSlice> 
   api
 ) => ({
   ...worktreeSliceInitialState,
+  withPendingSidebarParent: createWithPendingSidebarParent(set, get),
   fetchDetectedWorktrees: createFetchDetectedWorktrees(set, get),
   fetchWorktrees: createFetchWorktrees(set, get),
   fetchAllWorktrees: createFetchAllWorktrees(set, get),
