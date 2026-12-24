@@ -61,9 +61,6 @@ const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } =
 )('./config/dark-build-switches.cjs')
 const DARK_BUILD_DEFINES = darkBuildDefines()
 
-// LOCAL: the key SwapLabs macOS builds verify update manifests with; null leaves their installer off.
-const SWAPLABS_KEY_LITERAL = JSON.stringify(process.env.ORCA_SWAPLABS_UPDATE_PUBLIC_KEY || null)
-
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
 
@@ -236,7 +233,7 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      ORCA_SWAPLABS_UPDATE_PUBLIC_KEY: SWAPLABS_KEY_LITERAL,
+      ...createRequire(import.meta.url)('./config/scripts/swaplabs-build-defines.cjs')(),
       ...DARK_BUILD_DEFINES
     },
     resolve: {
@@ -316,6 +313,7 @@ export const electronViteConfig: UserConfig = {
         output: { charset: 'ascii' },
         input: {
           index: resolve('src/renderer/index.html'),
+          'pet-window': resolve('src/renderer/pet-window.html'),
           popout: resolve('src/renderer/popout.html'),
           space: resolve('src/renderer/space.html'),
           web: resolve('src/renderer/web-index.html')
