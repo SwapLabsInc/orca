@@ -7,6 +7,7 @@ import {
   requestTeamClaudeStatus,
   resolveTeamClaudeCoordinator
 } from './teamclaude-coordinator-status'
+import { errorMessage } from '../../shared/errors/error-message'
 import { TeamClaudeLeaderboardError } from './teamclaude-leaderboard-error'
 import {
   rankTeamClaudeLeaderboard,
@@ -134,10 +135,7 @@ export class TeamClaudeLeaderboardService {
 
   private publishFailure(error: unknown): TeamClaudeLeaderboardSnapshot {
     if (!(error instanceof TeamClaudeLeaderboardError)) {
-      console.warn(
-        '[teamclaude-leaderboard] read failed unexpectedly:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[teamclaude-leaderboard] read failed unexpectedly:', errorMessage(error))
     }
     this.failedSince ??= this.deps.now()
     this.snapshot = this.board

@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { TeamClaudeLeaderboardError } from './teamclaude-leaderboard-error'
 
 export type TeamClaudeWrapperConfig = {
@@ -40,7 +41,7 @@ export async function readTeamClaudeWrapperConfig(
       await file.close()
     }
   } catch (error) {
-    if (isMissingPath(error)) {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw invalid
@@ -62,14 +63,6 @@ export async function readTeamClaudeWrapperConfig(
     throw invalid
   }
   return { server, keyFile }
-}
-
-function isMissingPath(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
 }
 
 /** The operator key; callers must never log, persist or return it. */

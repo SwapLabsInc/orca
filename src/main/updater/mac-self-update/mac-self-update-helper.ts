@@ -1,4 +1,5 @@
 import { spawnProcess } from '@orca/process-host'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 
 /** How long the helper waits for the relaunched app's health marker before rolling back. */
@@ -214,7 +215,7 @@ export function spawnMacSelfUpdateHelper(
   } catch (error) {
     throw new MacSelfUpdateError(
       'helper-launch-failed',
-      `Could not start the update helper: ${error instanceof Error ? error.message : String(error)}`
+      `Could not start the update helper: ${errorMessage(error)}`
     )
   }
   // Why: a refused spawn (EAGAIN, EMFILE, EACCES) emits `error` a tick later; unheard, it takes the app down.

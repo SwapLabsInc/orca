@@ -3,6 +3,7 @@ import { access, mkdir, mkdtemp, readdir, rm, rmdir } from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import { join } from 'node:path'
 import type { KeyObject } from 'node:crypto'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { swapLabsDownloadUrlVersion } from '../../../shared/updater/swaplabs-release'
 import {
   MAC_SELF_UPDATE_MAX_MANIFEST_BYTES,
@@ -230,7 +231,7 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
     } catch (error) {
       throw new MacSelfUpdateError(
         'app-location-unwritable',
-        `Orca cannot replace itself at ${paths.appPath} (${error instanceof Error ? error.message : String(error)}). Download the update from the release page and install it by hand.`,
+        `Orca cannot replace itself at ${paths.appPath} (${errorMessage(error)}). Download the update from the release page and install it by hand.`,
         { retryable: false }
       )
     }

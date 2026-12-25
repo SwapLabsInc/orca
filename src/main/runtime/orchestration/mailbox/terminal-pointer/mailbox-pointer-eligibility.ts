@@ -1,8 +1,9 @@
-import '../../db/contract-constants'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
-import { selectUndeliveredUnreadMessageIds } from '../../db/messages/undelivered-inbox-query'
-import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
+import {
+  selectUndeliveredMailOwnership,
+  selectUndeliveredUnreadMessageIds,
+  type MailOwnershipRow
+} from '../../db/messages/undelivered-inbox-query'
 import type { MessageRow, MessageType } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
@@ -54,9 +55,6 @@ type PointerSelection = {
   silentTypes?: readonly string[]
   /** A terminal's own mailbox leaves rows a Run owns undelivered for routing to move. */
   excludeRunOwnedDirect?: boolean
-  newestFirst?: boolean
-  /** Only these types, by the typed inbox index. */
-  types?: MessageType[]
 }
 
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
@@ -99,13 +97,12 @@ export function selectOrchestrationPointerMessageIds(
     : input.excludeIds
   return selectUndeliveredUnreadMessageIds(input.db, input.mailboxHandle, {
     ...pointerExclusions(input, excludeIds),
-    newestFirst: input.newestFirst,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
 }
 
 export function selectOrchestrationPointerBatch(
-  input: PointerSelection
+  input: PointerSelection & { types?: MessageType[] }
 ): OrchestrationPointerBatch {
   if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
     return { messages: [], heldDeliveryId: undefined }
@@ -116,7 +113,6 @@ export function selectOrchestrationPointerBatch(
     input.db.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
       ...exclusions,
       excludeTypes,
-      newestFirst: input.newestFirst,
       limit
     })
   const messages = select(exclusions.excludeTypes, ORCHESTRATION_DELIVERY_BATCH_LIMIT)
@@ -132,9 +128,31 @@ export function selectOrchestrationPointerBatch(
 
 /** The typed-pointer lane's batch: liveness-only mail never types a pointer on its own. */
 export function selectTypedPointerBatch(
-  input: Omit<PointerSelection, 'silentTypes'>
+  input: Omit<PointerSelection, 'silentTypes'> & { types?: MessageType[] }
 ): OrchestrationPointerBatch {
   return selectOrchestrationPointerBatch({ ...input, silentTypes: LIVENESS_ONLY_POINTER_TYPES })
+}
+
+/** A pointer batch without bodies, for a session owner to decide what it takes. */
+export function selectOrchestrationPointerOwnership(
+  input: PointerSelection & {
+    /** Only these types, by the typed inbox index. */
+    types?: MessageType[]
+    urgentOnly?: boolean
+    /** The previous page's last sequence. */
+    afterSequence?: number
+  }
+): MailOwnershipRow[] {
+  if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
+    return []
+  }
+  const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
+  return selectUndeliveredMailOwnership(input.db, input.mailboxHandle, input.types, {
+    ...pointerExclusions(input, held?.messageIds),
+    urgentOnly: input.urgentOnly,
+    afterSequence: input.afterSequence,
+    limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
+  })
 }
 
 export function shouldReleaseOrchestrationPointer(

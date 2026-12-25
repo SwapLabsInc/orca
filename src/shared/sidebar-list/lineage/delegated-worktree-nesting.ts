@@ -6,10 +6,7 @@ import {
 } from '../../worktree/host-qualified-identity'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { Worktree } from '../../worktree/types'
-import {
-  getSidebarLineageChildren,
-  getSidebarLineageRowsByIdentity
-} from './pinned-section-worktrees'
+import { getSidebarLineageChildren } from './pinned-section-worktrees'
 import {
   getSidebarLineageParentsByIdentity,
   type SidebarLineageParentIdentities
@@ -94,6 +91,20 @@ function reachesDescendant(args: {
   return false
 }
 
+/** Every known row by identity; a visible row or folder replaces the store's copy of it. */
+function lineageRowsByIdentity(
+  worktrees: readonly Worktree[],
+  worktreeMap: ReadonlyMap<string, Worktree>,
+  folderRows: readonly Worktree[]
+): Map<string, Worktree> {
+  return new Map(
+    [...worktreeMap.values(), ...worktrees, ...folderRows].map((worktree) => [
+      getWorktreeHostIdentity(worktree),
+      worktree
+    ])
+  )
+}
+
 type DelegatedNestingInputs = {
   /** The visible rows: an edge whose coordinator or worker is filtered out is not drawn. */
   worktrees: readonly Worktree[]
@@ -139,7 +150,7 @@ export function withDelegatedWorktreeChildren(
   // folder parents only through resolved identities, as in getSidebarLineageChildren.
   const lineageParentByIdentity = getSidebarLineageParentsByIdentity(
     inputs.lineageById,
-    getSidebarLineageRowsByIdentity(
+    lineageRowsByIdentity(
       inputs.worktrees,
       inputs.worktreeMap,
       inputs.lineageParentIdentities ? folderRows : []
