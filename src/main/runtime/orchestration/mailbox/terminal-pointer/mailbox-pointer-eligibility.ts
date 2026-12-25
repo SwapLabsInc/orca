@@ -1,12 +1,9 @@
-import '../../db/contract-constants'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
 import {
   selectUndeliveredMailOwnership,
   selectUndeliveredUnreadMessageIds,
   type MailOwnershipRow
 } from '../../db/messages/undelivered-inbox-query'
-import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
 import type { MessageRow, MessageType } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
@@ -105,7 +102,7 @@ export function selectOrchestrationPointerMessageIds(
 }
 
 export function selectOrchestrationPointerBatch(
-  input: PointerSelection
+  input: PointerSelection & { types?: MessageType[] }
 ): OrchestrationPointerBatch {
   if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
     return { messages: [], heldDeliveryId: undefined }
@@ -113,7 +110,7 @@ export function selectOrchestrationPointerBatch(
   const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
   const exclusions = pointerExclusions(input, held?.messageIds)
   const select = (excludeTypes: string[], limit: number) =>
-    input.db.getUndeliveredUnreadMessages(input.mailboxHandle, undefined, {
+    input.db.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
       ...exclusions,
       excludeTypes,
       limit
@@ -131,7 +128,7 @@ export function selectOrchestrationPointerBatch(
 
 /** The typed-pointer lane's batch: liveness-only mail never types a pointer on its own. */
 export function selectTypedPointerBatch(
-  input: Omit<PointerSelection, 'silentTypes'>
+  input: Omit<PointerSelection, 'silentTypes'> & { types?: MessageType[] }
 ): OrchestrationPointerBatch {
   return selectOrchestrationPointerBatch({ ...input, silentTypes: LIVENESS_ONLY_POINTER_TYPES })
 }
@@ -141,6 +138,7 @@ export function selectOrchestrationPointerOwnership(
   input: PointerSelection & {
     /** Only these types, by the typed inbox index. */
     types?: MessageType[]
+    urgentOnly?: boolean
     /** The previous page's last sequence. */
     afterSequence?: number
   }
@@ -151,6 +149,7 @@ export function selectOrchestrationPointerOwnership(
   const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
   return selectUndeliveredMailOwnership(input.db, input.mailboxHandle, input.types, {
     ...pointerExclusions(input, held?.messageIds),
+    urgentOnly: input.urgentOnly,
     afterSequence: input.afterSequence,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })

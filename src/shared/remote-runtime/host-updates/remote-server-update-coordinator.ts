@@ -33,6 +33,7 @@ import {
   pollRemoteServerUpdater,
   RemoteServerUpdaterStatusError
 } from './remote-server-updater-polling'
+import { errorMessage } from '../../errors/error-message'
 
 export type {
   RemoteServerUpdateEntry,
@@ -62,7 +63,7 @@ export async function inspectRemoteServerUpdate(
     return {
       ...base,
       phase: 'offline',
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 

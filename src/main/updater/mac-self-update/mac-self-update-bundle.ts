@@ -6,6 +6,7 @@ import {
   compareAppVersions,
   isValidAppVersion
 } from '../../../shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 
 /** `runProcess`'s shape, injected so every macOS tool call is testable elsewhere. */
@@ -145,7 +146,7 @@ export async function verifyStagedBundle(
     (error: unknown) => {
       throw new MacSelfUpdateError(
         'bundle-signature-invalid',
-        `${error instanceof Error ? error.message : String(error)} Nothing was installed.`,
+        `${errorMessage(error)} Nothing was installed.`,
         { retryable: false }
       )
     }

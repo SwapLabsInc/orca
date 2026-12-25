@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../shared/errors/error-message'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 import {
@@ -41,7 +42,7 @@ export function requestMacSelfUpdateInstall(request: MacSelfUpdateInstallRequest
   } catch (error) {
     throw new MacSelfUpdateError(
       'install-state-unwritable',
-      `Could not record the update install: ${error instanceof Error ? error.message : String(error)}`
+      `Could not record the update install: ${errorMessage(error)}`
     )
   }
   let helperPid: number

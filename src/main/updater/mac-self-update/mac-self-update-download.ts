@@ -4,6 +4,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 
 /** The slice of a `Response` the installer reads. */
@@ -28,9 +29,6 @@ const SMALL_ASSET_TIMEOUT_MS = 10_000
 /** A stalled transfer is abandoned after this long without a byte; a slow one is not. */
 const DOWNLOAD_IDLE_TIMEOUT_MS = 60_000
 
-const describeError = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
-
 /** Drops a body nothing will read, so the connection is not held open behind it. */
 async function discardBody(response: ReleaseAssetResponse): Promise<void> {
   await response.body?.cancel().catch(() => undefined)
@@ -51,7 +49,7 @@ export async function fetchSmallReleaseAsset(
   } catch (error) {
     throw new MacSelfUpdateError(
       'manifest-unavailable',
-      `Could not reach ${url}: ${describeError(error)}`
+      `Could not reach ${url}: ${errorMessage(error)}`
     )
   }
   if (!response.ok) {
@@ -90,7 +88,7 @@ export async function fetchSmallReleaseAsset(
     }
     throw new MacSelfUpdateError(
       'manifest-unavailable',
-      `Could not read ${url}: ${describeError(error)}`
+      `Could not read ${url}: ${errorMessage(error)}`
     )
   }
   return Buffer.concat(chunks)
@@ -141,7 +139,7 @@ export async function downloadVerifiedReleaseZip(options: VerifiedDownloadOption
     try {
       response = await fetchAsset(url, { signal: controller.signal })
     } catch (error) {
-      throw fail('download-failed', `Could not download the update: ${describeError(error)}`)
+      throw fail('download-failed', `Could not download the update: ${errorMessage(error)}`)
     }
     if (!response.ok || !response.body) {
       await discardBody(response)
@@ -190,7 +188,7 @@ export async function downloadVerifiedReleaseZip(options: VerifiedDownloadOption
       if (stalled) {
         throw fail('download-failed', 'The update download stalled and was abandoned.')
       }
-      throw fail('download-failed', `Could not download the update: ${describeError(error)}`)
+      throw fail('download-failed', `Could not download the update: ${errorMessage(error)}`)
     }
     if (transferred !== size) {
       throw fail(
