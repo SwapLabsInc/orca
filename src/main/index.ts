@@ -24,6 +24,7 @@ import {
   runMainCompileCacheGenerationPreflight,
   scheduleMacMainCompileCachePrune
 } from './startup/main-compile-cache'
+import { scheduleMainCompileCacheRelease } from './startup/main-compile-cache-release'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -56,7 +57,9 @@ import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/
 import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
 import { clearWindowsStdHandleInheritance } from './startup/windows-startup/windows-std-handle-inheritance'
+import { holdWindowsParentProcess } from './windows/windows-host-job'
 import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
+import { removeWin32OpenSshPosixFdStateEnv } from '../shared/shell/launch/win32-openssh-posix-fd-state-env'
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
 import {
   argvRequestsBackgroundOpen,
@@ -78,6 +81,8 @@ import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './window/electron-emit
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
+// `orca serve` over Windows SSH inherits sshd's fd state, which hangs Git's ssh.exe.
+removeWin32OpenSshPosixFdStateEnv(process.env)
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.
@@ -165,6 +170,8 @@ const handleMacAppActivation = createMacAppActivationHandler({
   requestActivation: requestDesktopActivation
 })
 
+// Early, while the process that launched Orca may still run.
+holdWindowsParentProcess()
 // Before anything spawns: no child may inherit Orca's std handles.
 clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
@@ -185,6 +192,7 @@ const preflightReady =
 if (preflightReady) {
   enableLinearRegexpFallback()
   scheduleMacMainCompileCachePrune()
+  scheduleMainCompileCacheRelease()
   void leaseAppImageGenerationForCurrentProcess()
   // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
   void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())

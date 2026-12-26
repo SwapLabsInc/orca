@@ -80,7 +80,7 @@ describe('mailbox pointer and the user typing to the agent', () => {
     await vi.advanceTimersByTimeAsync(125_000)
 
     expect(writes()).toEqual([POINTER])
-    expect(db.getMessageById(message.id)).toMatchObject({ read: 0, pointer_enter_pending: 0 })
+    expect(db.inbox.getMessageById(message.id)).toMatchObject({ read: 0, pointer_enter_pending: 0 })
     expect((await checkBoundMailbox(runtime)).count).toBe(1)
     db.close()
   })

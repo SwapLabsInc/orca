@@ -7,6 +7,7 @@ export const TEAMCLAUDE_LEADERBOARD_METHODS = [
     name: 'teamclaude.leaderboard',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async () => getTeamClaudeLeaderboard()
   })
