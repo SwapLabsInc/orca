@@ -63,7 +63,7 @@ export function awaitFederatedClosingTurn(
 // An unreadable store still gets the wait; reporting the read failure stays with the release.
 function hasStoredArchive(db: OrchestrationDb, dispatchId: string): boolean {
   try {
-    return Boolean(db.getWorkerTerminalArchive(dispatchId))
+    return Boolean(db.terminalArchives.getWorkerTerminalArchive(dispatchId))
   } catch {
     return false
   }

@@ -18,7 +18,7 @@ export const POOL_JOBS = {
     'typecheck',
     'preflight_generated',
     'preflight_ratchets',
-    'xterm_patch_sync',
+    'xterm_build',
     'fish_test',
     'mobile_web_app',
     'cross-version-wire',
@@ -31,8 +31,7 @@ export const POOL_JOBS = {
   'docs.yml': ['check'],
   'mobile-native-fingerprint.yml': ['native-fingerprint'],
   'node-server-tests.yml': ['changes', 'mobile_web_bundle', 'linux_glibc217_compat'],
-  'pr-description.yml': ['performance'],
-  'unit-selection-evidence.yml': ['selection_evidence']
+  'pr-description.yml': ['performance']
 }
 
 // The workflow files whose jobs run in the fork: on its pull requests, on a push to
@@ -60,8 +59,6 @@ export const MOVED_FILES = [
   'pr.yml',
   'rust-native.yml',
   'swaplabs-build.yml',
-  'unit-plan.yml',
-  'unit-selection-evidence.yml',
   'unit-tests.yml',
   'win-orcad-serve-switch-e2e.yml',
   'windows-typecheck-parity.yml',

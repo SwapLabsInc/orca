@@ -53,12 +53,12 @@ async function connectedServerRelease(): Promise<Release> {
   })
   vi.spyOn(runtime, 'getExactWorkerProviderSession').mockReturnValue(null)
   vi.spyOn(runtime, 'isTerminalRunningAgent').mockResolvedValue(true)
-  vi.spyOn(runtime, 'closeTerminal').mockResolvedValue({
+  vi.spyOn(runtime.parts.tabClose, 'closeTerminal').mockResolvedValue({
     handle,
     tabId: 'tab-remote',
     ptyKilled: true
   })
-  db.createRemoteDispatchAttachment({
+  db.remoteAttachments.createRemoteDispatchAttachment({
     runId: 'run-home',
     dispatchId,
     taskId: `task_${dispatchId}`,
@@ -72,7 +72,7 @@ async function connectedServerRelease(): Promise<Release> {
       payloadHash: `hash_${dispatchId}`
     }
   })
-  db.prepareRemoteAttachmentAuthority({
+  db.remoteAuthority.prepareRemoteAttachmentAuthority({
     dispatchId,
     paneKey: REMOTE_PANE_KEY,
     processIncarnation: REMOTE_INCARNATION,
@@ -82,8 +82,8 @@ async function connectedServerRelease(): Promise<Release> {
     effects: [{ kind: 'terminal', action: 'created', id: handle }],
     terminalOwnership: 'created'
   })
-  db.markRemoteAttachmentReady(dispatchId)
-  db.recordRemoteAttachmentStage({ dispatchId, state: 'succeeded', stage: 'worker_reported' })
+  db.remoteAuthority.markRemoteAttachmentReady(dispatchId)
+  db.remoteAttachments.recordRemoteAttachmentStage({ dispatchId, state: 'succeeded', stage: 'worker_reported' })
   const method = eraseRpcMethods(ORCHESTRATION_METHODS).find(
     (candidate) => candidate.name === 'orchestration.federationRelease'
   )
@@ -114,7 +114,7 @@ describe.each([
     await vi.waitFor(() =>
       expect(wait).toHaveBeenCalledWith(handle, expect.objectContaining({ condition: 'tui-idle' }))
     )
-    expect(runtime.closeTerminal).not.toHaveBeenCalled()
+    expect(runtime.parts.tabClose.closeTerminal).not.toHaveBeenCalled()
 
     turn.resolve({
       handle,
@@ -125,7 +125,7 @@ describe.each([
     })
 
     await expect(released).resolves.toMatchObject({ state: 'released' })
-    expect(runtime.closeTerminal).toHaveBeenCalledTimes(1)
+    expect(runtime.parts.tabClose.closeTerminal).toHaveBeenCalledTimes(1)
   })
 
   it('releases anyway when the wait throws instead of ending', async () => {
@@ -137,6 +137,6 @@ describe.each([
       })
 
     await expect(release()).resolves.toMatchObject({ state: 'released' })
-    expect(runtime.closeTerminal).toHaveBeenCalledTimes(1)
+    expect(runtime.parts.tabClose.closeTerminal).toHaveBeenCalledTimes(1)
   })
 })
