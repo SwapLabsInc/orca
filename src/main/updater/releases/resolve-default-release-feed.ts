@@ -3,7 +3,7 @@ import {
   comparedForkRelease,
   forkLookupOptions,
   isSwapLabsBuild
-} from '../../../shared/updater/swaplabs-release'
+} from '#shared/updater/swaplabs-release'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
 import { ReleaseFeedPreflightError } from '../lifecycle/updater-state'

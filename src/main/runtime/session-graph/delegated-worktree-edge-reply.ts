@@ -12,7 +12,7 @@ export function withDelegatedWorktreeEdges(
 ): RuntimeSyncWindowGraphResult {
   const projection = new RuntimeDelegatedWorktreeEdgeProjection({
     listPlacements: (limit) => {
-      const db = orchestration.getOrchestrationDbIfAvailable()
+      const db = orchestration.openedDb
       return db ? listDelegatedWorktreePlacements(db, limit) : null
     },
     getWorktreeId: (handle) => records.getTerminalWorktreeIdForHandle(handle),

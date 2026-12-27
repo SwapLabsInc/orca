@@ -2,12 +2,12 @@ import { homedir } from 'node:os'
 import {
   TEAMCLAUDE_LEADERBOARD_REFRESH_MS,
   type TeamClaudeLeaderboardSnapshot
-} from '../../shared/teamclaude-leaderboard/teamclaude-leaderboard-types'
+} from '#shared/teamclaude-leaderboard/teamclaude-leaderboard-types'
 import {
   requestTeamClaudeStatus,
   resolveTeamClaudeCoordinator
 } from './teamclaude-coordinator-status'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { TeamClaudeLeaderboardError } from './teamclaude-leaderboard-error'
 import {
   rankTeamClaudeLeaderboard,

@@ -1,7 +1,7 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { RemoteDispatchAttachmentRow } from '../../../../../orchestration/db/orchestration-records'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 
 export const WORKER_RELEASE_CLOSING_TURN_TIMEOUT_MS = 15_000
 

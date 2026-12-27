@@ -9,7 +9,7 @@ import {
   type RemoteServerUpdaterSnapshot,
   type RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { isSwapLabsBuild } from '../../../shared/updater/swaplabs-release'
+import { isSwapLabsBuild } from '#shared/updater/swaplabs-release'
 import type { UpdateChecks } from '../checks/update-checks'
 import type { InstallHandoff } from '../install/install-handoff'
 import type { InstallRequests } from '../install/install-requests'

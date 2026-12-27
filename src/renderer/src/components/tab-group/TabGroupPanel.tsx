@@ -290,14 +290,6 @@ export default function TabGroupPanel({
         className="relative isolate flex-1 min-h-0 overflow-hidden"
         style={bodyAnchorStyle}
       >
-        {/* Why: the empty anchor places the agent-sessions tip in terminal-area content. */}
-        {isFocused ? (
-          <div
-            className="pointer-events-none absolute inset-x-0 top-1/4 h-px"
-            data-contextual-tour-target="workspace-agent-terminal-tip"
-            data-active-content-type={activeTabContentType ?? undefined}
-          />
-        ) : null}
         {allTabsElsewhere ? null : <TabGroupEmptyState worktreeId={worktreeId} groupId={groupId} />}
         {activeTabId &&
           activeTabEntityId &&
@@ -321,6 +313,14 @@ export default function TabGroupPanel({
             autoFocus={isFocused}
             onClosePane={hasSplitGroups ? closeGroup : undefined}
             header={allTabsElsewhere ? <AllTabsElsewhereNotice windows={allTabsElsewhere} /> : null}
+          />
+        ) : null}
+        {/* Keep the agent tip last so changing focus does not restyle the editor after MathML loads. */}
+        {isFocused ? (
+          <div
+            className="pointer-events-none absolute inset-x-0 top-1/4 h-px"
+            data-contextual-tour-target="workspace-agent-terminal-tip"
+            data-active-content-type={activeTabContentType ?? undefined}
           />
         ) : null}
       </div>

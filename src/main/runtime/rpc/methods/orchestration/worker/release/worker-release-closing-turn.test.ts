@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { eraseRpcMethods, isStreamingMethod } from '../../../../core'
@@ -40,19 +40,21 @@ async function connectedServerRelease(): Promise<Release> {
   const db = new OrchestrationDb(':memory:')
   closers.push(() => db.close())
   const runtime = new OrcaRuntimeService()
-  runtime.setOrchestrationDb(db)
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(REMOTE_PANE_KEY)
-  vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockReturnValue(REMOTE_INCARNATION)
-  vi.spyOn(runtime, 'showTerminal').mockImplementation(
+  runtime.parts.crew.setOrchestrationDb(db)
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockReturnValue(REMOTE_PANE_KEY)
+  vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockReturnValue(
+    REMOTE_INCARNATION
+  )
+  vi.spyOn(runtime.parts.queries, 'showTerminal').mockImplementation(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release reads only the handle, worktree and status of a shown terminal.
     async () => ({ handle, worktreeId: 'repo::remote', status: 'running' }) as never
   )
-  vi.spyOn(runtime, 'getTerminalLivenessVerdict').mockReturnValue({
+  vi.spyOn(runtime.parts.registry, 'getTerminalLivenessVerdict').mockReturnValue({
     status: 'live',
     ptyIds: [handle]
   })
-  vi.spyOn(runtime, 'getExactWorkerProviderSession').mockReturnValue(null)
-  vi.spyOn(runtime, 'isTerminalRunningAgent').mockResolvedValue(true)
+  vi.spyOn(runtime.parts.workers, 'getExactWorkerProviderSession').mockReturnValue(null)
+  vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockResolvedValue(true)
   vi.spyOn(runtime.parts.tabClose, 'closeTerminal').mockResolvedValue({
     handle,
     tabId: 'tab-remote',
@@ -83,7 +85,11 @@ async function connectedServerRelease(): Promise<Release> {
     terminalOwnership: 'created'
   })
   db.remoteAuthority.markRemoteAttachmentReady(dispatchId)
-  db.remoteAttachments.recordRemoteAttachmentStage({ dispatchId, state: 'succeeded', stage: 'worker_reported' })
+  db.remoteAttachments.recordRemoteAttachmentStage({
+    dispatchId,
+    state: 'succeeded',
+    stage: 'worker_reported'
+  })
   const method = eraseRpcMethods(ORCHESTRATION_METHODS).find(
     (candidate) => candidate.name === 'orchestration.federationRelease'
   )

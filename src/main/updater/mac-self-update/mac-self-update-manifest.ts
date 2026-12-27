@@ -1,15 +1,12 @@
 import { createPublicKey, verify as verifyEd25519, type KeyObject } from 'node:crypto'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   getMacSelfUpdateZipName,
   isMacSelfUpdateArchitecture,
   MAC_SELF_UPDATE_SOURCE,
   type MacSelfUpdateArchitecture
-} from '../../../shared/updater/mac-self-update-assets'
-import { isSwapLabsVersion } from '../../../shared/updater/swaplabs-release'
+} from '#shared/updater/mac-self-update-assets'
+import { isSwapLabsVersion } from '#shared/updater/swaplabs-release'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 
 export const MAC_SELF_UPDATE_MANIFEST_SCHEMA = 1

@@ -5,7 +5,7 @@ import {
   WINDOWS_X64_UPDATE_CHANNEL,
   type ReleaseChannel
 } from '../../shared/updater/release-channel'
-import { guardedFeedUrl } from '../../shared/updater/swaplabs-release'
+import { guardedFeedUrl } from '#shared/updater/swaplabs-release'
 import { isWindowsArm64 } from '../windows-arm64'
 
 type GenericUpdateFeedOptions = {

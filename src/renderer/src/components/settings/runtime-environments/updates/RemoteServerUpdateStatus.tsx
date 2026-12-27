@@ -4,7 +4,7 @@ import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
 } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { getManualUpdateHelpUrl } from '../../../../../../shared/remote-runtime/host-catalog/remote-server-update-help-url'
+import { getManualUpdateHelpUrl } from '#shared/remote-runtime/host-catalog/remote-server-update-help-url'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { Badge } from '@/components/ui/badge'
 import { translate } from '@/i18n/i18n'

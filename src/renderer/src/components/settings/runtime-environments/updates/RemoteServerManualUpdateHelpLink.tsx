@@ -1,5 +1,5 @@
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { getManualUpdateHelpUrl } from '../../../../../../shared/remote-runtime/host-catalog/remote-server-update-help-url'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { getManualUpdateHelpUrl } from '#shared/remote-runtime/host-catalog/remote-server-update-help-url'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
