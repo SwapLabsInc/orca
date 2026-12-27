@@ -1,4 +1,4 @@
-import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { UpdateCheckOptions, UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdateFeed } from '../releases/update-feed'
 
 /**

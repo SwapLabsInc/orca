@@ -12,7 +12,7 @@ import {
   listedReleaseTag,
   releaseDownloadUrl,
   releaseListRepo
-} from '../../../shared/updater/swaplabs-release'
+} from '#shared/updater/swaplabs-release'
 import { getMainHttpClient } from '../../network/http-client'
 import {
   getGhRateLimitBlockedUntilMs,

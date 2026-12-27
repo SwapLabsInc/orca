@@ -27,7 +27,7 @@ import type {
   WorkspaceLineage,
   WorktreeLineage
 } from '../../../../../shared/worktree/lineage-types'
-import type { DelegatedWorktreeEdge } from '../../../../../shared/worktree/delegated-worktree-edge'
+import type { DelegatedWorktreeEdge } from '#shared/worktree/delegated-worktree-edge'
 import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
 import type {
   DetectedWorktree,

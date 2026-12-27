@@ -6,7 +6,7 @@ import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { cn } from '@/lib/class-names'
 import { formatTokens } from '@/components/stats/usage-formatters'
-import type { TeamClaudeLeaderboardEntry } from '../../../../../shared/teamclaude-leaderboard/teamclaude-leaderboard-types'
+import type { TeamClaudeLeaderboardEntry } from '#shared/teamclaude-leaderboard/teamclaude-leaderboard-types'
 import { TeamClaudeLeaderboardRankCell } from './TeamClaudeLeaderboardMedal'
 import type { TeamClaudeLeaderboardOkSnapshot } from './teamclaude-leaderboard-standing'
 

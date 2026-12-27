@@ -1,7 +1,8 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import {
   agentComposerHoldsTextAtCursor,
-  agentComposerHoldsUnsentText
+  agentComposerHoldsUnsentText,
+  composerDraftCursor
 } from '../input/agent-composer-unsent-text'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
@@ -42,6 +43,8 @@ export function evaluatePtyDeliveryHold(args: {
   /** Rules out a suggestion, which `providerHasDraft` can't. */
   providerHoldsTypedText?: () => boolean
   showsOwnMailNotice?: () => boolean
+  /** Whether Pi's input box holds text, as Orca's Pi extension last reported it. */
+  reportedDraft?: boolean
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
     return 'prompt'
@@ -50,10 +53,14 @@ export function evaluatePtyDeliveryHold(args: {
     return args.screenHold
   }
   const { ptyId, facts, state } = args
+  const context = state?.emulator.getCursorLineContext() ?? null
+  const cursor = composerDraftCursor(context, args.reportedDraft)
   // Only a composer read as empty ends the hold: the draft check below misses shapes this reader knows.
+  // A context dropped from `cursor` is a box Pi reports empty and an extension draws empty.
   const composerSeenEmpty =
+    (context !== null && cursor === null) ||
     readRecognizedAgentComposerDraftFromContext(
-      state?.emulator.getCursorLineContext() ?? null,
+      context,
       args.agent,
       args.agent === 'antigravity'
     ) === ''
@@ -63,8 +70,10 @@ export function evaluatePtyDeliveryHold(args: {
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
-  const cursor = state?.emulator.getCursorLineContext() ?? null
-  const draft = agentComposerHoldsUnsentText(cursor, args.agent) || args.providerHasDraft === true
+  const draft =
+    agentComposerHoldsUnsentText(cursor, args.agent) ||
+    args.providerHasDraft === true ||
+    args.reportedDraft === true
   const typedAt = facts.readLastDrivingInputAt(ptyId)
   const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)
   // A held mailbox notice is a draft Orca typed: no later notice is typed over it.

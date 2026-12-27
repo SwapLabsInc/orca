@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 import {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readRemoteServerUpdateSupport } from '../../shared/remote-runtime/host-catalog/remote-server-update-help-url'
+import { readRemoteServerUpdateSupport } from '#shared/remote-runtime/host-catalog/remote-server-update-help-url'
 import { readServerUpdateHelpUrlEnv } from './server-update-help-url-env'
 
 const manual = {

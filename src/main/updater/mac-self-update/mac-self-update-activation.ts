@@ -1,13 +1,13 @@
 import { app } from 'electron'
 import { runProcess } from '@orca/process-host'
-import { ORCA_APP_ID } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
-import { readMacSelfUpdatePublicKey } from '../../../shared/updater/mac-self-update-public-key'
+import { ORCA_APP_ID } from '#shared/remote-runtime/orcad-distribution/local-build-compatibility'
+import { readMacSelfUpdatePublicKey } from '#shared/updater/mac-self-update-public-key'
 import {
   getMacSelfUpdateManifestName,
   getMacSelfUpdateSignatureName,
   getMacSelfUpdateZipName
-} from '../../../shared/updater/mac-self-update-assets'
-import { isSwapLabsBuild, isSwapLabsVersion } from '../../../shared/updater/swaplabs-release'
+} from '#shared/updater/mac-self-update-assets'
+import { isSwapLabsBuild, isSwapLabsVersion } from '#shared/updater/swaplabs-release'
 import { getMainHttpClient } from '../../network/http-client'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
