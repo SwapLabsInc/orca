@@ -2,7 +2,7 @@ import { loadElectronAutoUpdater } from '../electron-updater-loader'
 import { createMacSelfUpdateEngineIfSupported } from '../mac-self-update/mac-self-update-activation'
 import type { UpdateEngine } from '../update-engine'
 import type { LocalBuildFeed } from '../../local-builds/local-build-feed-server'
-import type { UpdateSource } from '../../../shared/updater/update-status-types'
+import type { UpdateSource } from '#shared/updater/update-status-types'
 import type { TeamUpdatePolicy } from './updater-release-policy'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 

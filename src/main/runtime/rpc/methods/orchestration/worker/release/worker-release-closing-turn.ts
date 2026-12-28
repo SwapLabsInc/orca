@@ -1,11 +1,18 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { PaneAgentsPart } from '../../../../../agent-session/status/pane-agents-part'
+import type { TerminalInputPart } from '../../../../../terminal/input/terminal-input-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { RemoteDispatchAttachmentRow } from '../../../../../orchestration/db/orchestration-records'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 
 export const WORKER_RELEASE_CLOSING_TURN_TIMEOUT_MS = 15_000
 
-type ClosingTurnRuntime = Pick<OrcaRuntimeService, 'isTerminalRunningAgent' | 'waitForTerminal'>
+type ClosingTurnRuntime = {
+  parts: {
+    agents: Pick<PaneAgentsPart, 'isTerminalRunningAgent'>
+    input: Pick<TerminalInputPart, 'waitForTerminal'>
+  }
+}
 
 /** Only an interactive release waits out the worker's closing turn, so only it needs a runtime that can. */
 export type ClosingTurnMode =
@@ -20,10 +27,10 @@ async function awaitWorkerClosingTurn(
 ): Promise<void> {
   try {
     // Why: a bare shell never reports agent idle, so waiting on it would only add the full bound.
-    if (!(await runtime.isTerminalRunningAgent(terminalHandle))) {
+    if (!(await runtime.parts.agents.isTerminalRunningAgent(terminalHandle))) {
       return
     }
-    await runtime.waitForTerminal(terminalHandle, {
+    await runtime.parts.input.waitForTerminal(terminalHandle, {
       condition: 'tui-idle',
       timeoutMs: WORKER_RELEASE_CLOSING_TURN_TIMEOUT_MS
     })
