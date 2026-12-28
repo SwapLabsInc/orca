@@ -1,5 +1,5 @@
 import { getMainHttpClient } from '../../network/http-client'
-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import { readFeedEntryTag, releaseFeedUrl } from '#shared/updater/swaplabs-release'
 import { compareVersions, isValidVersion } from './updater-fallback'
 import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'

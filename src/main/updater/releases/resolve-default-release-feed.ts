@@ -1,11 +1,11 @@
-import type { ReleaseChannel } from '../../../shared/updater/release-channel'
+import type { ReleaseChannel } from '#shared/updater/release-channel'
 import {
   comparedForkRelease,
   forkLookupOptions,
   isSwapLabsBuild
 } from '#shared/updater/swaplabs-release'
-import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
+import { updateDelayDaysToMs } from '#shared/updater/update-delay'
+import type { DelayedUpdate } from '#shared/updater/update-status-types'
 import { ReleaseFeedPreflightError } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { createPrereleaseFallbackContext } from './updater-fallback'

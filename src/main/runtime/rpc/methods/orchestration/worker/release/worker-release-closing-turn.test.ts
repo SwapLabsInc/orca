@@ -6,7 +6,7 @@ import { eraseRpcMethods, isStreamingMethod } from '../../../../core'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { createWorkerReleaseFixture, deferred } from './worker-release.test-fixture'
 
-type WaitResult = Awaited<ReturnType<OrcaRuntimeService['waitForTerminal']>>
+type WaitResult = Awaited<ReturnType<OrcaRuntimeService['parts']['input']['waitForTerminal']>>
 type Release = { runtime: OrcaRuntimeService; handle: string; release: () => Promise<unknown> }
 
 const HOME_FINGERPRINT = 'home-peer'
@@ -114,7 +114,10 @@ describe.each([
   it('closes the terminal only after the turn that sent worker_done ends', async () => {
     const { runtime, handle, release } = await prepare()
     const turn = deferred<WaitResult>()
-    const wait = vi.spyOn(runtime, 'waitForTerminal').mockReset().mockReturnValue(turn.promise)
+    const wait = vi
+      .spyOn(runtime.parts.input, 'waitForTerminal')
+      .mockReset()
+      .mockReturnValue(turn.promise)
 
     const released = release()
     await vi.waitFor(() =>
@@ -136,7 +139,7 @@ describe.each([
 
   it('releases anyway when the wait throws instead of ending', async () => {
     const { runtime, release } = await prepare()
-    vi.spyOn(runtime, 'waitForTerminal')
+    vi.spyOn(runtime.parts.input, 'waitForTerminal')
       .mockReset()
       .mockImplementation(() => {
         throw new Error('timeout')

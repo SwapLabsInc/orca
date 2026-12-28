@@ -20,6 +20,7 @@ type RuntimeServerRowDetailsProps = {
   remoteUpdate: RemoteServerUpdateEntry | undefined
   /** The raw error, shown as-is for copying; the lead sentence explains it. */
   problem: string | null
+  help?: string
   sshRoute: string | null
   unreachable: boolean
   children?: React.ReactNode
@@ -43,6 +44,7 @@ export function RuntimeServerRowDetails({
   details,
   remoteUpdate,
   problem,
+  help,
   sshRoute,
   unreachable,
   children
@@ -89,6 +91,7 @@ export function RuntimeServerRowDetails({
           ])}
         </p>
       ) : null}
+      {help ? <p className="text-muted-foreground">{help}</p> : null}
       {remoteUpdate?.phase === 'manual' ? (
         <p className="text-muted-foreground">
           {getRemoteServerManualUpdateHelp(remoteUpdate, t)}
