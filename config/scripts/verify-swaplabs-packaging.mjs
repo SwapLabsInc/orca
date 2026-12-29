@@ -6,7 +6,7 @@
 // someone can act on before a 20-minute build; then, with `--packaged <resources dir>`,
 // read the version and update target back out of the packaged app.
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -116,6 +116,12 @@ export function collectPackagedAppProblems({ appUpdate, packageJson, expectedVer
 }
 
 function readPackagedApp(resourcesDir) {
+  for (const file of ['nodia.cjs', 'nodia-recipe.mjs']) {
+    const path = join(resourcesDir, 'nodia', file)
+    if (!statSync(path, { throwIfNoEntry: false })?.size) {
+      fail([`Missing or empty Nodia resource: ${path}`])
+    }
+  }
   const require = createRequire(import.meta.url)
   const { extractFile } = require('@electron/asar')
   return {

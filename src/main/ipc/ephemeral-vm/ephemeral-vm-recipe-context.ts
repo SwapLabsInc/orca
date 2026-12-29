@@ -1,3 +1,5 @@
+import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
+import { bundledLuxorRecipe } from '../../ephemeral-vm/nodia-setup'
 import type { Store } from '../../persistence/loading-store/store'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
@@ -44,7 +46,8 @@ const RECIPE_CATALOG_READ_CONCURRENCY = 8
 export async function listRecipes(
   store: Store,
   repoId: string,
-  pluginRecipes: readonly OrcaVmRecipe[] = []
+  pluginRecipes: readonly OrcaVmRecipe[] = [],
+  bundledOnly = false
 ): Promise<EphemeralVmRecipeListResult> {
   const repo = store.getRepo(repoId)
   if (!repo || isFolderRepo(repo)) {
@@ -53,11 +56,16 @@ export async function listRecipes(
   if (repo.connectionId) {
     return failedRecipeList(repo.path, ephemeralVmFailure('remoteRepoUnsupported'))
   }
-  const hooks = await loadHooksAsync(repo.path)
+  const builtin = await bundledLuxorRecipe()
+  const hooks = bundledOnly ? null : await loadHooksAsync(repo.path)
+  const custom = combineEphemeralVmRecipes(hooks?.environmentRecipes ?? [], pluginRecipes)
   return {
     status: 'ok',
     repoPath: repo.path,
-    recipes: combineEphemeralVmRecipes(hooks?.environmentRecipes ?? [], pluginRecipes),
+    recipes: [
+      ...(builtin ? [builtin] : []),
+      ...custom.filter((recipe) => recipe.id !== luxorRecipeId)
+    ],
     diagnostics: hooks?.environmentRecipeDiagnostics ?? []
   }
 }
@@ -160,7 +168,7 @@ export async function getRuntimeRecipeContext(
 
 export type ResolvedRepoRecipe = {
   recipe: OrcaVmRecipe
-  source: 'repo' | 'plugin'
+  source: 'repo' | 'plugin' | 'builtin'
   repoHooks: OrcaHooks | null
 }
 
@@ -169,6 +177,10 @@ export async function resolveRecipeWithSourceForRepo(
   recipeId: string,
   pluginRecipes: readonly OrcaVmRecipe[] = []
 ): Promise<ResolvedRepoRecipe | null> {
+  if (recipeId === luxorRecipeId) {
+    const recipe = await bundledLuxorRecipe()
+    return recipe ? { recipe, source: 'builtin', repoHooks: null } : null
+  }
   const repoHooks = await loadHooksAsync(repoPath)
   const repoRecipe = (repoHooks?.environmentRecipes ?? []).find((recipe) => recipe.id === recipeId)
   if (repoRecipe) {

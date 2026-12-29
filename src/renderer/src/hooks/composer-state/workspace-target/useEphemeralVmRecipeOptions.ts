@@ -11,6 +11,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 type EphemeralVmRecipeOptionsArgs = {
   enabled: boolean
+  bundledOnly: boolean
   repoId: string | null
   repoIsGit: boolean
   repoConnectionId: string | null
@@ -71,7 +72,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
         return
       }
       void window.api.ephemeralVm
-        .listRecipes({ repoId: args.repoId })
+        .listRecipes({ repoId: args.repoId, bundledOnly: args.bundledOnly })
         .then((result) => {
           if (generation !== requestGeneration.current) {
             return
@@ -119,7 +120,14 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setSettled(true)
         })
     },
-    [args.initialRecipeId, args.repoId, args.restoresInitialRecipeOnce, canLoad, initialRepoId]
+    [
+      args.bundledOnly,
+      args.initialRecipeId,
+      args.repoId,
+      args.restoresInitialRecipeOnce,
+      canLoad,
+      initialRepoId
+    ]
   )
 
   useEffect(() => {
@@ -130,7 +138,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   }, [load])
 
   useEffect(() => {
-    if (!canLoad || !window.api.plugins?.onChanged) {
+    if (!canLoad || args.bundledOnly || !window.api.plugins?.onChanged) {
       return
     }
     return window.api.plugins.onChanged((event) => {
@@ -138,7 +146,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
         load(false)
       }
     })
-  }, [canLoad, load])
+  }, [args.bundledOnly, canLoad, load])
 
   useUiLanguageRevision(canLoad && errors.length > 0)
   const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null

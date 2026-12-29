@@ -222,6 +222,32 @@ jobs:
           grep -E '^(version|tag)=' "$RUNNER_TEMP/swaplabs-identity.txt"
           cat "$RUNNER_TEMP/swaplabs-identity.txt" >>"$GITHUB_OUTPUT"
 
+  build-nodia:
+    needs: preflight
+    if: needs.preflight.outputs.should_build == 'true'
+    runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: SwapLabsInc/nodia
+          ref: 3d0ba5b8432b7587545bb765da5fe3a6561ed224
+          persist-credentials: false
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:changed
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nodia-cli
+          path: dist/nodia.cjs
+          if-no-files-found: error
+          retention-days: 1
+
   draft:
     needs: preflight
     if: needs.preflight.outputs.should_build == 'true'
@@ -298,7 +324,7 @@ jobs:
           echo "tag=$TAG" >>"$GITHUB_OUTPUT"
 
   build-linux:
-    needs: [preflight, draft]
+    needs: [preflight, draft, build-nodia]
     strategy:
       # Both legs are required for the release to go live, so let each report
       # its own result instead of hiding one failure behind the other.
@@ -441,6 +467,11 @@ jobs:
       - name: Build app
         run: pnpm build:release
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: nodia-cli
+          path: dist/nodia
+
       - name: Package Linux artifacts
         uses: nick-fields/retry@v4
         with:
@@ -528,7 +559,7 @@ jobs:
   # publishes no manifest. Either way the DMG is uploaded and no latest-mac.yml
   # exists, so electron-updater never tries Squirrel.Mac on a fork build.
   build-mac:
-    needs: [preflight, draft]
+    needs: [preflight, draft, build-nodia]
     strategy:
       # Each leg ships and verifies only its own slice, so one failure never hides the other.
       fail-fast: false
@@ -684,6 +715,11 @@ jobs:
 
       - name: Build app
         run: pnpm build:release
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: nodia-cli
+          path: dist/nodia
 
       # Why electron-builder directly rather than `pnpm build:mac`: that script
       # computes its own `-local.<ts>.<sha>` version and overwrites

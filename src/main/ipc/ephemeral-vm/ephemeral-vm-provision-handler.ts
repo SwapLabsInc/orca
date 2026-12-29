@@ -1,4 +1,8 @@
 import {
+  isNodiaRecipeId,
+  luxorRecipeId
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
+import {
   defaultNodiaSize,
   isNodiaSize,
   type NodiaSize
@@ -127,7 +131,11 @@ export async function handleEphemeralVmProvision(
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
   try {
     const resolvedPluginService =
-      typeof pluginService === 'function' ? await pluginService() : pluginService
+      args.recipeId === luxorRecipeId
+        ? undefined
+        : typeof pluginService === 'function'
+          ? await pluginService()
+          : pluginService
     if (controller?.signal.aborted) {
       return provisionFailure(ephemeralVmFailure('provisionCancelled'))
     }
@@ -181,15 +189,19 @@ export async function handleEphemeralVmProvision(
       recipeRepoUrl = source.remoteUrl ?? recipeRepoUrl
     }
     const repoUrl = getProvisionedRootRecipeRepoUrl(recipe.checkoutMode, recipeRepoUrl)
-    const projectCtx = await resolveProjectRuntimeContext({
-      store,
-      repoId: repo.repo.id,
-      projectId: args.projectId,
-      principal: { kind: 'user-terminal' },
-      stage: 'build',
-      timeoutMs: 5_000
-    })
-    const extraEnv = recipeEnvironment(recipe.id, projectCtx.env, args.nodiaSize)
+    // Built-in provisioning uses desktop credentials and needs no project secrets.
+    const projectCtx =
+      resolved.source === 'builtin'
+        ? null
+        : await resolveProjectRuntimeContext({
+            store,
+            repoId: repo.repo.id,
+            projectId: args.projectId,
+            principal: { kind: 'user-terminal' },
+            stage: 'build',
+            timeoutMs: 5_000
+          })
+    const extraEnv = recipeEnvironment(recipe.id, projectCtx?.env ?? {}, args.nodiaSize)
     if (!extraEnv) {
       return provisionFailure({ error: 'Invalid Tenki VM size.' })
     }
@@ -304,7 +316,7 @@ function recipeEnvironment(
   env: Record<string, string>,
   size: unknown = defaultNodiaSize
 ) {
-  if (recipeId !== 'nodia-tenki') {
+  if (!isNodiaRecipeId(recipeId)) {
     return env
   }
   return isNodiaSize(size) ? { ...env, ORCA_NODIA_SIZE: size } : null

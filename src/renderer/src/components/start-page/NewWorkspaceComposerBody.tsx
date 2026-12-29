@@ -1,3 +1,4 @@
+import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import { StartPageComposer } from './StartPageComposer'
 import { useNoProjectChoice } from './use-no-project-choice'
@@ -187,7 +188,7 @@ function useComposerLaunch(
   const nodia = useNodiaSetup(
     !startsThread &&
       !noProject.selected &&
-      cardProps.selectedEphemeralVmRecipeId === 'nodia-tenki' &&
+      isNodiaRecipeId(cardProps.selectedEphemeralVmRecipeId) &&
       typeof window.api.ephemeralVm?.nodiaSetup === 'function'
       ? cardProps.repoId
       : null,
