@@ -30,7 +30,7 @@ export const POOL_JOBS = {
   'dependency-security.yml': ['javascript'],
   'docs.yml': ['check'],
   'mobile-native-fingerprint.yml': ['native-fingerprint'],
-  'node-server-tests.yml': ['changes', 'mobile_web_bundle', 'linux_glibc217_compat'],
+  'node-server-tests.yml': ['changes', 'linux_glibc217_compat'],
   'pr-description.yml': ['performance']
 }
 

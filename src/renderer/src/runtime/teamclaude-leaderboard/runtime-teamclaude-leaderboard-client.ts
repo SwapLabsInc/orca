@@ -1,5 +1,6 @@
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TeamClaudeLeaderboardSnapshot } from '#shared/teamclaude-leaderboard/teamclaude-leaderboard-types'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 
@@ -28,10 +29,7 @@ export async function getTeamClaudeLeaderboard(
     })
   } catch (error) {
     // Upstream and older fork runtimes lack the method; scoped callers such as phones are refused it.
-    if (
-      hasRuntimeRpcErrorCode(error, 'method_not_found') ||
-      hasRuntimeRpcErrorCode(error, 'forbidden')
-    ) {
+    if (isRefusedByHost(error) || hasRuntimeRpcErrorCode(error, 'forbidden')) {
       return null
     }
     throw error

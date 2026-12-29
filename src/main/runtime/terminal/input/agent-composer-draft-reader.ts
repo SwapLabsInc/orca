@@ -246,7 +246,12 @@ export function verifyDeferredPointerOnProviderScreen(
       ? 'matched'
       : 'unreadable'
   }
-  if (agent === 'claude' || agent === 'codex' || agent === 'dsh') {
+  if (
+    agent === 'claude' ||
+    agent === 'claude-agent-teams' ||
+    agent === 'codex' ||
+    agent === 'dsh'
+  ) {
     return isHeldAgentPromptDraft(composerDraft, pointer, 0) ? 'matched' : 'missing'
   }
   return 'unrecognized'
