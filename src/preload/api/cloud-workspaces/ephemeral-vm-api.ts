@@ -6,6 +6,7 @@ import type {
   NodiaWorkspaceRequest,
   NodiaWorkspaceReply
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-workspace'
+import type { NodiaPhoneAccessApi } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-phone-access'
 import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
 import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import type {
@@ -29,6 +30,7 @@ import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral
 export type EphemeralVmApi = {
   nodiaWorkspace: (request: NodiaWorkspaceRequest) => Promise<NodiaWorkspaceReply>
   nodiaFleet: (request: NodiaFleetRequest) => Promise<NodiaFleetResult>
+  nodiaPhoneAccess: NodiaPhoneAccessApi
   nodiaSetup: (request: NodiaRequest) => Promise<NodiaResult>
   listRecipes: (
     args: { repoId: string; bundledOnly?: boolean } | { repoId: null; bundledOnly: true }

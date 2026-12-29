@@ -18,6 +18,7 @@ import { EphemeralVmRuntimeRow } from './EphemeralVmRuntimeRow'
 import { CloudVmSetupGuide } from './CloudVmSetupGuide'
 import { AccelerationSettings } from '@/components/new-workspace/setup/NodiaAcceleration'
 import { NodiaMachines } from './NodiaMachines'
+import { NodiaPhoneAccess } from './NodiaPhoneAccess'
 
 function hasCleanupFailed(runtime: EphemeralVmRuntimeRecord): boolean {
   return (
@@ -281,6 +282,7 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     <>
       <AccelerationSettings />
       <NodiaMachines onChanged={() => void refresh(false)} />
+      <NodiaPhoneAccess />
     </>
   )
   const hasRuntimes = runtimes.length > 0

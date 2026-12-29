@@ -16,6 +16,7 @@ export const EPHEMERAL_VM_IPC_CHANNELS = [
   'ephemeralVm:nodiaSetup',
   'ephemeralVm:nodiaWorkspace',
   'ephemeralVm:nodiaFleet',
+  'ephemeralVm:nodiaPhoneAccess',
   'ephemeralVm:doctor',
   'ephemeralVm:provision',
   'ephemeralVm:cancelProvision',

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { isFullTrustUIRendererMainFrame } from '../ui'
 import { runNodiaWorkspace } from '../../ephemeral-vm/nodia-workspace'
+import { runNodiaPhoneAccess, scheduleNodiaPhoneNames } from '../../ephemeral-vm/nodia-phone-access'
 import { runNodiaFleet } from '../../ephemeral-vm/nodia-fleet'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
@@ -128,6 +129,7 @@ export function registerEphemeralVmRuntimeHandlers(
   if (ipc === ipcMain) {
     ipcMain.removeHandler('ephemeralVm:nodiaWorkspace')
     ipcMain.removeHandler('ephemeralVm:nodiaFleet')
+    ipcMain.removeHandler('ephemeralVm:nodiaPhoneAccess')
     ipcMain.removeHandler('ephemeralVm:attachWorkspace')
     ipcMain.removeHandler('ephemeralVm:listRuntimes')
     ipcMain.removeHandler('ephemeralVm:cleanup')
@@ -137,7 +139,10 @@ export function registerEphemeralVmRuntimeHandlers(
     ipcMain.removeHandler('ephemeralVm:listCredentialEnvNames')
   }
   stopRuntimesChangedBroadcast?.()
-  stopRuntimesChangedBroadcast = onEphemeralVmRuntimesChanged(broadcastEphemeralVmRuntimesChanged)
+  stopRuntimesChangedBroadcast = onEphemeralVmRuntimesChanged(() => {
+    broadcastEphemeralVmRuntimesChanged()
+    scheduleNodiaPhoneNames()
+  })
 
   // Names only: the recipe list warns which credentials scripts inherit, never their values.
   ipc.handle('ephemeralVm:listCredentialEnvNames', () => listCredentialLikeEnvNames(process.env))
@@ -147,6 +152,13 @@ export function registerEphemeralVmRuntimeHandlers(
       return { ok: false }
     }
     return runNodiaWorkspace(input, store)
+  })
+
+  ipc.handle('ephemeralVm:nodiaPhoneAccess', (event, input: unknown) => {
+    if (!isFullTrustUIRendererMainFrame(event)) {
+      return { ok: false }
+    }
+    return runNodiaPhoneAccess(input)
   })
 
   ipc.handle('ephemeralVm:nodiaFleet', (event, input: unknown) => {

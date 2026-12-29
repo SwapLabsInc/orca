@@ -1,0 +1,166 @@
+import { useEffect, useState } from 'react'
+import type { NodiaPhoneDevice } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-phone-access'
+import { Button } from '@/components/ui/button'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { NodiaPhonePairingDialog } from './NodiaPhonePairingDialog'
+
+function NodiaPhoneList({
+  devices,
+  busy,
+  onRevoke
+}: {
+  devices: NodiaPhoneDevice[]
+  busy?: string
+  onRevoke: (device: string) => void
+}) {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const [asking, setAsking] = useState<string>()
+  return (
+    <ul className="divide-y divide-border border-t border-border">
+      {devices.map(({ device, label, scopes, until, revocation }) => (
+        <li key={device} className="flex items-center justify-between gap-3 py-3">
+          <div className="min-w-0 text-sm">
+            <p className="truncate font-medium">
+              {asking === device
+                ? swapLabsString(t, 'nodiaPhoneRevokeConfirm', { name: label })
+                : label}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {revocation
+                ? swapLabsString(
+                    t,
+                    revocation === 'pending' ? 'nodiaPhoneRevokePending' : 'nodiaPhoneRevokeDone'
+                  )
+                : asking === device
+                  ? swapLabsString(t, 'nodiaPhoneRevokeDetail')
+                  : `${swapLabsString(t, scopes.includes('attach') ? 'nodiaPhoneMayOpen' : 'nodiaPhoneMayList')}, ${swapLabsString(t, 'nodiaPhoneUntil', { date: new Date(until).toLocaleDateString(locale) })}`}
+            </p>
+          </div>
+          {revocation ? null : asking === device ? (
+            <div className="flex gap-1.5">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setAsking(undefined)}>
+                {swapLabsString(t, 'nodiaPhoneCancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={busy !== undefined}
+                onClick={() => {
+                  setAsking(undefined)
+                  onRevoke(device)
+                }}
+              >
+                {swapLabsString(t, 'nodiaPhoneRevoke')}
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy !== undefined}
+              onClick={() => setAsking(device)}
+            >
+              {swapLabsString(t, 'nodiaPhoneRevoke')}
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function NodiaPhonePanel({
+  devices,
+  busy,
+  onPair,
+  onRevoke
+}: {
+  devices: NodiaPhoneDevice[]
+  busy?: string
+  onPair: () => void
+  onRevoke: (device: string) => void
+}) {
+  const t = useTranslate()
+  const count = devices.filter((d) => !d.revocation).length
+  return (
+    <SettingsGroup
+      title={swapLabsString(t, 'nodiaPhoneTitle')}
+      description={swapLabsString(t, 'nodiaPhoneDescription')}
+    >
+      <div className="flex items-center justify-between gap-3 py-3">
+        <p className="text-sm">
+          {count === 0
+            ? swapLabsString(t, 'nodiaPhoneNone')
+            : swapLabsString(t, count === 1 ? 'nodiaPhoneCount_one' : 'nodiaPhoneCount_other', {
+                count
+              })}
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={onPair}>
+          {swapLabsString(t, 'nodiaPhonePair')}
+        </Button>
+      </div>
+      {devices.length ? <NodiaPhoneList devices={devices} busy={busy} onRevoke={onRevoke} /> : null}
+    </SettingsGroup>
+  )
+}
+
+export function NodiaPhoneAccess() {
+  const mounted = useMountedRef()
+  const [status, setStatus] = useState<{ configured: boolean; devices: NodiaPhoneDevice[] }>()
+  const [pairing, setPairing] = useState(false)
+  const [busy, setBusy] = useState<string>()
+  const [turn, setTurn] = useState(0)
+  const reload = () => setTurn((n) => n + 1)
+  useEffect(() => {
+    let stale = false
+    void window.api.ephemeralVm.nodiaPhoneAccess({ action: 'status' }).then(
+      (reply) => {
+        // Only a valid answer shows this at all: older Nodia versions and remote hosts give none.
+        if (!stale && reply?.ok && Array.isArray(reply.devices)) {
+          setStatus({ configured: reply.configured, devices: reply.devices })
+        }
+      },
+      () => {}
+    )
+    return () => {
+      stale = true
+    }
+  }, [turn])
+
+  if (!status) {
+    return null
+  }
+  const revoke = async (device: string) => {
+    setBusy(device)
+    await window.api.ephemeralVm.nodiaPhoneAccess({ action: 'revoke', device }).catch(() => {})
+    if (mounted.current) {
+      setBusy(undefined)
+      reload()
+    }
+  }
+  return (
+    <>
+      <NodiaPhonePanel
+        devices={status.devices}
+        busy={busy}
+        onPair={() => setPairing(true)}
+        onRevoke={(device) => void revoke(device)}
+      />
+      {pairing ? (
+        <NodiaPhonePairingDialog
+          configured={status.configured}
+          onClose={() => {
+            setPairing(false)
+            reload()
+          }}
+        />
+      ) : null}
+    </>
+  )
+}

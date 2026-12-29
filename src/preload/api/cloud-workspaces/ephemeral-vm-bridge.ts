@@ -13,6 +13,7 @@ export const ephemeralVmApi = {
   listCredentialEnvNames: () => ipcRenderer.invoke('ephemeralVm:listCredentialEnvNames'),
   nodiaWorkspace: (request) => ipcRenderer.invoke('ephemeralVm:nodiaWorkspace', request),
   nodiaFleet: (request) => ipcRenderer.invoke('ephemeralVm:nodiaFleet', request),
+  nodiaPhoneAccess: (request) => ipcRenderer.invoke('ephemeralVm:nodiaPhoneAccess', request),
   nodiaSetup: (request) => ipcRenderer.invoke('ephemeralVm:nodiaSetup', request),
   doctor: (args) => ipcRenderer.invoke('ephemeralVm:doctor', args),
   provision: (args) => ipcRenderer.invoke('ephemeralVm:provision', args),
