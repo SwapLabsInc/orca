@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { text } from 'node:stream/consumers'
 
@@ -11,11 +10,7 @@ if (!instance || !['create', 'suspend', 'resume', 'destroy'].includes(mode)) {
 
 const name = `orca-${createHash('sha256').update(instance).digest('hex')}`
 const bundle = process.env.ORCA_NODIA_CLI
-const args = [
-  bundle && existsSync(bundle) ? bundle : 'dist/nodia/nodia.cjs',
-  mode === 'suspend' ? 'pause' : mode,
-  name
-]
+const args = [bundle ?? 'dist/nodia/nodia.cjs', mode === 'suspend' ? 'pause' : mode, name]
 if (mode === 'create') {
   const size = process.env.ORCA_NODIA_SIZE ?? 'medium'
   if (!['small', 'medium', 'large'].includes(size)) {

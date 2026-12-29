@@ -10,7 +10,10 @@ import {
   type NodiaFleetResult
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
 import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
-import { ephemeralVmRuntimesVersion } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
+import {
+  ephemeralVmRuntimesVersion,
+  notifyEphemeralVmRuntimesChanged
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { disconnectRuntimeOwnedSshTarget } from './runtime-ssh'
 import { nodiaBundle } from './nodia-setup'
@@ -137,6 +140,10 @@ async function execute(request: NodiaFleetRequest, onPaused: OnPaused): Promise<
       canRecover: orphan && vm.canRecover
     }
   })
+  // A recovered VM has no attached workspace whose status change would wake the monitor.
+  if (request.action === 'reconnect' && rows.some((vm) => vm.sshCommand)) {
+    notifyEphemeralVmRuntimesChanged()
+  }
   return { machines: rows, error }
 }
 
