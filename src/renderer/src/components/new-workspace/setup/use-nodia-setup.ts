@@ -66,7 +66,8 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
         }
       }
       if ('status' in result && result.status.launch) {
-        setState({ repoId, result, open: false })
+        const undecided = result.status.launch.acceleration?.enabled === null
+        setState({ repoId, result, open: undecided && front() })
         return
       }
       const show = ('error' in result || !result.status.ready) && action === 'status' && front()
@@ -86,6 +87,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   const active = repoId && state?.repoId === repoId ? state : null
   const status = active?.result && 'status' in active.result ? active.result.status : undefined
   const plan = status?.launch
+  const chooseAcceleration = plan?.acceleration?.enabled === null
   const ready = plan ? !plan.issue : status?.ready === true
   const needsConsent =
     !!plan && (plan.install || plan.image.kind === 'build' || plan.image.kind === 'recover')
@@ -109,7 +111,8 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     open: active?.open ?? false,
     blocked:
       Boolean(repoId) &&
-      (!ready ||
+      (chooseAcceleration ||
+        !ready ||
         !sizes?.length ||
         (needsConsent && !approved) ||
         Boolean(active?.pending) ||

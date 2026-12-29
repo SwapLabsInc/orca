@@ -242,7 +242,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: SwapLabsInc/nodia
-          ref: 23dc4c6e6442accf1c83b73a8c606e0b8e371706
+          ref: 01ee61c95e791af92ce64fe7d463c9ae55f21a0d
           persist-credentials: false
       - uses: pnpm/setup@v2
         with:
@@ -252,6 +252,20 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:changed
+      - name: Read the SSH runtime pin from the desktop revision
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight.outputs.head_sha }}
+          path: .desktop
+          sparse-checkout: |
+            /src/shared/node-runtime/node-runtime-pin.ts
+            /config/scripts/development/setup/nodia-runtime.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Include the verified SSH runtime in image builds
+        run: |
+          steps="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON .desktop/config/scripts/development/setup/nodia-runtime.mjs)"
+          echo "NODIA_IMAGE_STEPS=$steps" >> "$GITHUB_ENV"
       - name: Install isolated image tools
         if: github.repository == 'SwapLabsInc/orca' && github.ref == 'refs/heads/swaplabs/main' && vars.NODIA_IMAGE_NAMESPACE != ''
         run: |
@@ -267,10 +281,13 @@ jobs:
           NODIA_IMAGE_VISIBILITY: ${{ vars.NODIA_IMAGE_VISIBILITY || 'private' }}
         run: |
           HOME="$RUNNER_TEMP/nodia-home" node release-image.mjs "$RUNNER_TEMP/nodia-tools" "$RUNNER_TEMP/nodia-image.json"
-      - name: Embed verified image digest
-        if: github.repository == 'SwapLabsInc/orca' && github.ref == 'refs/heads/swaplabs/main' && vars.NODIA_IMAGE_NAMESPACE != ''
+      - name: Bundle image steps and optional verified digest
         run: |
-          node build.mjs dist "$RUNNER_TEMP/nodia-image.json"
+          image=()
+          if [[ -f "$RUNNER_TEMP/nodia-image.json" ]]; then
+            image+=("$RUNNER_TEMP/nodia-image.json")
+          fi
+          node build.mjs dist "${image[@]}"
           node --check dist/nodia.cjs
       - uses: actions/upload-artifact@v7
         with:

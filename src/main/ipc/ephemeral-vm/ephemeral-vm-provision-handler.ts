@@ -202,7 +202,13 @@ export async function handleEphemeralVmProvision(
       recipe.id,
       projectCtx?.env ?? {},
       args,
-      resolved.source === 'builtin'
+      resolved.source === 'builtin',
+      resolved.source === 'builtin' &&
+        canUseRepoWideTrust(
+          getCommittedStoreTrustedOrcaHooks(store),
+          store.getRepos(),
+          repo.repo.id
+        )
     )
     if (!extraEnv) {
       return provisionFailure({ error: 'Invalid Luxor VM size or setup approval.' })
@@ -317,7 +323,8 @@ function recipeEnvironment(
   recipeId: string,
   env: Record<string, string>,
   { nodiaSize: size, nodiaApproval: approval }: EphemeralVmProvisionIpcArgs,
-  builtin: boolean
+  builtin: boolean,
+  trustedRepository: boolean
 ) {
   if (!isNodiaRecipeId(recipeId)) {
     return env
@@ -335,6 +342,7 @@ function recipeEnvironment(
   return {
     ...env,
     ORCA_NODIA_SIZE: size ?? (recipeId === 'nodia-tenki' ? 'medium' : ''),
+    ORCA_NODIA_TRUSTED: trustedRepository ? '1' : '',
     ...(builtin ? { ORCA_NODIA_APPROVAL: approval ?? '' } : {})
   }
 }

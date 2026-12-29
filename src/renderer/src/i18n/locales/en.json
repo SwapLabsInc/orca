@@ -37437,6 +37437,13 @@
     "otherHost": "Tabs can only move between workspaces on the same host."
   },
   "nodia": {
+    "standard": "Use standard launches",
+    "saving": "Saving…",
+    "enableAcceleration": "Enable acceleration",
+    "acceleration": "Accelerated Luxor workspaces",
+    "proxyConsent": "For GitHub projects on this computer, Luxor can proxy HTTPS during the session. Nodia shares your Git credential with Luxor for cloning and revokes the grant after checkout.",
+    "cacheConsent": "After two launches, Nodia can store private code and trusted project dependencies in your Luxor workspace. Members with access can read this data. Builder and storage charges apply. Snapshots expire after seven days without use.",
+    "accelerationFailed": "Could not confirm the acceleration setting. Refresh before trying again.",
     "baseBlocked": "This Luxor account does not offer the base image AgentBox requires.",
     "quotaBlocked": "No VM size fits your current Luxor capacity. Pause a VM or review your limits.",
     "restricted": "Luxor reports restricted networking. Git or agent connections may fail.",

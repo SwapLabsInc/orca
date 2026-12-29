@@ -16,6 +16,9 @@ const request = {
   method: `workspace.${mode === 'suspend' ? 'pause' : mode}`
 }
 if (mode === 'create') {
+  if (process.env.ORCA_NODIA_TRUSTED === '1') {
+    request.trustedRepository = true
+  }
   request.size = process.env.ORCA_NODIA_SIZE || undefined
   request.operationId = name
   const approval = process.env.ORCA_NODIA_APPROVAL

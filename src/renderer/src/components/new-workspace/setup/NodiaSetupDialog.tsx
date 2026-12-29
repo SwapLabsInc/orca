@@ -1,4 +1,5 @@
 // @protected-copy
+import { AccelerationNotice } from './NodiaAcceleration'
 import { LaunchSummary, NodiaSizePicker } from './NodiaLaunchSummary'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { NodiaStatus } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
@@ -60,6 +61,7 @@ export default function NodiaSetup({ setup: nodia }: SetupProps): React.JSX.Elem
 function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
   const t = useTranslate()
   const [signingOut, setSigningOut] = useState(false)
+  const choice = setup.plan?.acceleration
   const { result, pending, run } = setup
   const busy = Boolean(pending)
   const status = result && 'status' in result ? result.status : undefined
@@ -146,7 +148,9 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
             )}
           </DialogDescription>
         </DialogHeader>
-        {status && signIn && !signingOut ? (
+        {choice?.enabled === null && !signingOut ? (
+          <AccelerationPrompt setup={setup} revision={choice.revision} />
+        ) : status && signIn && !signingOut ? (
           <LuxorLogin
             setup={setup}
             status={status}
@@ -226,6 +230,28 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function AccelerationPrompt({ setup, revision }: SetupProps & { revision: string }) {
+  const t = useTranslate()
+  const busy = Boolean(setup.pending)
+  const choose = (acceptProxyAndCharges: boolean) =>
+    void setup.run({ action: 'acceleration', revision, acceptProxyAndCharges })
+  return (
+    <>
+      <AccelerationNotice />
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => choose(false)}>
+          {t('nodia.standard', 'Use standard launches')}
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => choose(true)}>
+          {busy
+            ? t('nodia.saving', 'Saving…')
+            : t('nodia.enableAcceleration', 'Enable acceleration')}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }
 
