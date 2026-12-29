@@ -8,7 +8,7 @@ scripts:
 environmentRecipes:
   - id: tether-tenki
     name: Tenki via Tether
-    create: ./dist/tether/tether.cjs orca
-    suspend: ./dist/tether/tether.cjs orca
-    resume: ./dist/tether/tether.cjs orca
-    destroy: ./dist/tether/tether.cjs orca
+    create: ./config/scripts/development/setup/tether-recipe.mjs
+    suspend: ./config/scripts/development/setup/tether-recipe.mjs
+    resume: ./config/scripts/development/setup/tether-recipe.mjs
+    destroy: ./config/scripts/development/setup/tether-recipe.mjs
