@@ -14,6 +14,7 @@ export const EPHEMERAL_VM_IPC_CHANNELS = [
   'ephemeralVm:listRecipes',
   'ephemeralVm:listRecipeCatalog',
   'ephemeralVm:nodiaSetup',
+  'ephemeralVm:nodiaWorkspace',
   'ephemeralVm:nodiaFleet',
   'ephemeralVm:doctor',
   'ephemeralVm:provision',

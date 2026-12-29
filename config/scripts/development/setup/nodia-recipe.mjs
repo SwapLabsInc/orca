@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { text } from 'node:stream/consumers'
 
@@ -11,7 +12,6 @@ if (!instance || !['create', 'suspend', 'resume', 'destroy'].includes(mode)) {
 const name = `orca-${createHash('sha256').update(instance).digest('hex')}`
 const bundle = process.env.ORCA_NODIA_CLI
 const request = {
-  version: 1,
   target: { name },
   method: `workspace.${mode === 'suspend' ? 'pause' : mode}`
 }
@@ -39,24 +39,11 @@ if (mode === 'create') {
   }
 }
 
-const output = spawnSync(process.execPath, [bundle ?? 'dist/nodia/nodia.cjs', 'rpc'], {
-  encoding: 'utf8',
-  input: JSON.stringify(request),
-  stdio: ['pipe', 'pipe', 'inherit']
-})
-if (output.error) {
-  throw output.error
-}
-const reply = JSON.parse(output.stdout)
-if (reply.version !== 1 || reply.ok !== true || output.status !== 0) {
-  throw new Error(
-    reply.version === 1 && reply.error?.code
-      ? `Nodia ${reply.error.code}. ${reply.error.remediation}`
-      : 'Invalid Nodia response'
-  )
-}
+const cli = resolve(bundle ?? 'dist/nodia/nodia.cjs')
+const { nodeClient } = createRequire(import.meta.url)(cli)
+const result = await nodeClient(cli)(request)
 if (mode === 'create' || mode === 'resume') {
-  const { instanceId: id, workspaceId, directory, ssh } = reply.result
+  const { instanceId: id, workspaceId, directory, ssh } = result
   if (typeof id !== 'string' || !id || typeof workspaceId !== 'string' || !workspaceId) {
     throw new Error('Missing Nodia workspace ID')
   }

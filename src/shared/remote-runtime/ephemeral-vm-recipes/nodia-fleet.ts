@@ -20,6 +20,7 @@ export const nodiaFleetRequest = lazyZodSchema(() =>
 export const nodiaInventory = lazyZodSchema(() =>
   z.object({
     error: z.boolean(),
+    failures: z.array(z.object({ remediation: z.string() })).optional(),
     pending: z.array(z.string()).optional(),
     unavailable: z.boolean().optional(),
     policy: z.object({
@@ -33,6 +34,11 @@ export const nodiaInventory = lazyZodSchema(() =>
         id: z.string().regex(/^[\w-]{1,128}\.[\w-]{1,128}$/),
         name: z.string().min(1).max(256),
         workspaceId: z.string().min(1).max(256),
+        current: z.boolean().optional(),
+        previousInstance: z
+          .string()
+          .regex(/^[\w-]{1,128}\.[\w-]{1,128}$/)
+          .optional(),
         sshCommand: z.string().max(8192).optional(),
         warning: z.enum(['idle', 'limit']).optional(),
         canExtend: z.boolean(),
@@ -66,6 +72,7 @@ export type NodiaFleetResult = {
   machines: NodiaMachine[]
   unavailable?: boolean
   error?: boolean
+  message?: string
   policy?: NodiaPolicy
   nextTickMs?: number | null
 }

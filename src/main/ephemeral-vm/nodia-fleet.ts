@@ -16,7 +16,7 @@ import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-
 import { disconnectRuntimeOwnedSshTarget } from './runtime-ssh'
 import { appNodiaPaths, callNodia } from './nodia-client'
 
-type OnPaused = (runtimeId: string) => void
+type OnPaused = (runtimeId: string, recipeResult?: EphemeralVmRuntimeRecord['recipeResult']) => void
 
 async function runtimes() {
   const version = ephemeralVmRuntimesVersion()
@@ -46,6 +46,42 @@ function protectedOwner(owner: EphemeralVmRuntimeRecord | undefined) {
 
 // Retry failed input once, against the same instance even if its workspace has moved.
 let retry = new Set<string>()
+
+function reconcileReplacements(
+  machines: ReturnType<typeof nodiaInventory.parse>['machines'],
+  previous: Map<string, EphemeralVmRuntimeRecord>,
+  current: Map<string, EphemeralVmRuntimeRecord>,
+  onPaused: OnPaused
+) {
+  // Reconcile a lost restore reply only against the exact predecessor, never a reused name.
+  for (const vm of machines) {
+    if (!vm.current || !vm.previousInstance || current.has(vm.id)) {
+      continue
+    }
+    const prior = current.get(vm.previousInstance)
+    const result = prior?.recipeResult
+    if (
+      !prior ||
+      !result ||
+      prior.status !== 'suspended' ||
+      !prior.workspaceId ||
+      prior.id !== previous.get(vm.previousInstance)?.id ||
+      prior.updatedAt !== previous.get(vm.previousInstance)?.updatedAt ||
+      (result.userData?.workspaceId != null && result.userData.workspaceId !== vm.workspaceId)
+    ) {
+      continue
+    }
+    onPaused(prior.id, {
+      ...result,
+      userData: { ...result.userData, workspaceId: vm.workspaceId, id: vm.id }
+    })
+    current.delete(vm.previousInstance)
+    current.set(vm.id, prior)
+    if (prior.connectionMode === 'ssh') {
+      void disconnectRuntimeOwnedSshTarget(prior.sshTargetId).catch(() => undefined)
+    }
+  }
+}
 
 async function execute(request: NodiaFleetRequest, onPaused: OnPaused): Promise<NodiaFleetResult> {
   try {
@@ -107,19 +143,21 @@ async function execute(request: NodiaFleetRequest, onPaused: OnPaused): Promise<
     return { machines: [], unavailable: true }
   }
   if (!response.ok) {
-    return { machines: [], error: true }
+    return { machines: [], error: true, message: response.error.remediation }
   }
-  const { machines, error, pending, nextTickMs, policy, unavailable } = nodiaInventory.parse(
-    response.result
-  )
+  const { machines, error, failures, pending, nextTickMs, policy, unavailable } =
+    nodiaInventory.parse(response.result)
   if (request.action === 'tick') {
     retry = new Set(pending?.filter((id) => fresh.has(id)))
   }
   const current = await runtimes()
+  reconcileReplacements(machines, previous, current, onPaused)
   const rows = machines.map(({ workspaceId: nodiaWorkspaceId, ...vm }) => {
     const owner = current.get(vm.id)
     const workspaceId = owner?.workspaceId
-    const orphan = !protectedOwner(owner)
+    const orphan =
+      !protectedOwner(owner) &&
+      !(vm.current && vm.previousInstance && protectedOwner(current.get(vm.previousInstance)))
     if (
       owner &&
       vm.state === 'PAUSED' &&
@@ -152,7 +190,14 @@ async function execute(request: NodiaFleetRequest, onPaused: OnPaused): Promise<
   if (request.action === 'reconnect' && rows.some((vm) => vm.sshCommand)) {
     notifyEphemeralVmRuntimesChanged()
   }
-  return { machines: rows, error, nextTickMs, policy, unavailable }
+  return {
+    machines: rows,
+    error,
+    message: failures?.[0]?.remediation,
+    nextTickMs,
+    policy,
+    unavailable
+  }
 }
 
 let queue = Promise.resolve()

@@ -2,6 +2,10 @@ import type {
   NodiaFleetRequest,
   NodiaFleetResult
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
+import type {
+  NodiaWorkspaceRequest,
+  NodiaWorkspaceReply
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-workspace'
 import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import type {
   NodiaRequest,
@@ -22,6 +26,7 @@ import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemera
 import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 export type EphemeralVmApi = {
+  nodiaWorkspace: (request: NodiaWorkspaceRequest) => Promise<NodiaWorkspaceReply>
   nodiaFleet: (request: NodiaFleetRequest) => Promise<NodiaFleetResult>
   nodiaSetup: (request: NodiaRequest) => Promise<NodiaResult>
   listRecipes: (
