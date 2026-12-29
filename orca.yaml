@@ -4,11 +4,11 @@ scripts:
     pnpm install
 
 # Optional local build from a trusted checkout with its dependencies ready.
-# Run pnpm build:tether <path-to-tether> in the primary checkout before selecting it.
+# Run pnpm build:nodia <path-to-nodia> in the primary checkout before selecting it.
 environmentRecipes:
-  - id: tether-tenki
-    name: Tenki via Tether
-    create: ./config/scripts/development/setup/tether-recipe.mjs
-    suspend: ./config/scripts/development/setup/tether-recipe.mjs
-    resume: ./config/scripts/development/setup/tether-recipe.mjs
-    destroy: ./config/scripts/development/setup/tether-recipe.mjs
+  - id: nodia-tenki
+    name: Tenki via Nodia
+    create: ./config/scripts/development/setup/nodia-recipe.mjs
+    suspend: ./config/scripts/development/setup/nodia-recipe.mjs
+    resume: ./config/scripts/development/setup/nodia-recipe.mjs
+    destroy: ./config/scripts/development/setup/nodia-recipe.mjs

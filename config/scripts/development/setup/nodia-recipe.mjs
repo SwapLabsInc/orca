@@ -9,7 +9,7 @@ if (!instance || !['create', 'suspend', 'resume', 'destroy'].includes(mode)) {
 }
 
 const name = `orca-${createHash('sha256').update(instance).digest('hex')}`
-const args = ['dist/tether/tether.cjs', mode === 'suspend' ? 'pause' : mode, name]
+const args = ['dist/nodia/nodia.cjs', mode === 'suspend' ? 'pause' : mode, name]
 if (mode !== 'create') {
   const payload = JSON.parse(await text(process.stdin))
   if (payload.schemaVersion !== 1 || payload.mode !== mode || payload.instanceId !== instance) {
@@ -19,7 +19,7 @@ if (mode !== 'create') {
   if (payload.recipeResult || mode !== 'destroy') {
     const id = payload.recipeResult?.userData?.id
     if (typeof id !== 'string' || !id) {
-      throw new Error('Missing Tether workspace ID')
+      throw new Error('Missing Nodia workspace ID')
     }
     args.push('--expect', id)
   }
@@ -32,7 +32,7 @@ const output = execFileSync(process.execPath, args, {
 if (mode === 'create' || mode === 'resume') {
   const { id, directory, ssh } = JSON.parse(output)
   if (typeof id !== 'string' || !id) {
-    throw new Error('Missing Tether workspace ID')
+    throw new Error('Missing Nodia workspace ID')
   }
   console.log(
     JSON.stringify({
