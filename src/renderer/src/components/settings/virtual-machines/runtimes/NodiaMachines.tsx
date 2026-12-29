@@ -5,6 +5,7 @@ import type {
   NodiaMachine,
   NodiaPolicy
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
+import { NodiaWorkspace } from './NodiaWorkspace'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
@@ -49,6 +50,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
   const [refreshMs, setRefreshMs] = useState<number | null>(30_000)
   const [policy, setPolicy] = useState<NodiaPolicy>()
   const [pending, setPending] = useState<Request['action']>()
+  const [message, setMessage] = useState<string>()
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<NodiaMachine>()
   const [asOf, setAsOf] = useState(0)
@@ -65,6 +67,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       return
     }
     setPending(undefined)
+    setMessage(result?.message)
     if (!result) {
       setFailed(true)
     } else {
@@ -154,10 +157,11 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       )}
       {failed && (
         <p role="alert" className="py-3 text-xs text-destructive">
-          {t(
-            'nodia.fleet.failed',
-            'Couldn’t verify all VMs. Check Luxor and refresh before retrying.'
-          )}
+          {message ||
+            t(
+              'nodia.fleet.failed',
+              'Couldn’t verify all VMs. Check Luxor and refresh before retrying.'
+            )}
         </p>
       )}
       {rows.searchable && <HostListSearchField value={rows.query} onChange={rows.setQuery} />}
@@ -305,6 +309,13 @@ function MachineRow({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1">
+        {machine.current && (running || state === 'PAUSED') && (
+          <NodiaWorkspace
+            machine={machine}
+            disabled={disabled}
+            refresh={() => run({ action: 'list' })}
+          />
+        )}
         {running && machine.canExtend && machine.limitAt != null && (
           <Button
             type="button"

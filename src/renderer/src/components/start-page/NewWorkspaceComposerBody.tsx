@@ -213,7 +213,7 @@ function useComposerLaunch(
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
-      ...(nodia.visible ? { nodiaSize: nodia.size } : {}),
+      ...(nodia.visible ? { nodiaSize: nodia.size, nodiaApproval: nodia.plan?.approval } : {}),
       ...createOptions,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
@@ -250,6 +250,7 @@ function useComposerLaunch(
     launchSelection.choice,
     nodia.visible,
     nodia.size,
+    nodia.plan?.approval,
     submitQuick,
     readPickerInputs,
     readCreateOptions,

@@ -80,7 +80,9 @@ async function prepareEphemeralVmRecipeRequest(
     prepareEphemeralVmWorkspaceTarget({
       repoId: activeRecipe.sourceRepoId,
       recipeId: activeRecipe.recipeId,
-      ...(activeRecipe.nodiaSize ? { nodiaSize: activeRecipe.nodiaSize } : {}),
+      ...(activeRecipe.nodiaSize
+        ? { nodiaSize: activeRecipe.nodiaSize, nodiaApproval: activeRecipe.nodiaApproval }
+        : {}),
       projectId,
       workspaceName: request.name,
       ...(activeRecipe.checkoutMode === 'provisioned-root'

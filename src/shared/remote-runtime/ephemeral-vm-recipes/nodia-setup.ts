@@ -20,6 +20,23 @@ export const nodiaRequest = lazyZodSchema(() =>
 export const nodiaStatus = lazyZodSchema(() =>
   z.object({
     ready: z.boolean(),
+    launch: z
+      .object({
+        approval: z.string().regex(/^[0-9a-f]{64}$/),
+        image: z.discriminatedUnion('kind', [
+          z.object({
+            kind: z.literal('recover'),
+            id: z.string().regex(/^[\w-]{1,128}$/),
+            createdAt: z.string()
+          }),
+          z.object({ kind: z.enum(['local', 'prebuilt', 'build']) })
+        ]),
+        available: z.array(z.string()),
+        install: z.boolean(),
+        network: z.enum(['unknown', 'observed', 'restricted']),
+        issue: z.enum(['quota', 'base']).optional()
+      })
+      .optional(),
     nextAction: z.enum(['login', 'setup', 'prepare', 'retry', 'ready']),
     hubUsable: z.boolean(),
     canLogout: z.boolean(),

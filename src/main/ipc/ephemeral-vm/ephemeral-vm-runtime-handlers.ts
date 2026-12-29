@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { isFullTrustUIRendererMainFrame } from '../ui'
+import { runNodiaWorkspace } from '../../ephemeral-vm/nodia-workspace'
 import { runNodiaFleet } from '../../ephemeral-vm/nodia-fleet'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
@@ -125,6 +126,7 @@ export function registerEphemeralVmRuntimeHandlers(
 ): void {
   registerPendingVmCheckoutHandlers(ipc)
   if (ipc === ipcMain) {
+    ipcMain.removeHandler('ephemeralVm:nodiaWorkspace')
     ipcMain.removeHandler('ephemeralVm:nodiaFleet')
     ipcMain.removeHandler('ephemeralVm:attachWorkspace')
     ipcMain.removeHandler('ephemeralVm:listRuntimes')
@@ -140,13 +142,21 @@ export function registerEphemeralVmRuntimeHandlers(
   // Names only: the recipe list warns which credentials scripts inherit, never their values.
   ipc.handle('ephemeralVm:listCredentialEnvNames', () => listCredentialLikeEnvNames(process.env))
 
+  ipc.handle('ephemeralVm:nodiaWorkspace', (event, input: unknown) => {
+    if (!isFullTrustUIRendererMainFrame(event)) {
+      return { ok: false }
+    }
+    return runNodiaWorkspace(input)
+  })
+
   ipc.handle('ephemeralVm:nodiaFleet', (event, input: unknown) => {
     if (!isFullTrustUIRendererMainFrame(event)) {
       return { machines: [], error: true }
     }
-    return runNodiaFleet(input, (id) => {
+    return runNodiaFleet(input, (id, recipeResult) => {
       updateEphemeralVmRuntimeStatus(app.getPath('userData'), id, {
         status: 'suspended',
+        ...(recipeResult ? { recipeResult } : {}),
         lifecycleLastError: null
       })
     })

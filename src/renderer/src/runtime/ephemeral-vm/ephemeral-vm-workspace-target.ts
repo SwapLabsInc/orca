@@ -27,6 +27,7 @@ export type PrepareEphemeralVmWorkspaceTargetArgs = {
   repoId: string
   recipeId: string
   nodiaSize?: NodiaSize
+  nodiaApproval?: string
   projectId: string
   workspaceName: string
   branch?: string
@@ -62,7 +63,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
   const provisioned = await window.api.ephemeralVm.provision({
     repoId: args.repoId,
     recipeId: args.recipeId,
-    ...(args.nodiaSize ? { nodiaSize: args.nodiaSize } : {}),
+    ...(args.nodiaSize ? { nodiaSize: args.nodiaSize, nodiaApproval: args.nodiaApproval } : {}),
     projectId: args.projectId,
     workspaceName: args.workspaceName,
     ...(args.branch ? { branch: args.branch } : {}),

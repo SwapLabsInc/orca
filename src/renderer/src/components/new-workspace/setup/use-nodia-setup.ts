@@ -15,6 +15,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     loginError?: Extract<NodiaResult, { error: string }>['error']
     open: boolean
   } | null>(null)
+  const [consent, setConsent] = useState<string>()
   const generation = useRef(0)
   const loginId = useRef<string | null>(null)
   const cancelLogin = useCallback(() => {
@@ -35,6 +36,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
       if (!repoId) {
         return
       }
+      setConsent(undefined)
       const current = ++generation.current
       const { action } = request
       if (request.action === 'login') {
@@ -63,6 +65,10 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
           return
         }
       }
+      if ('status' in result && result.status.launch) {
+        setState({ repoId, result, open: false })
+        return
+      }
       const show = ('error' in result || !result.status.ready) && action === 'status' && front()
       setState((previous) => ({ repoId, result, open: show || Boolean(previous?.open) }))
     },
@@ -79,16 +85,35 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   }, [repoId, run, invalidate])
   const active = repoId && state?.repoId === repoId ? state : null
   const status = active?.result && 'status' in active.result ? active.result.status : undefined
-  const ready = status?.ready === true
+  const plan = status?.launch
+  const ready = plan ? !plan.issue : status?.ready === true
+  const needsConsent =
+    !!plan && (plan.install || plan.image.kind === 'build' || plan.image.kind === 'recover')
+  const approved = Boolean(plan && consent === `${repoId}:${plan.approval}`)
   const catalog = status?.capabilities
+  const sizes = catalog?.sizes.filter((item) => !plan || plan.available.includes(item.id))
   const choice = sizeChoice?.repoId === repoId ? sizeChoice.size : undefined
   return {
-    sizes: catalog?.sizes,
-    size: catalog?.sizes.find((item) => item.id === choice)?.id ?? catalog?.defaultSize,
+    plan,
+    needsConsent,
+    approved,
+    approve: (value: boolean) =>
+      setConsent(value && plan ? `${repoId}:${plan.approval}` : undefined),
+    sizes,
+    size:
+      sizes?.find((item) => item.id === choice)?.id ??
+      sizes?.find((item) => item.id === catalog?.defaultSize)?.id ??
+      sizes?.[0]?.id,
     setSize: (size: NodiaSize) => setSizeChoice({ repoId, size }),
     visible: Boolean(repoId),
     open: active?.open ?? false,
-    blocked: Boolean(repoId) && (!ready || Boolean(active?.pending) || Boolean(active?.open)),
+    blocked:
+      Boolean(repoId) &&
+      (!ready ||
+        !sizes?.length ||
+        (needsConsent && !approved) ||
+        Boolean(active?.pending) ||
+        Boolean(active?.open)),
     pending: active?.pending,
     result: active?.result,
     loginError: active?.loginError,

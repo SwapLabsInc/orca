@@ -75,6 +75,7 @@ export type EphemeralVmProvisionIpcResult =
 
 export type EphemeralVmProvisionIpcArgs = {
   nodiaSize?: NodiaSize
+  nodiaApproval?: string
   repoId: string
   recipeId: string
   workspaceName?: string
@@ -197,9 +198,14 @@ export async function handleEphemeralVmProvision(
             stage: 'build',
             timeoutMs: 5_000
           })
-    const extraEnv = recipeEnvironment(recipe.id, projectCtx?.env ?? {}, args.nodiaSize)
+    const extraEnv = recipeEnvironment(
+      recipe.id,
+      projectCtx?.env ?? {},
+      args,
+      resolved.source === 'builtin'
+    )
     if (!extraEnv) {
-      return provisionFailure({ error: 'Invalid Tenki VM size.' })
+      return provisionFailure({ error: 'Invalid Luxor VM size or setup approval.' })
     }
     const result = await provisionEphemeralVmRuntime({
       userDataPath: app.getPath('userData'),
@@ -307,14 +313,30 @@ export async function handleEphemeralVmProvision(
   }
 }
 
-function recipeEnvironment(recipeId: string, env: Record<string, string>, size?: unknown) {
+function recipeEnvironment(
+  recipeId: string,
+  env: Record<string, string>,
+  { nodiaSize: size, nodiaApproval: approval }: EphemeralVmProvisionIpcArgs,
+  builtin: boolean
+) {
   if (!isNodiaRecipeId(recipeId)) {
     return env
   }
-  if (size === undefined) {
-    return { ...env, ORCA_NODIA_SIZE: recipeId === 'nodia-tenki' ? 'medium' : '' }
+  if (size !== undefined && !isNodiaSize(size)) {
+    return null
   }
-  return isNodiaSize(size) ? { ...env, ORCA_NODIA_SIZE: size } : null
+  if (
+    builtin &&
+    approval !== undefined &&
+    (typeof approval !== 'string' || !/^[0-9a-f]{64}$/.test(approval))
+  ) {
+    return null
+  }
+  return {
+    ...env,
+    ORCA_NODIA_SIZE: size ?? (recipeId === 'nodia-tenki' ? 'medium' : ''),
+    ...(builtin ? { ORCA_NODIA_APPROVAL: approval ?? '' } : {})
+  }
 }
 
 function buildEphemeralEnvironmentName(repoName: string, runtimeId: string): string {
