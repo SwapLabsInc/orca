@@ -2,3 +2,13 @@ scripts:
   setup: |
     node config/scripts/development/setup/run-internal-dev-setup.mjs
     pnpm install
+
+# Optional local build from a trusted checkout with its dependencies ready.
+# Run pnpm build:tether <path-to-tether> in the primary checkout before selecting it.
+environmentRecipes:
+  - id: tether-tenki
+    name: Tenki via Tether
+    create: ./dist/tether/tether.cjs orca
+    suspend: ./dist/tether/tether.cjs orca
+    resume: ./dist/tether/tether.cjs orca
+    destroy: ./dist/tether/tether.cjs orca
