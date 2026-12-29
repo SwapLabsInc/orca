@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { quoteCmdDoubleQuoted, quotePosixShell } from '../../shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
@@ -259,10 +260,17 @@ function buildRecipeEnv(
   context: EphemeralVmRecipeContext,
   resultSchemaVersion: 1 | 2
 ): NodeJS.ProcessEnv {
+  const bundle =
+    context.recipeId === 'nodia-tenki' &&
+    'resourcesPath' in process &&
+    typeof process.resourcesPath === 'string'
+      ? join(process.resourcesPath, 'nodia', 'nodia.cjs')
+      : undefined
   return {
     // Why: without passEnv recipes keep inheriting everything; provider CLIs and git auth rely on it.
     ...buildRecipeInheritedEnv(process.env, passEnv),
     ...env,
+    ...(bundle ? { ORCA_NODIA_CLI: bundle } : {}),
     ORCA_VM_MODE: mode,
     ORCA_VM_INSTANCE_ID: context.instanceId ?? '',
     ORCA_RECIPE_ID: context.recipeId,

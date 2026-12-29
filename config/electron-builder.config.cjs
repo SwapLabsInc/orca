@@ -262,6 +262,9 @@ function createPlatformRustHelperResources(platform) {
   ]
 }
 const commonExtraResources = [
+  ...(existsSync(join(__dirname, '../dist/nodia/nodia.cjs'))
+    ? [{ from: 'dist/nodia', to: 'nodia', filter: ['nodia.cjs'] }]
+    : []),
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
     to: 'bin',

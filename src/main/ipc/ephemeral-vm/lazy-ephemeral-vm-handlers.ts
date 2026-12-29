@@ -13,6 +13,7 @@ const EPHEMERAL_VM_STORE_FILES = [
 export const EPHEMERAL_VM_IPC_CHANNELS = [
   'ephemeralVm:listRecipes',
   'ephemeralVm:listRecipeCatalog',
+  'ephemeralVm:nodiaSetup',
   'ephemeralVm:doctor',
   'ephemeralVm:provision',
   'ephemeralVm:cancelProvision',

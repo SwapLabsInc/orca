@@ -29,6 +29,7 @@ import {
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
+import { useNodiaSetup } from '../new-workspace/setup/use-nodia-setup'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../new-workspace/project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
@@ -43,6 +44,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { useComposerQuickAgent } from '../new-workspace/composer/use-composer-quick-agent'
+
+const NodiaSetup = React.lazy(() => import('../new-workspace/setup/NodiaSetupDialog'))
 
 type ComposerBodyProps = {
   modalData: ComposerModalData
@@ -181,7 +184,17 @@ function useComposerLaunch(
   })
   const [folder, setFolder] = useState<Record<string, unknown> | null>(null)
   const addingProject = addProject.addProjectOpen || folder !== null
+  const nodia = useNodiaSetup(
+    !startsThread &&
+      !noProject.selected &&
+      cardProps.selectedEphemeralVmRecipeId === 'nodia-tenki' &&
+      typeof window.api.ephemeralVm?.nodiaSetup === 'function'
+      ? cardProps.repoId
+      : null,
+    isInFront
+  )
   const createDisabled =
+    nodia.blocked ||
     (startsThread ? page.startDisabled : formDisabled) ||
     (!page.talksToContact &&
       (!launchSelection.ready || hostUpdate?.need === 'start' || hostUpdate?.running === true)) ||
@@ -260,6 +273,7 @@ function useComposerLaunch(
     addingProject,
     folder,
     setFolder,
+    nodia,
     runOn: noProject.runOn
   }
 }
@@ -307,8 +321,10 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
+  const launch = useComposerLaunch(props, composer)
   const { agent, typed, page, submission, addProject, addingProject, folder, setFolder, runOn } =
-    useComposerLaunch(props, composer)
+    launch
+  const { nodia } = launch
   // Placement depends on the form. Re-render before committing any workspace effects.
   if (preparingWorkspace !== !page.startsThread) {
     setPreparingWorkspace(!page.startsThread)
@@ -342,7 +358,8 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
       : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
 
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
-  const nestedDialogOpen = agentSettingsOpen || addingProject || addProject.nestedDialogCount > 0
+  const nestedDialogOpen =
+    nodia.open || agentSettingsOpen || addingProject || addProject.nestedDialogCount > 0
   const submitPage = useLatestHandler(() => {
     if (!page.submitTask()) {
       handleCreate()
@@ -438,6 +455,11 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         onManageProjects={handleManageProjects}
         onManageHosts={handleManageHosts}
       />
+      {nodia.visible && (
+        <Suspense fallback={null}>
+          <NodiaSetup setup={nodia} />
+        </Suspense>
+      )}
       {agentSettingsMounted ? (
         <Suspense fallback={null}>
           <AgentSettingsDialog
