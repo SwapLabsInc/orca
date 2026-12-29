@@ -67,6 +67,8 @@ export type NodiaResult =
         | 'cancelled'
         | 'key'
         | 'vault'
+        | 'node_version'
+        | 'provider'
         | 'install'
         | 'hub'
         | 'image'

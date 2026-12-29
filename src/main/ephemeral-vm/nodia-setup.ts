@@ -86,6 +86,8 @@ export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
         case 'browser':
         case 'hub':
         case 'vault':
+        case 'node_version':
+        case 'provider':
         case 'install':
         case 'image':
         case 'platform':

@@ -45,10 +45,15 @@ const RECIPE_CATALOG_READ_CONCURRENCY = 8
 
 export async function listRecipes(
   store: Store,
-  repoId: string,
+  repoId: string | null,
   pluginRecipes: readonly OrcaVmRecipe[] = [],
   bundledOnly = false
 ): Promise<EphemeralVmRecipeListResult> {
+  // Remote catalog IDs may collide with local ones. Discovery must never load a checkout's hooks.
+  if (repoId === null) {
+    const builtin = bundledOnly ? await bundledLuxorRecipe() : null
+    return { status: 'ok', repoPath: null, recipes: builtin ? [builtin] : [], diagnostics: [] }
+  }
   const repo = store.getRepo(repoId)
   if (!repo || isFolderRepo(repo)) {
     return failedRecipeList(null, ephemeralVmFailure('repoNotFound', { repoId }))

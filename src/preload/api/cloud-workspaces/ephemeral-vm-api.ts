@@ -24,7 +24,9 @@ import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral
 export type EphemeralVmApi = {
   nodiaFleet: (request: NodiaFleetRequest) => Promise<NodiaFleetResult>
   nodiaSetup: (request: NodiaRequest) => Promise<NodiaResult>
-  listRecipes: (args: { repoId: string; bundledOnly?: boolean }) => Promise<{
+  listRecipes: (
+    args: { repoId: string; bundledOnly?: boolean } | { repoId: null; bundledOnly: true }
+  ) => Promise<{
     status: 'ok' | 'error'
     repoPath: string | null
     recipes: OrcaHooks['environmentRecipes']

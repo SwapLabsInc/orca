@@ -58,10 +58,17 @@ export default function RunTargetRowList({
               label={row.recipe.name}
               detail={row.recipe.description ?? ''}
               armed={armed}
+              stacked={row.recipe.disabled !== undefined}
+              disabled={row.recipe.disabled}
+              dimmed={row.recipe.disabled}
               current={row.recipe.id === selectedRecipeId}
               optionId={optionId}
               onArm={() => onArm(row.key, null)}
-              onCommit={() => onSelectRecipe(row.recipe.id)}
+              onCommit={() => {
+                if (!row.recipe.disabled) {
+                  onSelectRecipe(row.recipe.id)
+                }
+              }}
             />
           )
         }

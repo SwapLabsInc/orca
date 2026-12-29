@@ -149,7 +149,9 @@ export default function RunTargetCombobox({
         return
       }
       if (row.kind === 'luxor') {
-        selectRecipe(row.recipe.id)
+        if (!row.recipe.disabled) {
+          selectRecipe(row.recipe.id)
+        }
         return
       }
       if (row.kind === 'manage-hosts') {

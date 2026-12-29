@@ -248,6 +248,7 @@ export function useComposerRuntimeTargetSelection(
 
   const {
     recipes: ephemeralVmRecipes,
+    selectLocalLuxor,
     selectedRecipeId: selectedEphemeralVmRecipeId,
     setSelectedRecipeId: setSelectedEphemeralVmRecipeId,
     unlistedRecipeId: unlistedEphemeralVmRecipeId,
@@ -316,6 +317,7 @@ export function useComposerRuntimeTargetSelection(
     selectedRepoRuntimeEnvironmentId,
     selectedRepoTarget,
     ephemeralVmsEnabled,
+    selectLocalLuxor,
     ephemeralVmRecipes,
     selectedEphemeralVmRecipeId,
     unlistedEphemeralVmRecipeId,

@@ -94,7 +94,7 @@ export type NewWorkspaceComposerCardProps = {
   onProjectChange: (value: string) => void
   projectHostSetupOptions?: ProjectHostSetupOption[]
   selectedProjectHostSetupId?: string | null
-  onProjectHostSetupChange?: (setupId: string) => void
+  onProjectHostSetupChange?: (setupId: string, destination?: 'luxor') => void
   /** Set while there is no project: the hosts to run on instead of the project's own. */
   noProjectRunOn?: {
     options: ProjectHostSetupOption[]

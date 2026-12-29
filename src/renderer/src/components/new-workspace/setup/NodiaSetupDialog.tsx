@@ -134,6 +134,14 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
     busy: t('nodia.busy', 'Setup is running in another window. Check again when it finishes.'),
     key: t('nodia.keyError', 'Check your Luxor API key and network connection, then try again.'),
     vault: t('nodia.vault', 'Unlock your system keychain. On Linux, install libsecret-tools.'),
+    node_version: t(
+      'nodia.nodeVersion',
+      'AgentBox requires Node.js 22.15 or newer. Install Node.js 24 and restart Orca.'
+    ),
+    provider: t(
+      'nodia.providerError',
+      'AgentBox could not register Luxor. Check for a conflicting Luxor or Tenki plugin.'
+    ),
     install: t(
       'nodia.install',
       'Could not install AgentBox or its provider. Check npm and network access.'
