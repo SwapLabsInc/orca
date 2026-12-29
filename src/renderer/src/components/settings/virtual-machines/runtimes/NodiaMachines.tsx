@@ -100,7 +100,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       title={title}
       description={t(
         'nodia.fleet.info',
-        'Nodia requests a pause after 15 idle minutes or 4 hours of continuous use. Extending the limit keeps idle pause enabled. Pause all affects only VMs managed on this computer.'
+        'Nodia pauses after 15 idle minutes. Active chats and workspace input keep VMs running past the 4-hour limit. Pause all affects only VMs managed on this computer.'
       )}
       action={
         <div className="flex items-center gap-1">

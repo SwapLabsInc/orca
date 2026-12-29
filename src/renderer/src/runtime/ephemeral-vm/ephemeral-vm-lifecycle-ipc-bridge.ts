@@ -1,4 +1,5 @@
 import { useAppStore } from '../../store'
+import type { startNodiaMonitor } from './nodia-monitor'
 import { attachHiddenVmCheckoutsToMain } from './vm-create-hidden-checkouts'
 
 /** Mirror VM lifecycle status (suspend, resume, cleanup) so host health reads it live. */
@@ -8,27 +9,28 @@ export function registerEphemeralVmLifecycleIpcBridge(unsubs: (() => void)[]): v
   if (!api?.listRuntimes) {
     return
   }
-  if (typeof api.nodiaFleet === 'function') {
-    let disposed = false
-    let stop: (() => void) | undefined
-    unsubs.push(() => {
-      disposed = true
-      stop?.()
-    })
-    void import('./nodia-monitor').then(({ startNodiaMonitor }) => {
-      if (!disposed) {
-        stop = startNodiaMonitor()
-      }
-    })
-  }
-  const refresh = (): void => {
-    void useAppStore
+  let monitor: ReturnType<typeof startNodiaMonitor> | undefined
+  let disposed = false
+  const refresh = async (): Promise<void> => {
+    await useAppStore
       .getState()
       .refreshEphemeralVmRuntimes()
       .catch((error) => console.error('Failed to read ephemeral VM runtimes:', error))
+    void monitor?.tick()
   }
   if (api.onRuntimesChanged) {
     unsubs.push(api.onRuntimesChanged(refresh))
   }
-  refresh()
+  const initial = refresh()
+  if (typeof api.nodiaFleet === 'function') {
+    unsubs.push(() => {
+      disposed = true
+      monitor?.stop()
+    })
+    void Promise.all([import('./nodia-monitor'), initial]).then(([{ startNodiaMonitor }]) => {
+      if (!disposed) {
+        monitor = startNodiaMonitor()
+      }
+    })
+  }
 }

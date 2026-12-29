@@ -76,7 +76,7 @@ export function startNodiaMonitor() {
   let retryMs = 30_000
   let warnedError = false
   const orphans = new Set<string>()
-  const warnings = new Map<string, number>()
+  const warnings = new Map<string, string | undefined>()
   let timer: number | undefined
   const warnFailure = () => {
     if (!stopped && !warnedError) {
@@ -103,9 +103,7 @@ export function startNodiaMonitor() {
     active = new Set()
     let again = false
     try {
-      if (stopTracking) {
-        reportNodiaWork((id) => batch.add(id))
-      }
+      reportNodiaWork(batch)
       const result = await api.nodiaFleet({ action: 'tick', active: [...batch] })
       if (stopped || result.unavailable) {
         return
@@ -142,7 +140,7 @@ export function startNodiaMonitor() {
         if (remaining > 0 && remaining <= warningMs) {
           imminent.add(vm.id)
           if (!warnings.has(vm.id)) {
-            warnings.set(vm.id, vm.deadline)
+            warnings.set(vm.id, vm.workspaceId)
             warn(vm, remaining)
           }
         }
@@ -160,7 +158,13 @@ export function startNodiaMonitor() {
       busy = false
       if (!stopped) {
         if (again && !stopTracking) {
-          stopTracking = trackNodiaActivity((id) => active.add(id))
+          stopTracking = trackNodiaActivity((id) => {
+            const fresh = !active.has(id)
+            active.add(id)
+            if (fresh && !warnedError && Array.from(warnings.values()).includes(id)) {
+              void tick()
+            }
+          })
         }
         if (!again) {
           stopTracking?.()
@@ -174,15 +178,14 @@ export function startNodiaMonitor() {
       }
     }
   }
-  const changed = api.onRuntimesChanged?.(() => void tick())
   void tick()
-  return () => {
+  const stop = () => {
     stopped = true
-    changed?.()
     clearTimeout(timer)
     stopTracking?.()
     for (const id of warnings.keys()) {
       toast.dismiss(`nodia-warning-${id}`)
     }
   }
+  return { tick, stop }
 }

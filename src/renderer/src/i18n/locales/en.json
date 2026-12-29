@@ -37501,7 +37501,7 @@
     "sizeOption": "{{label}} · {{cpu}} vCPU · {{ram}} GB RAM · {{disk}} GB disk · ~${{rate}}/hr",
     "fleet": {
       "title": "Nodia VMs",
-      "info": "Nodia requests a pause after 15 idle minutes or 4 hours of continuous use. Extending the limit keeps idle pause enabled. Pause all affects only VMs managed on this computer.",
+      "info": "Nodia pauses after 15 idle minutes. Active chats and workspace input keep VMs running past the 4-hour limit. Pause all affects only VMs managed on this computer.",
       "refresh": "Refresh",
       "pauseAll": "Pause all",
       "checking": "Checking VM status…",

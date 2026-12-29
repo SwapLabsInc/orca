@@ -1,3 +1,7 @@
+import {
+  isAgentChildWork,
+  isLiveChildWork
+} from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { resolveAgentStatusWorktreeId } from '#shared/agent-status/identity/agent-status-worktree-attribution'
@@ -6,6 +10,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { getTabIdToWorktreeId } from '@/lib/workspace/tabs/tab-worktree-index'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -23,7 +28,14 @@ function runningOnHost(
     return false
   }
   return (
-    !host || !vm.runtimeEnvironmentId || host === toRuntimeExecutionHostId(vm.runtimeEnvironmentId)
+    !host ||
+    !vm.runtimeEnvironmentId ||
+    isExecutionHostForWorktree(
+      state,
+      workspaceId,
+      toRuntimeExecutionHostId(vm.runtimeEnvironmentId),
+      host
+    )
   )
 }
 
@@ -31,17 +43,20 @@ function hasWork(entry: AgentStatusEntry, now: number): boolean {
   if (entry.paneSleep || !isAgentStatusFresh(entry, now)) {
     return false
   }
-  if (isAgentTimeAccruing(entry)) {
+  if (entry.mainAgent?.state === 'working' || isAgentTimeAccruing(entry)) {
     return true
   }
   // A monitor can outlive its turn indefinitely. Only count confirmed work behind it.
   return (
     entry.children?.some((child) => {
-      if (child.membership !== 'live' || child.state !== 'working') {
+      if (child.membership !== 'live' || child.state === 'waiting' || child.state === 'blocked') {
         return false
       }
-      if (child.kind !== 'command') {
-        return child.kind === 'agent' || child.kind === 'workflow'
+      if (isAgentChildWork(child)) {
+        return isLiveChildWork(child)
+      }
+      if (child.kind !== 'command' || child.state !== 'working') {
+        return false
       }
       const command = child.operation?.input ?? child.description ?? child.name
       return Boolean(command && !WATCH_OR_SERVER.test(command))
@@ -49,25 +64,25 @@ function hasWork(entry: AgentStatusEntry, now: number): boolean {
   )
 }
 
-export function reportNodiaWork(report: (workspaceId: string) => void): void {
+function workingWorkspace(state: AppState, entry: AgentStatusEntry, now: number) {
+  if (!hasWork(entry, now)) {
+    return null
+  }
+  const id = resolveAgentStatusWorktreeId(entry, getTabIdToWorktreeId(state.tabsByWorktree))
+  return id && runningOnHost(state, id, entry.mirroredFromHostId) ? id : null
+}
+
+export function reportNodiaWork(active: Set<string>): void {
   const state = useAppStore.getState()
   if (!Object.keys(state.ephemeralVmRuntimesByWorkspaceId).length) {
     return
   }
   const now = Date.now()
-  const tabs = getTabIdToWorktreeId(state.tabsByWorktree)
-  const busy = new Set<string>()
   for (const entry of state.agentStatusByPaneKey.values()) {
-    if (!hasWork(entry, now)) {
-      continue
+    const id = workingWorkspace(state, entry, now)
+    if (id) {
+      active.add(id)
     }
-    const id = resolveAgentStatusWorktreeId(entry, tabs)
-    if (id && runningOnHost(state, id, entry.mirroredFromHostId)) {
-      busy.add(id)
-    }
-  }
-  for (const workspaceId of busy) {
-    report(workspaceId)
   }
 }
 
@@ -98,5 +113,21 @@ export function trackNodiaActivity(report: (workspaceId: string) => void): () =>
   for (const type of ['keydown', 'pointerdown', 'wheel', 'input', 'drop']) {
     window.addEventListener(type, input, { capture: true, passive: true, signal: listeners.signal })
   }
-  return () => listeners.abort()
+  // A short turn can start and finish between heartbeats, including in a background tab.
+  const unsubscribe = useAppStore.getState().subscribeAgentStatusChanges((changes) => {
+    const state = useAppStore.getState()
+    const now = Date.now()
+    for (const { current, previous } of changes) {
+      const id =
+        (current && workingWorkspace(state, current, now)) ??
+        (previous && workingWorkspace(state, previous, now))
+      if (id) {
+        report(id)
+      }
+    }
+  })
+  return () => {
+    unsubscribe()
+    listeners.abort()
+  }
 }
