@@ -20,6 +20,35 @@ export function LaunchSummary({ setup }: SetupProps) {
   if (!plan) {
     return null
   }
+  if (plan.relayUpdate) {
+    return (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <p>
+          {t(
+            'nodia.relayUpdate',
+            'Restart AgentBox to enable branch discovery and publishing from worktrees. This briefly disconnects hub users.'
+          )}
+        </p>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={!!setup.pending}
+          onClick={() =>
+            void setup.run({
+              action: 'updateRelay',
+              approval: plan.approval,
+              acceptDisconnect: true
+            })
+          }
+        >
+          {setup.pending === 'updateRelay'
+            ? t('nodia.relayUpdating', 'Restarting…')
+            : t('nodia.relayRestart', 'Restart AgentBox')}
+        </Button>
+      </div>
+    )
+  }
   if (plan.issue) {
     return (
       <div className="flex items-center gap-2 text-xs text-destructive" role="alert">
@@ -61,6 +90,7 @@ export function LaunchSummary({ setup }: SetupProps) {
             : t('nodia.unknownNetwork', 'Luxor has not confirmed network access for this VM.')}
         </p>
       )}
+      {plan.accessScope && !setup.pending && <AccountSharing setup={setup} />}
       {setup.needsConsent && (
         <label className="flex items-start gap-2 text-foreground">
           <Checkbox
@@ -92,6 +122,66 @@ export function LaunchSummary({ setup }: SetupProps) {
         </label>
       )}
     </div>
+  )
+}
+
+function AccountSharing({ setup }: SetupProps) {
+  const t = useTranslate()
+  const { access, canRemember, setAccess } = setup
+  if (!access) {
+    return (
+      <div className="flex items-center gap-2">
+        <p role="alert">
+          {t(
+            'nodia.access.unavailable',
+            'Could not load account preferences. This VM will start without shared logins.'
+          )}
+        </p>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          onClick={() => void setup.run({ action: 'status' })}
+        >
+          {t('nodia.retry', 'Check again')}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <fieldset className="space-y-1">
+      <legend className="text-foreground">
+        {t('nodia.access.title', 'Use selected Orca accounts in this VM')}
+      </legend>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground">
+        {(['claude', 'codex'] as const).map((agent) => (
+          <label key={agent} className="flex items-center gap-2">
+            <Checkbox
+              checked={access[agent]}
+              onCheckedChange={(checked) => setAccess(agent, checked === true)}
+            />
+            {agent === 'claude'
+              ? t('nodia.access.claude', 'Claude Code')
+              : t('nodia.access.codex', 'Codex')}
+          </label>
+        ))}
+        {canRemember && (access.claude || access.codex) && (
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={access.remember}
+              onCheckedChange={(checked) => setAccess('remember', checked === true)}
+            />
+            {t('nodia.access.remember', 'Remember for this trusted project on Luxor')}
+          </label>
+        )}
+      </div>
+      <p>
+        {t(
+          'nodia.access.warning',
+          'Code in the VM can use shared logins until they expire. Private checkpoints can retain them. Orca keeps refresh tokens on this computer.'
+        )}
+      </p>
+    </fieldset>
   )
 }
 

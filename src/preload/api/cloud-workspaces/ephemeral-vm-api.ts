@@ -6,6 +6,7 @@ import type {
   NodiaWorkspaceRequest,
   NodiaWorkspaceReply
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-workspace'
+import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
 import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import type {
   NodiaRequest,
@@ -55,6 +56,7 @@ export type EphemeralVmApi = {
   provision: (args: {
     nodiaSize?: NodiaSize
     nodiaApproval?: string
+    nodiaAccess?: NodiaAccess
     repoId: string
     recipeId: string
     workspaceName?: string

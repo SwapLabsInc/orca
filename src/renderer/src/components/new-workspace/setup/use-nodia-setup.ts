@@ -1,3 +1,4 @@
+import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
 import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -11,6 +12,8 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   const [state, setState] = useState<{
     repoId: string
     result?: NodiaResult
+    access?: NodiaAccess
+    canRemember?: boolean
     pending?: NodiaRequest['action']
     loginError?: Extract<NodiaResult, { error: string }>['error']
     open: boolean
@@ -66,11 +69,29 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
         }
       }
       if ('status' in result && result.status.launch) {
-        const undecided = result.status.launch.acceleration?.enabled === null
-        setState({ repoId, result, open: undecided && front() })
+        const { acceleration, accessScope: provider } = result.status.launch
+        const preferences =
+          provider && window.api.ephemeralVm.nodiaWorkspace
+            ? await window.api.ephemeralVm
+                .nodiaWorkspace({ method: 'credentials.preferences', repoId, provider })
+                .catch(() => null)
+            : null
+        if (current !== generation.current) {
+          return
+        }
+        setState({
+          repoId,
+          result,
+          open: acceleration?.enabled === null && front(),
+          access: preferences?.ok ? preferences.access : undefined,
+          canRemember: preferences?.ok && preferences.canRemember
+        })
         return
       }
-      const show = ('error' in result || !result.status.ready) && action === 'status' && front()
+      const show =
+        ('error' in result || !result.status.ready) &&
+        (action === 'status' || action === 'updateRelay') &&
+        front()
       setState((previous) => ({ repoId, result, open: show || Boolean(previous?.open) }))
     },
     [repoId, front]
@@ -88,7 +109,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   const status = active?.result && 'status' in active.result ? active.result.status : undefined
   const plan = status?.launch
   const chooseAcceleration = plan?.acceleration?.enabled === null
-  const ready = plan ? !plan.issue : status?.ready === true
+  const ready = plan ? !plan.issue && !plan.relayUpdate : status?.ready === true
   const needsConsent =
     !!plan && (plan.install || plan.image.kind === 'build' || plan.image.kind === 'recover')
   const approved = Boolean(plan && consent === `${repoId}:${plan.approval}`)
@@ -97,6 +118,24 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   const choice = sizeChoice?.repoId === repoId ? sizeChoice.size : undefined
   return {
     plan,
+    access: active?.access,
+    canRemember: active?.canRemember,
+    setAccess: (key: 'claude' | 'codex' | 'remember', checked: boolean) => {
+      setState((previous) => {
+        if (
+          !previous?.access ||
+          previous.repoId !== repoId ||
+          previous.access.revision !== active?.access?.revision
+        ) {
+          return previous
+        }
+        const access = { ...previous.access, [key]: checked }
+        access.remember = Boolean(
+          previous.canRemember && access.remember && (access.claude || access.codex)
+        )
+        return { ...previous, access }
+      })
+    },
     needsConsent,
     approved,
     approve: (value: boolean) =>

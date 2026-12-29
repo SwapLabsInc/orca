@@ -18,7 +18,10 @@ import {
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
-type Action = Exclude<NodiaWorkspaceRequest, { method: 'workspace.review' }>
+type Action = Exclude<
+  NodiaWorkspaceRequest,
+  { method: 'workspace.review' | 'credentials.preferences' }
+>
 type Props = { machine: NodiaMachine; disabled: boolean; refresh: () => void }
 
 async function execute(
@@ -33,6 +36,39 @@ async function execute(
     }
   }
   return api.nodiaWorkspace(review)
+}
+
+function ConfirmationMessage({ confirm }: { confirm: Action }) {
+  const t = useTranslate()
+  return (
+    <div className="space-y-2 text-sm">
+      {'ref' in confirm && (
+        <code className="block select-text break-all text-xs">{confirm.ref}</code>
+      )}
+      <p>
+        {confirm.method === 'credentials.reconnect'
+          ? t(
+              'nodia.review.reconnectWarning',
+              'Replace the {{agent}} login in this VM with the account selected in Orca? Code in this VM can use the login until it expires. Private checkpoints can retain it. The refresh token stays on this computer.',
+              { agent: confirm.agent === 'claude' ? 'Claude Code' : 'Codex' }
+            )
+          : confirm.method === 'checkpoint.create'
+            ? t(
+                'nodia.review.snapshotWarning',
+                'Save a private VM snapshot, including ignored files and any signed-in accounts. Stop edits and builds first. Storage may incur charges.'
+              )
+            : confirm.method === 'workspace.restore'
+              ? t(
+                  'nodia.review.restoreWarning',
+                  'Start a billable replacement VM from this snapshot, including its saved credentials. The old VM stays paused. Reopen the workspace to reconnect.'
+                )
+              : t(
+                  'nodia.review.removeWarning',
+                  'Permanently delete this checkpoint? You will lose this recovery point.'
+                )}
+      </p>
+    </div>
+  )
 }
 
 export function NodiaWorkspace({ machine, disabled, refresh }: Props) {
@@ -110,40 +146,30 @@ export function NodiaWorkspace({ machine, disabled, refresh }: Props) {
           )}
           {confirm ? (
             <>
-              <div className="space-y-2 text-sm">
-                {'ref' in confirm && (
-                  <code className="block select-text break-all text-xs">{confirm.ref}</code>
-                )}
-                <p>
-                  {confirm.method === 'checkpoint.create'
-                    ? t(
-                        'nodia.review.snapshotWarning',
-                        'Save a private VM snapshot, including ignored files and any signed-in accounts. Stop edits and builds first. Storage may incur charges.'
-                      )
-                    : confirm.method === 'workspace.restore'
-                      ? t(
-                          'nodia.review.restoreWarning',
-                          'Start a billable replacement VM from this snapshot, including its saved credentials. The old VM stays paused. Reopen the workspace to reconnect.'
-                        )
-                      : t(
-                          'nodia.review.removeWarning',
-                          'Permanently delete this checkpoint? You will lose this recovery point.'
-                        )}
-                </p>
-              </div>
+              <ConfirmationMessage confirm={confirm} />
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setConfirm(undefined)}>
                   {t('nodia.cancel', 'Cancel')}
                 </Button>
                 <Button
                   variant={confirm.method === 'checkpoint.remove' ? 'destructive' : 'default'}
+                  disabled={
+                    disabled ||
+                    (confirm.method === 'credentials.reconnect' &&
+                      (machine.orphan ||
+                        machine.state !== 'RUNNING' ||
+                        confirm.expected !== expected ||
+                        confirm.target.workspaceId !== target.workspaceId))
+                  }
                   onClick={() => void run(confirm)}
                 >
-                  {confirm.method === 'checkpoint.create'
-                    ? capture
-                    : confirm.method === 'workspace.restore'
-                      ? restore
-                      : remove}
+                  {confirm.method === 'credentials.reconnect'
+                    ? t('nodia.review.reconnect', 'Reconnect account')
+                    : confirm.method === 'checkpoint.create'
+                      ? capture
+                      : confirm.method === 'workspace.restore'
+                        ? restore
+                        : remove}
                 </Button>
               </DialogFooter>
             </>
@@ -168,7 +194,23 @@ export function NodiaWorkspace({ machine, disabled, refresh }: Props) {
                               'No pending Git changes or unpushed commits detected.'
                             )}
                     </p>
-                    {review.credentials && <Credentials data={review.credentials} />}
+                    {review.credentials && (
+                      <Credentials
+                        data={review.credentials}
+                        reconnect={
+                          !machine.orphan && machine.state === 'RUNNING'
+                            ? (agent) =>
+                                setConfirm({
+                                  method: 'credentials.reconnect',
+                                  target,
+                                  expected,
+                                  agent,
+                                  acceptCredentialAccess: true
+                                })
+                            : undefined
+                        }
+                      />
+                    )}
                     <Button
                       size="sm"
                       variant="outline"
@@ -285,7 +327,13 @@ function CheckpointHistory({
   )
 }
 
-function Credentials({ data }: { data: NonNullable<NodiaReview['credentials']> }) {
+function Credentials({
+  data,
+  reconnect
+}: {
+  data: NonNullable<NodiaReview['credentials']>
+  reconnect?: (agent: 'claude' | 'codex') => void
+}) {
   const t = useTranslate()
   const labels = {
     signed_in: t('nodia.review.signedIn', 'Signed in'),
@@ -304,18 +352,24 @@ function Credentials({ data }: { data: NonNullable<NodiaReview['credentials']> }
           state: labels[data.git]
         })}
       </p>
-      <p>
-        {t('nodia.review.service', '{{service}} · {{state}}', {
-          service: 'Claude',
-          state: labels[data.claude]
-        })}
-      </p>
-      <p>
-        {t('nodia.review.service', '{{service}} · {{state}}', {
-          service: 'Codex',
-          state: labels[data.codex]
-        })}
-      </p>
+      {(['claude', 'codex'] as const).map((agent) => {
+        const service = agent === 'claude' ? 'Claude Code' : 'Codex'
+        return (
+          <div key={agent} className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {t('nodia.review.service', '{{service}} · {{state}}', {
+                service,
+                state: labels[data[agent]]
+              })}
+            </span>
+            {reconnect && data[agent] !== 'unavailable' && (
+              <Button type="button" size="xs" variant="outline" onClick={() => reconnect(agent)}>
+                {t('nodia.review.reconnectAgent', 'Reconnect {{agent}}', { agent: service })}
+              </Button>
+            )}
+          </div>
+        )
+      })}
       {data.actions.map((a) => (
         <p key={a.command}>
           {a.where === 'host'

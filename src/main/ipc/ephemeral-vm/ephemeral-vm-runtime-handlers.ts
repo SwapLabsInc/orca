@@ -146,7 +146,7 @@ export function registerEphemeralVmRuntimeHandlers(
     if (!isFullTrustUIRendererMainFrame(event)) {
       return { ok: false }
     }
-    return runNodiaWorkspace(input)
+    return runNodiaWorkspace(input, store)
   })
 
   ipc.handle('ephemeralVm:nodiaFleet', (event, input: unknown) => {

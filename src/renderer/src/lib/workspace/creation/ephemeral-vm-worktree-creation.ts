@@ -81,7 +81,11 @@ async function prepareEphemeralVmRecipeRequest(
       repoId: activeRecipe.sourceRepoId,
       recipeId: activeRecipe.recipeId,
       ...(activeRecipe.nodiaSize
-        ? { nodiaSize: activeRecipe.nodiaSize, nodiaApproval: activeRecipe.nodiaApproval }
+        ? {
+            nodiaSize: activeRecipe.nodiaSize,
+            nodiaApproval: activeRecipe.nodiaApproval,
+            nodiaAccess: activeRecipe.nodiaAccess
+          }
         : {}),
       projectId,
       workspaceName: request.name,

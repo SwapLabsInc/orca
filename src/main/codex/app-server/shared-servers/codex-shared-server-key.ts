@@ -160,7 +160,18 @@ async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
     () => ''
   )
   const login = readCodexAuthIdentity(contents)
-  return [login?.providerAccountId, login?.workspaceAccountId, login?.email]
+  const identity = [login?.providerAccountId, login?.workspaceAccountId, login?.email]
+  // Nodia reconnect replaces an access-only login that the previous server cannot refresh.
+  if (login && contents.includes('"nodia_login_revision"')) {
+    const revision: unknown = JSON.parse(contents).nodia_login_revision
+    if (
+      typeof revision === 'string' &&
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(revision)
+    ) {
+      identity.push(revision)
+    }
+  }
+  return identity
 }
 
 /** Chats share a server only when the binary, flags, account home, base env and skill roots match,
