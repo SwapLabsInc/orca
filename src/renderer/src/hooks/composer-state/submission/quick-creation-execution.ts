@@ -146,7 +146,8 @@ export function useQuickCreationExecution(
         repoId,
         activeEphemeralVmRecipeId,
         ephemeralVmRecipes,
-        selectedWorkspaceTarget
+        selectedWorkspaceTarget,
+        options?.nodiaSize
       )
 
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'

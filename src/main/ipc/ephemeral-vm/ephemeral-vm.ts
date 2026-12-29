@@ -1,4 +1,6 @@
 import { app, ipcMain } from 'electron'
+import { isFullTrustUIRendererMainFrame } from '../ui'
+import { runNodiaSetup } from '../../ephemeral-vm/nodia-setup'
 import type { Store } from '../../persistence/loading-store/store'
 import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 // Import the Node-only doctor directly so browser consumers of the barrel do not bundle fs/path.
@@ -35,6 +37,7 @@ export function registerEphemeralVmHandlers(
     for (const ch of [
       'listRecipes',
       'listRecipeCatalog',
+      'nodiaSetup',
       'doctor',
       'provision',
       'cancelProvision'
@@ -46,6 +49,13 @@ export function registerEphemeralVmHandlers(
   if (!options?.skipStartupReconcile) {
     reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
   }
+
+  ipc.handle('ephemeralVm:nodiaSetup', (event, input: unknown) => {
+    if (!isFullTrustUIRendererMainFrame(event)) {
+      return { error: 'failed' }
+    }
+    return runNodiaSetup(input)
+  })
 
   ipc.handle('ephemeralVm:listRecipes', async (_event, args: { repoId: string }) => {
     return listRecipes(

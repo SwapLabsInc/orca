@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { getAppEnvironment, hasAppEnvironment } from '../../app-lifecycle/app-environment'
 import { quoteCmdDoubleQuoted, quotePosixShell } from '../../shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
@@ -253,16 +255,27 @@ export function killRecipeProcess(child: ChildProcessWithoutNullStreams, force =
   child.kill(signal)
 }
 
+function desktopNodiaBundle(): string | undefined {
+  if (!('resourcesPath' in process) || typeof process.resourcesPath !== 'string') {
+    return undefined
+  }
+  const app = hasAppEnvironment() ? getAppEnvironment() : undefined
+  const root = app && !app.isPackaged() ? join(app.getAppPath(), 'dist') : process.resourcesPath
+  return join(root, 'nodia', 'nodia.cjs')
+}
+
 function buildRecipeEnv(
   { env, passEnv }: { env?: NodeJS.ProcessEnv; passEnv?: readonly string[] },
   mode: 'create' | 'suspend' | 'resume' | 'destroy',
   context: EphemeralVmRecipeContext,
   resultSchemaVersion: 1 | 2
 ): NodeJS.ProcessEnv {
+  const bundle = context.recipeId === 'nodia-tenki' ? desktopNodiaBundle() : undefined
   return {
     // Why: without passEnv recipes keep inheriting everything; provider CLIs and git auth rely on it.
     ...buildRecipeInheritedEnv(process.env, passEnv),
     ...env,
+    ...(bundle ? { ORCA_NODIA_CLI: bundle } : {}),
     ORCA_VM_MODE: mode,
     ORCA_VM_INSTANCE_ID: context.instanceId ?? '',
     ORCA_RECIPE_ID: context.recipeId,
