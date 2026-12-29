@@ -37481,6 +37481,17 @@
     "cancel": "Cancel",
     "progress": "Checking Tenki…",
     "manage": "Tenki ready · Manage",
-    "configure": "Set up Tenki"
+    "configure": "Set up Tenki",
+    "browserFailed": "Browser sign-in failed or timed out. Try again or use an API key.",
+    "cancelled": "Sign-in cancelled.",
+    "expired": "Your key expired or was revoked. Sign in again to the same workspace.",
+    "disconnect": "After verifying the new key, Nodia will stop its hub. This can interrupt active connections.",
+    "browserInfo": "Nodia downloads the Luxor CLI on first use. Choose a workspace in your browser. Nodia saves the 30-day key in your system keychain.",
+    "verifying": "Verifying your key…",
+    "waiting": "Waiting for browser sign-in…",
+    "useBrowser": "Use browser",
+    "useKey": "Use API key",
+    "saveKey": "Save key",
+    "signIn": "Sign in with Luxor"
   }
 }

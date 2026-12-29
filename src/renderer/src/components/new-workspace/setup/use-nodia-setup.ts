@@ -10,13 +10,23 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     repoId: string
     result?: NodiaResult
     pending?: NodiaRequest['action']
+    loginError?: Extract<NodiaResult, { error: string }>['error']
     open: boolean
   } | null>(null)
   const generation = useRef(0)
+  const loginId = useRef<string | null>(null)
+  const cancelLogin = useCallback(() => {
+    const id = loginId.current
+    if (id) {
+      loginId.current = null
+      void window.api.ephemeralVm.nodiaSetup({ action: 'cancelLogin', id }).catch(() => {})
+    }
+  }, [])
   const front = useLatestHandler(() => isInFront?.() ?? true)
   const invalidate = useCallback(() => {
     generation.current++
-  }, [])
+    cancelLogin()
+  }, [cancelLogin])
 
   const run = useCallback(
     async (request: NodiaRequest): Promise<void> => {
@@ -25,6 +35,9 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
       }
       const current = ++generation.current
       const { action } = request
+      if (request.action === 'login') {
+        loginId.current = request.id
+      }
       setState((previous) => ({
         repoId,
         open: previous?.repoId === repoId && previous.open,
@@ -40,7 +53,15 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
       if (current !== generation.current) {
         return
       }
-      const show = ('error' in result || !result.status.ready) && front()
+      if (action === 'login') {
+        loginId.current = null
+        if ('error' in result) {
+          const loginError = result.error === 'cancelled' ? undefined : result.error
+          setState((previous) => previous && { ...previous, pending: undefined, loginError })
+          return
+        }
+      }
+      const show = ('error' in result || !result.status.ready) && action === 'status' && front()
       setState((previous) => ({ repoId, result, open: show || Boolean(previous?.open) }))
     },
     [repoId, front]
@@ -62,9 +83,14 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     blocked: Boolean(repoId) && (!ready || Boolean(active?.pending) || Boolean(active?.open)),
     pending: active?.pending,
     result: active?.result,
+    loginError: active?.loginError,
     ready,
-    setOpen: (open: boolean) =>
-      setState((previous) => (previous ? { ...previous, open } : previous)),
+    setOpen: (open: boolean) => {
+      if (!open) {
+        cancelLogin()
+      }
+      setState((previous) => (previous ? { ...previous, open } : previous))
+    },
     run
   }
 }

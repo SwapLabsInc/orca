@@ -1,7 +1,8 @@
 // @protected-copy
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { NodiaStatus } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useRef, useState, type Ref } from 'react'
+import { useRef, useState } from 'react'
 import { Check, CircleDashed, Loader2 } from 'lucide-react'
 import {
   Dialog,
@@ -53,14 +54,18 @@ export default function NodiaSetup({ setup: nodia }: SetupProps): React.JSX.Elem
 
 function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
   const t = useTranslate()
-  const input = useRef<HTMLInputElement>(null)
   const [signingOut, setSigningOut] = useState(false)
   const { result, pending, run } = setup
   const busy = Boolean(pending)
   const status = result && 'status' in result ? result.status : undefined
   const error = result && 'error' in result ? result.error : undefined
-  const { prepare, retry } = setupStep(status)
+  const { prepare, retry, signIn } = setupStep(status)
   const errors = {
+    browser: t(
+      'nodia.browserFailed',
+      'Browser sign-in failed or timed out. Try again or use an API key.'
+    ),
+    cancelled: t('nodia.cancelled', 'Sign-in cancelled.'),
     missing: t(
       'nodia.missing',
       'Nodia is missing from this Orca build. Run pnpm build:nodia with the path to a trusted Nodia checkout in the Orca app source.'
@@ -100,11 +105,7 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
     } else if (status.ready) {
       setup.setOpen(false)
     } else {
-      const token = input.current?.value.trim()
-      if (input.current) {
-        input.current.value = ''
-      }
-      void run({ action: 'setup', token })
+      void run({ action: 'setup' })
     }
   }
   const label = signingOut
@@ -128,75 +129,81 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
             )}
           </DialogDescription>
         </DialogHeader>
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            onSubmit()
-          }}
-        >
-          {status && !signingOut && (
-            <SetupDetails status={status} busy={busy} input={input} errors={errors} />
-          )}
-          {signingOut && (
-            <p className="text-sm">
-              {t(
-                'nodia.logoutWarning',
-                'This removes the saved key and stops the Nodia-managed hub. Active connections may break. Running VMs can still incur charges.'
-              )}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {errors[error]}
-            </p>
-          )}
-          {pending && (
-            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-              {pending === 'prepare'
-                ? t('nodia.preparing', 'Preparing the image. This can take several minutes…')
-                : pending === 'setup'
-                  ? t('nodia.settingUp', 'Checking the key and setting up AgentBox…')
-                  : pending === 'logout'
-                    ? t('nodia.loggingOut', 'Signing out…')
-                    : t('nodia.checking', 'Checking setup…')}
-            </p>
-          )}
-          <DialogFooter
-            start={
-              status?.source === 'keychain' && !signingOut ? (
+        {status && signIn && !signingOut ? (
+          <LuxorLogin
+            setup={setup}
+            status={status}
+            error={setup.loginError ? errors[setup.loginError] : undefined}
+          />
+        ) : (
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              onSubmit()
+            }}
+          >
+            {status && !signingOut && <SetupDetails status={status} errors={errors} />}
+            {signingOut && (
+              <p className="text-sm">
+                {t(
+                  'nodia.logoutWarning',
+                  'This removes the saved key and stops the Nodia-managed hub. Active connections may break. Running VMs can still incur charges.'
+                )}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {errors[error]}
+              </p>
+            )}
+            {pending && (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+                {pending === 'prepare'
+                  ? t('nodia.preparing', 'Preparing the image. This can take several minutes…')
+                  : pending === 'setup'
+                    ? t('nodia.settingUp', 'Checking the key and setting up AgentBox…')
+                    : pending === 'logout'
+                      ? t('nodia.loggingOut', 'Signing out…')
+                      : t('nodia.checking', 'Checking setup…')}
+              </p>
+            )}
+            <DialogFooter
+              start={
+                status?.source === 'keychain' && !signingOut ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setSigningOut(true)}
+                  >
+                    {t('nodia.signOut', 'Sign out')}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {(!status?.ready || signingOut) && (
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={busy}
-                  onClick={() => setSigningOut(true)}
+                  onClick={() => (signingOut ? setSigningOut(false) : setup.setOpen(false))}
                 >
-                  {t('nodia.signOut', 'Sign out')}
+                  {t('nodia.cancel', 'Cancel')}
                 </Button>
-              ) : undefined
-            }
-          >
-            {(!status?.ready || signingOut) && (
+              )}
               <Button
-                type="button"
-                variant="ghost"
-                onClick={() => (signingOut ? setSigningOut(false) : setup.setOpen(false))}
+                key={label}
+                type="submit"
+                disabled={busy}
+                variant={signingOut ? 'destructive' : 'default'}
               >
-                {t('nodia.cancel', 'Cancel')}
+                {label}
               </Button>
-            )}
-            <Button
-              key={label}
-              type="submit"
-              disabled={busy}
-              variant={signingOut ? 'destructive' : 'default'}
-            >
-              {label}
-            </Button>
-          </DialogFooter>
-        </form>
+            </DialogFooter>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -208,25 +215,23 @@ function setupStep(status?: NodiaStatus) {
     status?.hub === 'managed' || (status?.hub === 'external' && status.source !== 'keychain')
   const prepare = connected && running && status?.image === 'missing'
   const needsKey = status?.tenki === 'missing'
+  const renew = status?.reauthRequired === true && status.source === 'keychain'
   const retry =
     !status ||
-    status.tenki === 'unverified' ||
+    (status.tenki === 'unverified' && !renew) ||
     status.hub === 'unavailable' ||
     status.image === 'unavailable' ||
     (status.hub === 'external' && (status.source === 'keychain' || needsKey))
 
-  return { connected, running, prepare, needsKey, retry }
+  const signIn = !retry && (needsKey || renew)
+  return { connected, running, prepare, needsKey, retry, signIn }
 }
 
 function SetupDetails({
   status,
-  busy,
-  input,
   errors
 }: {
   status: NodiaStatus
-  busy: boolean
-  input: Ref<HTMLInputElement>
   errors: { key: string; image: string; hub: string }
 }) {
   const t = useTranslate()
@@ -274,7 +279,86 @@ function SetupDetails({
         <StatusRow name="Claude Code" ok={status.claude} detail={backup(status.claude)} />
         <StatusRow name="Codex" ok={status.codex} detail={backup(status.codex)} />
       </div>
-      {needsKey && !retry && (
+      <p className="text-sm text-muted-foreground">
+        {prepare
+          ? t(
+              'nodia.cost',
+              'Preparing an image starts a billable Tenki VM and copies local agent settings and plugins into a reusable snapshot. Check your Luxor account before continuing.'
+            )
+          : status.ready
+            ? t(
+                'nodia.finish',
+                'Creating a workspace uses billable compute. You may need to sign in to GitHub or your agent inside the VM.'
+              )
+            : status.tenki === 'unverified'
+              ? errors.key
+              : status.image === 'unavailable'
+                ? errors.image
+                : retry
+                  ? errors.hub
+                  : t(
+                      'nodia.trust',
+                      'Setup installs AgentBox and the Luxor provider locally and starts a local hub. The provider can access host files and credentials. No VM will be created in this step.'
+                    )}
+      </p>
+    </>
+  )
+}
+
+function LuxorLogin({
+  setup,
+  status,
+  error
+}: SetupProps & { status: NodiaStatus; error?: string }) {
+  const t = useTranslate()
+  const [manual, setManual] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const busy = Boolean(setup.pending)
+  const disconnect = status.hub === 'managed'
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (busy) {
+          return
+        }
+        const token = manual ? input.current?.value.trim() : undefined
+        if (manual && !token) {
+          return
+        }
+        if (input.current) {
+          input.current.value = ''
+        }
+        void setup.run({ action: 'login', id: createNonSecureContextUuid(), token, disconnect })
+      }}
+    >
+      {status.reauthRequired && (
+        <p className="text-sm">
+          {t(
+            'nodia.expired',
+            'Your key expired or was revoked. Sign in again to the same workspace.'
+          )}
+        </p>
+      )}
+      {disconnect && (
+        <p className="text-sm">
+          {t(
+            'nodia.disconnect',
+            'After verifying the new key, Nodia will stop its hub. This can interrupt active connections.'
+          )}
+        </p>
+      )}
+      {!manual && (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'nodia.browserInfo',
+            'Nodia downloads the Luxor CLI on first use. Choose a workspace in your browser. Nodia saves the 30-day key in your system keychain.'
+          )}
+        </p>
+      )}
+      {manual && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label htmlFor="nodia-key" className="text-sm font-medium">
@@ -309,28 +393,34 @@ function SetupDetails({
           </p>
         </div>
       )}
-      <p className="text-sm text-muted-foreground">
-        {prepare
-          ? t(
-              'nodia.cost',
-              'Preparing an image starts a billable Tenki VM and copies local agent settings and plugins into a reusable snapshot. Check your Luxor account before continuing.'
-            )
-          : status.ready
-            ? t(
-                'nodia.finish',
-                'Creating a workspace uses billable compute. You may need to sign in to GitHub or your agent inside the VM.'
-              )
-            : status.tenki === 'unverified'
-              ? errors.key
-              : status.image === 'unavailable'
-                ? errors.image
-                : retry
-                  ? errors.hub
-                  : t(
-                      'nodia.trust',
-                      'Setup installs AgentBox and the Luxor provider locally and starts a local hub. The provider can access host files and credentials. No VM will be created in this step.'
-                    )}
-      </p>
-    </>
+
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {busy && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+          {manual
+            ? t('nodia.verifying', 'Verifying your key…')
+            : t('nodia.waiting', 'Waiting for browser sign-in…')}
+        </p>
+      )}
+      <DialogFooter
+        start={
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setManual(!manual)}>
+            {manual ? t('nodia.useBrowser', 'Use browser') : t('nodia.useKey', 'Use API key')}
+          </Button>
+        }
+      >
+        <Button type="button" variant="ghost" onClick={() => setup.setOpen(false)}>
+          {t('nodia.cancel', 'Cancel')}
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {manual ? t('nodia.saveKey', 'Save key') : t('nodia.signIn', 'Sign in with Luxor')}
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }
