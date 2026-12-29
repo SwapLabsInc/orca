@@ -16,6 +16,7 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGr
 import { EphemeralVmCleanupStopDialog } from './EphemeralVmCleanupStopDialog'
 import { EphemeralVmRuntimeRow } from './EphemeralVmRuntimeRow'
 import { CloudVmSetupGuide } from './CloudVmSetupGuide'
+import { AccelerationSettings } from '@/components/new-workspace/setup/NodiaAcceleration'
 import { NodiaMachines } from './NodiaMachines'
 
 function hasCleanupFailed(runtime: EphemeralVmRuntimeRecord): boolean {
@@ -276,7 +277,12 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     }
   }
 
-  const controls = <NodiaMachines onChanged={() => void refresh(false)} />
+  const controls = (
+    <>
+      <AccelerationSettings />
+      <NodiaMachines onChanged={() => void refresh(false)} />
+    </>
+  )
   const hasRuntimes = runtimes.length > 0
   if (!hasRuntimes) {
     return controls

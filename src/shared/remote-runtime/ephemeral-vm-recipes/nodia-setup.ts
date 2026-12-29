@@ -4,6 +4,11 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const nodiaRequest = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
     z.object({ action: z.literal('status') }),
+    z.strictObject({
+      action: z.literal('acceleration'),
+      revision: z.string().regex(/^[0-9a-f]{64}$/),
+      acceptProxyAndCharges: z.boolean()
+    }),
     z.object({
       action: z.literal('login'),
       id: z.string().uuid(),
@@ -22,6 +27,9 @@ export const nodiaStatus = lazyZodSchema(() =>
     ready: z.boolean(),
     launch: z
       .object({
+        acceleration: z
+          .object({ enabled: z.boolean().nullable(), revision: z.string().regex(/^[0-9a-f]{64}$/) })
+          .optional(),
         approval: z.string().regex(/^[0-9a-f]{64}$/),
         image: z.discriminatedUnion('kind', [
           z.object({
