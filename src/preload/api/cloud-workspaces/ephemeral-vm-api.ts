@@ -54,6 +54,7 @@ export type EphemeralVmApi = {
   doctor: (args: { repoId: string; recipeId: string }) => Promise<EphemeralVmRecipeDoctorResult>
   provision: (args: {
     nodiaSize?: NodiaSize
+    nodiaApproval?: string
     repoId: string
     recipeId: string
     workspaceName?: string

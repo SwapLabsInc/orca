@@ -18,6 +18,10 @@ const request = {
 if (mode === 'create') {
   request.size = process.env.ORCA_NODIA_SIZE || undefined
   request.operationId = name
+  const approval = process.env.ORCA_NODIA_APPROVAL
+  if (approval) {
+    request.setup = { approval, acceptPlugin: true, acceptCharges: true }
+  }
 } else {
   const payload = JSON.parse(await text(process.stdin))
   if (payload.schemaVersion !== 1 || payload.mode !== mode || payload.instanceId !== instance) {
@@ -41,7 +45,16 @@ if (mode === 'create') {
 
 const cli = resolve(bundle ?? 'dist/nodia/nodia.cjs')
 const { nodeClient } = createRequire(import.meta.url)(cli)
-const result = await nodeClient(cli)(request)
+const controller = new AbortController()
+process.once('SIGTERM', () => controller.abort())
+process.once('SIGINT', () => controller.abort())
+const result = await nodeClient(cli, {
+  signal: controller.signal,
+  ...(request.setup ? { timeoutMs: 50 * 60_000, onProgress: (line) => console.error(line) } : {})
+})(request).catch((error) => {
+  console.error(error.message)
+  process.exit(1)
+})
 if (mode === 'create' || mode === 'resume') {
   const { instanceId: id, workspaceId, directory, ssh } = result
   if (typeof id !== 'string' || !id || typeof workspaceId !== 'string' || !workspaceId) {

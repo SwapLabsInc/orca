@@ -66,6 +66,7 @@ export type WorktreeCreationRequest = {
   // Retain a serializable recipe so failed creates can rerun provisioning.
   ephemeralVmRecipe?: {
     nodiaSize?: NodiaSize
+    nodiaApproval?: string
     sourceRepoId: string
     recipeId: string
     projectId: string

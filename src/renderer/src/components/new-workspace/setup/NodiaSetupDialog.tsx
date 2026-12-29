@@ -1,11 +1,5 @@
 // @protected-copy
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { LaunchSummary, NodiaSizePicker } from './NodiaLaunchSummary'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { NodiaStatus } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -50,65 +44,16 @@ export default function NodiaSetup({ setup: nodia }: SetupProps): React.JSX.Elem
       >
         {nodia.pending
           ? t('nodia.progress', 'Checking Tenki…')
-          : nodia.ready
-            ? t('nodia.manage', 'Tenki ready · Manage')
-            : t('nodia.configure', 'Set up Tenki')}
+          : nodia.plan
+            ? t('nodia.manageLaunch', 'Review Luxor')
+            : nodia.ready
+              ? t('nodia.manage', 'Tenki ready · Manage')
+              : t('nodia.configure', 'Set up Tenki')}
       </Button>
 
+      {nodia.plan && <LaunchSummary setup={nodia} />}
       {nodia.open && <NodiaSetupDialog setup={nodia} />}
     </div>
-  )
-}
-
-function NodiaSizePicker({ setup }: SetupProps) {
-  const t = useTranslate()
-  const labels = new Map([
-    ['small', t('nodia.small', 'Small')],
-    ['medium', t('nodia.medium', 'Medium')],
-    ['large', t('nodia.large', 'Large')]
-  ])
-  const options = (setup.sizes ?? []).map((size) => ({
-    id: size.id,
-    label: labels.get(size.id) ?? size.id,
-    cpu: size.cpu,
-    ram: size.memoryGb,
-    disk: size.diskGb,
-    rate: size.hourlyUsd.toFixed(2)
-  }))
-  const selected = options.find((option) => option.id === setup.size)
-  if (!selected) {
-    return null
-  }
-  return (
-    <Select
-      value={setup.size}
-      disabled={!!setup.pending}
-      onValueChange={(value) => {
-        if (options.some((option) => option.id === value)) {
-          setup.setSize(value)
-        }
-      }}
-    >
-      <SelectTrigger size="sm" density="compact" aria-label={t('nodia.size', 'Tenki VM size')}>
-        <SelectValue>
-          {t('nodia.sizeEstimate', '{{label}} · ~${{rate}}/hr', {
-            label: selected.label,
-            rate: selected.rate
-          })}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent position="popper" align="start">
-        {options.map((size) => (
-          <SelectItem key={size.id} value={size.id}>
-            {t(
-              'nodia.sizeOption',
-              '{{label}} · {{cpu}} vCPU · {{ram}} GB RAM · {{disk}} GB disk · ~${{rate}}/hr',
-              size
-            )}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }
 
@@ -168,6 +113,8 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
       void run({ action: 'logout' })
     } else if (retry || !status) {
       void run({ action: 'status' })
+    } else if (setup.plan) {
+      setup.setOpen(false)
     } else if (prepare) {
       void run({ action: 'prepare' })
     } else if (status.ready) {
@@ -180,11 +127,13 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
     ? t('nodia.logout', 'Disconnect and sign out')
     : retry || !status
       ? t('nodia.retry', 'Check again')
-      : prepare
-        ? t('nodia.prepare', 'Prepare paid image')
-        : status.ready
-          ? t('nodia.done', 'Done')
-          : t('nodia.setup', 'Set up AgentBox')
+      : setup.plan
+        ? t('nodia.done', 'Done')
+        : prepare
+          ? t('nodia.prepare', 'Prepare paid image')
+          : status.ready
+            ? t('nodia.done', 'Done')
+            : t('nodia.setup', 'Set up AgentBox')
   return (
     <Dialog open={setup.open} onOpenChange={setup.setOpen}>
       <DialogContent size="form" surface="security" scrollable>
@@ -212,7 +161,10 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
               onSubmit()
             }}
           >
-            {status && !signingOut && <SetupDetails status={status} errors={errors} />}
+            {status && !signingOut && !setup.plan && (
+              <SetupDetails status={status} errors={errors} />
+            )}
+            {setup.plan && !signingOut && <LaunchSummary setup={setup} />}
             {signingOut && (
               <p className="text-sm">
                 {t(

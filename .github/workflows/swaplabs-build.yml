@@ -12,8 +12,8 @@ name: SwapLabs Fork Build
 #     certificate and ships a signed update manifest the in-app updater
 #     installs from; without it, it is ad-hoc signed and download-only. There
 #     is no Windows leg.
-#   - No tests, no lint, no e2e. Upstream PR CI already gated every commit the
-#     mirror carries; local changes are reviewed on their fork PR.
+#   - Reuse the upstream server qualification workflow so SSH deployments
+#     have the native binaries for every supported guest.
 #   - Blacksmith's runners, and GitHub's for Intel macOS (docs/reference/swaplabs-ci-pool.md).
 #     Never the self-hosted ones: these jobs hold secrets or a token that can write.
 #
@@ -222,16 +222,27 @@ jobs:
           grep -E '^(version|tag)=' "$RUNNER_TEMP/swaplabs-identity.txt"
           cat "$RUNNER_TEMP/swaplabs-identity.txt" >>"$GITHUB_OUTPUT"
 
+  orcad-template:
+    needs: preflight
+    if: needs.preflight.outputs.should_build == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/qualified-orcad-template.yml
+    with:
+      ref: ${{ needs.preflight.outputs.head_sha }}
+      reuse_windows_prebuild_cache: true
+
   build-nodia:
     needs: preflight
     if: needs.preflight.outputs.should_build == 'true'
     runs-on: ${{ github.repository == 'SwapLabsInc/orca' && (vars.CI_BLACKSMITH_OFF != 'all' && 'blacksmith-4vcpu-ubuntu-2404') || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
           repository: SwapLabsInc/nodia
-          ref: e85ed7691beaab9a6ed5bf608a524d823e57e887
+          ref: 23dc4c6e6442accf1c83b73a8c606e0b8e371706
           persist-credentials: false
       - uses: pnpm/setup@v2
         with:
@@ -241,6 +252,26 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:changed
+      - name: Install isolated image tools
+        if: github.repository == 'SwapLabsInc/orca' && github.ref == 'refs/heads/swaplabs/main' && vars.NODIA_IMAGE_NAMESPACE != ''
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/nodia-home"
+          npm install --prefix "$RUNNER_TEMP/nodia-tools" --ignore-scripts --no-audit --no-fund --save-exact \
+            @madarco/agentbox@0.38.0 @luxorai/agentbox-provider@0.3.1 @tenkicloud/sandbox@1.15.0
+      - name: Verify or publish the versioned Nodia base
+        if: github.repository == 'SwapLabsInc/orca' && github.ref == 'refs/heads/swaplabs/main' && vars.NODIA_IMAGE_NAMESPACE != ''
+        timeout-minutes: 50
+        env:
+          LUXOR_AUTH_TOKEN: ${{ secrets.NODIA_IMAGE_TOKEN }}
+          NODIA_IMAGE_NAMESPACE: ${{ vars.NODIA_IMAGE_NAMESPACE }}
+          NODIA_IMAGE_VISIBILITY: ${{ vars.NODIA_IMAGE_VISIBILITY || 'private' }}
+        run: |
+          HOME="$RUNNER_TEMP/nodia-home" node release-image.mjs "$RUNNER_TEMP/nodia-tools" "$RUNNER_TEMP/nodia-image.json"
+      - name: Embed verified image digest
+        if: github.repository == 'SwapLabsInc/orca' && github.ref == 'refs/heads/swaplabs/main' && vars.NODIA_IMAGE_NAMESPACE != ''
+        run: |
+          node build.mjs dist "$RUNNER_TEMP/nodia-image.json"
+          node --check dist/nodia.cjs
       - uses: actions/upload-artifact@v7
         with:
           name: nodia-cli
@@ -324,7 +355,7 @@ jobs:
           echo "tag=$TAG" >>"$GITHUB_OUTPUT"
 
   build-linux:
-    needs: [preflight, draft, build-nodia]
+    needs: [preflight, draft, build-nodia, orcad-template]
     strategy:
       # Both legs are required for the release to go live, so let each report
       # its own result instead of hiding one failure behind the other.
@@ -354,6 +385,7 @@ jobs:
       # The whole packaging identity, set once for the job so the verification
       # step, the app build and the packaging step all read the same values.
       ORCA_LOCAL_BUILD_VERSION: ${{ needs.preflight.outputs.version }}
+      ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
       ORCA_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
       ORCA_LINUX_ARM64_RELEASE: ${{ matrix.arch == 'arm64' && '1' || '' }}
       # Why: fork builds are not an official channel — telemetry's transport gate
@@ -471,6 +503,10 @@ jobs:
         with:
           name: nodia-cli
           path: dist/nodia
+      - uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: out/orcad-template
 
       - name: Package Linux artifacts
         uses: nick-fields/retry@v4
@@ -559,7 +595,7 @@ jobs:
   # publishes no manifest. Either way the DMG is uploaded and no latest-mac.yml
   # exists, so electron-updater never tries Squirrel.Mac on a fork build.
   build-mac:
-    needs: [preflight, draft, build-nodia]
+    needs: [preflight, draft, build-nodia, orcad-template]
     strategy:
       # Each leg ships and verifies only its own slice, so one failure never hides the other.
       fail-fast: false
@@ -582,6 +618,7 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=4096
       MAC_ARCH: ${{ matrix.arch }}
       ORCA_LOCAL_BUILD_VERSION: ${{ needs.preflight.outputs.version }}
+      ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
       ORCA_BUILD_COMMIT: ${{ needs.preflight.outputs.commit }}
       ORCA_DIAGNOSTICS_TOKEN_URL: https://www.onorca.dev/diagnostics/token
       # The certificate's common name, as the setup script issues it. The keychain
@@ -720,6 +757,10 @@ jobs:
         with:
           name: nodia-cli
           path: dist/nodia
+      - uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: out/orcad-template
 
       # Why electron-builder directly rather than `pnpm build:mac`: that script
       # computes its own `-local.<ts>.<sha>` version and overwrites
