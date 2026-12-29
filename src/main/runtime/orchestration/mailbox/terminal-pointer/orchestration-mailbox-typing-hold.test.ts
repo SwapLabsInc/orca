@@ -29,11 +29,12 @@ async function idleCoordinator(prefix: string) {
   await driveToLiveIdle(runtime)
   const arrive = () => {
     const message = insertDirectRunMessage(db, run.id, 'task finished')
-    runtime.notifyMessageArrived(`run:${run.id}`, 'status')
+    runtime.parts.mail.notifyMessageArrived(`run:${run.id}`, 'status')
     return message
   }
   // Every client's keys reach the runtime through this record (desktop IPC, remote and mobile RPC).
-  const type = (data: string) => runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', data)
+  const type = (data: string) =>
+    runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', data)
   const writes = () => write.mock.calls.map(([, data]) => String(data))
   return { db, runtime, arrive, type, writes }
 }

@@ -5,7 +5,10 @@ import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-left-chrome'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  hasVisiblePendingCreation,
+  selectWorktreeCreationSurfaceShown
+} from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   isBotWindow,
   isSecondarySidebarWindow,
@@ -117,6 +120,10 @@ export function useAppChromeLayout() {
   const shouldMountTerminalWorkbench = canMountTerminalWorkbenchNow || hasMountedTerminalWorkbench
   // Creation owns faux chrome throughout; retain the previous workspace without its real chrome.
   const creationLayoutActive = useAppStore(selectWorktreeCreationSurfaceShown)
+  const creationPending = useAppStoreFields(
+    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations'],
+    hasVisiblePendingCreation
+  )
   const workspaceChromeActive =
     activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
   // Activity/Space own full pages and hide the workspace sidebar; popped-out windows show a scoped sidebar.
@@ -184,6 +191,14 @@ export function useAppChromeLayout() {
   const showRightSidebarControls = canShowRightSidebarForView(activeView)
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
   const statusBarShown = statusBarVisible && supportsStatusBar
+  // Until the session restore picks the active workspace, "none" only means "not yet": no empty-state flash.
+  const nothingOpen =
+    activeView === 'terminal' &&
+    startupSessionHydrated &&
+    !hasActiveWorktree &&
+    !creationPending &&
+    !workspaceWindowMode &&
+    !secondarySidebarMode
 
   return useMemo(
     () => ({
@@ -196,14 +211,8 @@ export function useAppChromeLayout() {
       // Tab strips start right of the rail, so they only reserve the header's overhang past it.
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
       creationLayoutActive,
-      // Until the session restore picks the active workspace, "none" only means "not yet": no empty-state flash.
-      showLanding:
-        activeView === 'terminal' &&
-        startupSessionHydrated &&
-        !hasActiveWorktree &&
-        !creationLayoutActive &&
-        !workspaceWindowMode &&
-        !secondarySidebarMode,
+      showLanding: nothingOpen && !creationLayoutActive,
+      nothingOpen,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,
@@ -240,16 +249,15 @@ export function useAppChromeLayout() {
       botWindowMode,
       creationLayoutActive,
       effectiveCollapsedSidebarHeaderWidth,
-      hasActiveWorktree,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,
       listHiddenByRailPage,
+      nothingOpen,
       rightSidebarExplorerView,
       rightSidebarOpen,
       rightSidebarTab,
       savedSidebarOpen,
-      secondarySidebarMode,
       shouldMountTerminalWorkbench,
       showRightSidebarControls,
       showSidebar,
@@ -258,7 +266,6 @@ export function useAppChromeLayout() {
       sidebarOpen,
       sidebarWidth,
       stackedSidebarOpen,
-      startupSessionHydrated,
       statusBarShown,
       titlebarLeftMinWidth,
       workspaceChromeActive,

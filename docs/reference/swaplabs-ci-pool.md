@@ -19,7 +19,7 @@ A job's key is its workflow file's name and its job id.
 | `dependency-security.yml`       | `javascript`                                                                                                                                                                                                             |
 | `docs.yml`                      | `check`                                                                                                                                                                                                                  |
 | `mobile-native-fingerprint.yml` | `native-fingerprint`                                                                                                                                                                                                     |
-| `node-server-tests.yml`         | `changes`, `mobile_web_bundle`, `linux_glibc217_compat`                                                                                                                                                                  |
+| `node-server-tests.yml`         | `changes`, `linux_glibc217_compat`                                                                                                                                                                                       |
 | `pr-description.yml`            | `performance`                                                                                                                                                                                                            |
 
 All of them passed there, except `managed_hook_node18`, which did not come up in the trial: it only checks another job's result.
@@ -84,7 +84,7 @@ Read from the pool's own runs on 15 December 2026 (pull request 181).
 
 ## Blacksmith
 
-`BLACKSMITH` in the script maps each of GitHub's labels to the Blacksmith runner nearest in size. Blacksmith's Windows image is Server 2025, so it also stands in for `windows-2022`: no pull request here tests Server 2022 any more. Jobs that hold a secret or a token that can write, such as those of `swaplabs-build.yml`, go here and never to the pool.
+`BLACKSMITH` in the script maps each of GitHub's labels to the Blacksmith runner nearest in size. Blacksmith's Windows image is Server 2025, so it also stands in for `windows-2022`: no pull request here tests Server 2022 any more. Jobs that hold a secret or a token that can write, such as those of `swaplabs-build.yml` and `mobile_web_bundle` in `node-server-tests.yml` (it can sign the phone page), go here and never to the pool.
 
 `JOB_RUNNERS` holds the exceptions. These Linux jobs failed on the pool and run on Blacksmith (x64 unless noted):
 

@@ -66,7 +66,7 @@ async function connectedServerRelease(): Promise<Release> {
     taskId: `task_${dispatchId}`,
     homePeerFingerprint: HOME_FINGERPRINT,
     protocolVersion: ORCHESTRATION_CONTRACT_VERSION,
-    runtimeEpoch: runtime.getRuntimeId(),
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
     mutationReceipt: {
       callerFingerprint: HOME_FINGERPRINT,
       requestId: `request_${dispatchId}`,

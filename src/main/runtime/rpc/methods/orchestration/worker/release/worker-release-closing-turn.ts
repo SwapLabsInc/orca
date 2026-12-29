@@ -1,5 +1,5 @@
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { PaneAgentsPart } from '../../../../../agent-session/status/pane-agents-part'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { TerminalInputPart } from '../../../../../terminal/input/terminal-input-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { RemoteDispatchAttachmentRow } from '../../../../../orchestration/db/orchestration-records'
@@ -57,12 +57,14 @@ export async function awaitClosingTurnForMode(
 
 /** A federated release waits where the worker runs, before that host observes the attachment. */
 export function awaitFederatedClosingTurn(
-  runtime: ClosingTurnRuntime & Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: ClosingTurnRuntime & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  },
   dispatchId: string,
   attachment: Pick<RemoteDispatchAttachmentRow, 'stage' | 'terminal_handle'>
 ): Promise<void> {
   return awaitClosingTurnForMode(
-    { runtime, db: runtime.getOrchestrationDb(), dispatchId },
+    { runtime, db: runtime.parts.orchestration.getOrchestrationDb(), dispatchId },
     attachment.stage === 'released' ? null : attachment.terminal_handle
   )
 }
