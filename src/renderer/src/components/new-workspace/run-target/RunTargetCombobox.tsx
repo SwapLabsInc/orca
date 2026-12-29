@@ -1,3 +1,4 @@
+import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import React, { useCallback, useMemo, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
@@ -147,6 +148,10 @@ export default function RunTargetCombobox({
         selectHost(row.option)
         return
       }
+      if (row.kind === 'luxor') {
+        selectRecipe(row.recipe.id)
+        return
+      }
       if (row.kind === 'manage-hosts') {
         close()
         onManageHosts?.()
@@ -154,7 +159,7 @@ export default function RunTargetCombobox({
       }
       setSubmenu(row.kind === 'recipes' ? 'recipes' : 'add-host-keyboard')
     },
-    [close, onManageHosts, rows, selectHost]
+    [close, onManageHosts, rows, selectHost, selectRecipe]
   )
 
   const handleKeyDown = useCallback(
@@ -205,10 +210,14 @@ export default function RunTargetCombobox({
   )
 
   const fieldLabel = selectedRecipe
-    ? `${getEphemeralVmLabel(t)} / ${selectedRecipe.name}`
+    ? selectedRecipe.id === luxorRecipeId
+      ? selectedRecipe.name
+      : `${getEphemeralVmLabel(t)} / ${selectedRecipe.name}`
     : (selectedHost?.fieldLabel ?? selectedHost?.label ?? '')
   const fieldDetail = selectedRecipe
-    ? getRecipeDetail(selectedRecipe, t)
+    ? selectedRecipe.id === luxorRecipeId
+      ? (selectedRecipe.description ?? '')
+      : getRecipeDetail(selectedRecipe, t)
     : (selectedHost?.detail ?? '')
 
   return (

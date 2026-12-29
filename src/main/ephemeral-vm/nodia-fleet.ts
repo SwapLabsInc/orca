@@ -1,3 +1,4 @@
+import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import { app } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -29,11 +30,7 @@ async function runtimes() {
   const owners = new Map<string, EphemeralVmRuntimeRecord>()
   for (const record of records) {
     const id = record.recipeResult?.userData?.id
-    if (
-      record.recipeId === 'nodia-tenki' &&
-      record.status !== 'cleaned' &&
-      typeof id === 'string'
-    ) {
+    if (isNodiaRecipeId(record.recipeId) && record.status !== 'cleaned' && typeof id === 'string') {
       owners.set(id, record)
     }
   }

@@ -1,7 +1,8 @@
 import { app } from 'electron'
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { nodiaPaths } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-process'
+import { luxorRecipe } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import { runProcess } from '@orca/process-host'
 import {
   nodiaRequest,
@@ -12,13 +13,25 @@ import {
 let configuring = false
 let login: { id: string; controller: AbortController } | undefined
 
+function appNodiaPaths() {
+  return nodiaPaths(process.resourcesPath, app.isPackaged ? undefined : app.getAppPath())
+}
+
 export function nodiaBundle(): string {
-  // A repository can declare any recipe ID. Only run the app's own trusted bundle here.
-  return join(
-    app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'dist'),
-    'nodia',
-    'nodia.cjs'
-  )
+  return appNodiaPaths().ORCA_NODIA_CLI
+}
+
+export async function bundledLuxorRecipe() {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') {
+    return null
+  }
+  try {
+    const paths = appNodiaPaths()
+    await Promise.all([access(paths.ORCA_NODIA_CLI), access(paths.ORCA_NODIA_RECIPE)])
+    return luxorRecipe
+  } catch {
+    return null
+  }
 }
 
 export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {

@@ -1,3 +1,4 @@
+import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import { translate } from '@/i18n/i18n'
 import {
@@ -64,7 +65,7 @@ export function buildEphemeralVmRecipeRequest(
     sourceRepoId,
     recipeId,
     projectId: workspaceTarget.target.projectId,
-    ...(recipeId === 'nodia-tenki' && nodiaSize ? { nodiaSize } : {}),
+    ...(isNodiaRecipeId(recipeId) && nodiaSize ? { nodiaSize } : {}),
     ...(checkoutMode ? { checkoutMode } : {})
   }
 }

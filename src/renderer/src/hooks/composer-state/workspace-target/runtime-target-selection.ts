@@ -242,8 +242,9 @@ export function useComposerRuntimeTargetSelection(
 
   const selectedRecipeRepoConnectionId = selectedRepo?.connectionId ?? null
 
-  // Only probe enabled experiments or hidden features can raise setup errors.
-  const ephemeralVmsEnabled = settings?.experimentalEphemeralVms === true
+  const customRecipesEnabled = settings?.experimentalEphemeralVms === true
+  const ephemeralVmsEnabled =
+    customRecipesEnabled || typeof window.api.ephemeralVm?.nodiaSetup === 'function'
 
   const {
     recipes: ephemeralVmRecipes,
@@ -255,6 +256,7 @@ export function useComposerRuntimeTargetSelection(
   } = useEphemeralVmRecipeOptions({
     // Placement must not gate this: turning it off drops the user's pick.
     enabled: ephemeralVmsEnabled,
+    bundledOnly: !customRecipesEnabled,
     repoId: selectedRecipeRepoId,
     repoIsGit: selectedRepoIsGit,
     repoConnectionId: selectedRecipeRepoConnectionId,

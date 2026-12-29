@@ -1,4 +1,5 @@
 import React from 'react'
+import { Cloud } from 'lucide-react'
 import { HostRowIcon } from '../../host-picker/host-row-icon'
 import { RunTargetRow } from './RunTargetComboboxRow'
 import { RecipesSubmenuRow } from './RunTargetSubmenus'
@@ -49,6 +50,21 @@ export default function RunTargetRowList({
         }
         const armed = armedKey === row.key
         const optionId = armed ? `${listId}-armed` : undefined
+        if (row.kind === 'luxor') {
+          return (
+            <RunTargetRow
+              key={row.key}
+              icon={<Cloud className="size-3.5 shrink-0 text-muted-foreground" />}
+              label={row.recipe.name}
+              detail={row.recipe.description ?? ''}
+              armed={armed}
+              current={row.recipe.id === selectedRecipeId}
+              optionId={optionId}
+              onArm={() => onArm(row.key, null)}
+              onCommit={() => onSelectRecipe(row.recipe.id)}
+            />
+          )
+        }
         if (row.kind === 'host') {
           const { option } = row
           const select = () => onSelectHost(option)
@@ -79,7 +95,11 @@ export default function RunTargetRowList({
             armed={armed}
             optionId={optionId}
             recipes={matchedRecipes}
-            selectedRecipeId={selectedRecipeId}
+            selectedRecipeId={
+              matchedRecipes.some((recipe) => recipe.id === selectedRecipeId)
+                ? selectedRecipeId
+                : null
+            }
             onArm={() => onArm(row.key, 'recipes')}
             onSelectRecipe={onSelectRecipe}
           />

@@ -57,13 +57,17 @@ export function registerEphemeralVmHandlers(
     return runNodiaSetup(input)
   })
 
-  ipc.handle('ephemeralVm:listRecipes', async (_event, args: { repoId: string }) => {
-    return listRecipes(
-      store,
-      args.repoId,
-      await getApprovedPluginVmRecipes(await resolvePluginService())
-    )
-  })
+  ipc.handle(
+    'ephemeralVm:listRecipes',
+    async (_event, args: { repoId: string; bundledOnly?: boolean }) => {
+      return listRecipes(
+        store,
+        args.repoId,
+        args.bundledOnly ? [] : await getApprovedPluginVmRecipes(await resolvePluginService()),
+        args.bundledOnly
+      )
+    }
+  )
 
   ipc.handle(
     'ephemeralVm:listRecipeCatalog',

@@ -1,3 +1,4 @@
+import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -35,6 +36,7 @@ export type RunTargetHostOption = {
 /** A row in the run-target list. Hosts commit; the last two open a submenu or settings. */
 export type RunTargetRowModel =
   | { key: string; kind: 'host'; option: RunTargetHostOption }
+  | { key: typeof luxorRecipeId; kind: 'luxor'; recipe: EphemeralVmRecipeOption }
   | { key: typeof RUN_TARGET_RECIPES_KEY; kind: 'recipes' }
   | { key: typeof RUN_TARGET_ADD_HOST_KEY; kind: 'add-host' }
   | { key: typeof RUN_TARGET_MANAGE_HOSTS_KEY; kind: 'manage-hosts' }
@@ -159,11 +161,21 @@ export function buildRunTargetRows(
   hiddenHostCount: number
 } {
   const trimmed = query.trim().toLowerCase()
-  const matchedRecipes = matchRecipes(recipes, trimmed, t)
+  const matches = matchRecipes(recipes, trimmed, t)
+  const luxor = matches.find((recipe) => recipe.id === luxorRecipeId)
+  const matchedRecipes = matches.filter((recipe) => recipe.id !== luxorRecipeId)
   const hostRows = buildHostRows(hostOptions, trimmed)
   const rows: RunTargetRowModel[] = [
     ...hostRows.rows,
     ...buildSubmenuRows(matchedRecipes.length > 0, hasAddHost, hasManageHosts)
   ]
+  if (luxor) {
+    const firstUnavailable = rows.findIndex((row) => row.kind !== 'host' || !row.option.available)
+    rows.splice(firstUnavailable === -1 ? rows.length : firstUnavailable, 0, {
+      key: luxorRecipeId,
+      kind: 'luxor',
+      recipe: luxor
+    })
+  }
   return { rows, matchedRecipes, hiddenHostCount: hostRows.hiddenHostCount }
 }
