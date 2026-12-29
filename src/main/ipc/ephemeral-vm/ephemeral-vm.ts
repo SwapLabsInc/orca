@@ -59,7 +59,10 @@ export function registerEphemeralVmHandlers(
 
   ipc.handle(
     'ephemeralVm:listRecipes',
-    async (_event, args: { repoId: string; bundledOnly?: boolean }) => {
+    async (
+      _event,
+      args: { repoId: string; bundledOnly?: boolean } | { repoId: null; bundledOnly: true }
+    ) => {
       return listRecipes(
         store,
         args.repoId,

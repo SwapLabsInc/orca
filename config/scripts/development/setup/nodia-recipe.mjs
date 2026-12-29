@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { text } from 'node:stream/consumers'
 
@@ -10,35 +10,54 @@ if (!instance || !['create', 'suspend', 'resume', 'destroy'].includes(mode)) {
 
 const name = `orca-${createHash('sha256').update(instance).digest('hex')}`
 const bundle = process.env.ORCA_NODIA_CLI
-const args = [bundle ?? 'dist/nodia/nodia.cjs', mode === 'suspend' ? 'pause' : mode, name]
+const request = {
+  version: 1,
+  target: { name },
+  method: `workspace.${mode === 'suspend' ? 'pause' : mode}`
+}
 if (mode === 'create') {
-  const size = process.env.ORCA_NODIA_SIZE ?? 'medium'
-  if (!['small', 'medium', 'large'].includes(size)) {
-    throw new Error('Invalid Tenki VM size')
-  }
-  args.push('--size', size)
+  request.size = process.env.ORCA_NODIA_SIZE || undefined
+  request.operationId = name
 } else {
   const payload = JSON.parse(await text(process.stdin))
   if (payload.schemaVersion !== 1 || payload.mode !== mode || payload.instanceId !== instance) {
     throw new Error('Mismatched Orca lifecycle request')
   }
-  // A cancelled create can need cleanup before it has returned an ID.
-  if (payload.recipeResult || mode !== 'destroy') {
-    const id = payload.recipeResult?.userData?.id
-    if (typeof id !== 'string' || !id) {
-      throw new Error('Missing Nodia workspace ID')
+  if (!payload.recipeResult && mode === 'destroy') {
+    request.method = 'workspace.cancel'
+    request.operationId = name
+  } else {
+    const data = payload.recipeResult?.userData
+    if (typeof data?.id !== 'string' || !data.id) {
+      throw new Error('Missing Nodia instance ID')
     }
-    args.push('--expect', id)
+    request.expected = data.id
+    // Older records resolve by their original name until the next successful resume.
+    if (data.workspaceId) {
+      request.target = { workspaceId: data.workspaceId }
+    }
   }
 }
 
-const output = execFileSync(process.execPath, args, {
+const output = spawnSync(process.execPath, [bundle ?? 'dist/nodia/nodia.cjs', 'rpc'], {
   encoding: 'utf8',
-  stdio: ['ignore', 'pipe', 'inherit']
+  input: JSON.stringify(request),
+  stdio: ['pipe', 'pipe', 'inherit']
 })
+if (output.error) {
+  throw output.error
+}
+const reply = JSON.parse(output.stdout)
+if (reply.version !== 1 || reply.ok !== true || output.status !== 0) {
+  throw new Error(
+    reply.version === 1 && reply.error?.code
+      ? `Nodia ${reply.error.code}. ${reply.error.remediation}`
+      : 'Invalid Nodia response'
+  )
+}
 if (mode === 'create' || mode === 'resume') {
-  const { id, directory, ssh } = JSON.parse(output)
-  if (typeof id !== 'string' || !id) {
+  const { instanceId: id, workspaceId, directory, ssh } = reply.result
+  if (typeof id !== 'string' || !id || typeof workspaceId !== 'string' || !workspaceId) {
     throw new Error('Missing Nodia workspace ID')
   }
   console.log(
@@ -57,7 +76,7 @@ if (mode === 'create' || mode === 'resume') {
           proxyCommand: ssh.proxyCommand
         }
       },
-      userData: { id }
+      userData: { id, workspaceId }
     })
   )
 }

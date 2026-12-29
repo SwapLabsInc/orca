@@ -4,10 +4,8 @@ import { translate } from '@/i18n/i18n'
 import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
 import { reportNodiaWork, trackNodiaActivity } from './nodia-activity'
 
-const warningMs = 120_000
-
 function warn(vm: NodiaMachine, remaining: number) {
-  const hard = vm.limitAt !== undefined && vm.limitAt <= (vm.deadline ?? Infinity) + 10000
+  const hard = vm.warning === 'limit' && vm.canExtend && vm.limitAt !== undefined
   const id = `nodia-warning-${vm.id}`
   toast.warning(
     hard
@@ -29,7 +27,9 @@ function warn(vm: NodiaMachine, remaining: number) {
         hard || vm.workspaceId
           ? {
               label: hard
-                ? translate('nodia.fleet.extend', 'Extend 4h')
+                ? translate('nodia.fleet.extend', 'Extend {{hours}}h', {
+                    hours: vm.windowMs / 3600000
+                  })
                 : translate('nodia.fleet.keep', 'Keep running'),
               onClick: () => {
                 const failed = () =>
@@ -73,7 +73,7 @@ export function startNodiaMonitor() {
   let stopped = false
   let busy = false
   let refresh = false
-  let retryMs = 30_000
+  let intervalMs = 30_000
   let warnedError = false
   const orphans = new Set<string>()
   const warnings = new Map<string, string | undefined>()
@@ -108,6 +108,10 @@ export function startNodiaMonitor() {
       if (stopped || result.unavailable) {
         return
       }
+      if (result.nextTickMs != null) {
+        intervalMs = result.nextTickMs
+        again = true
+      }
       if (result.error) {
         warnFailure()
         again = true
@@ -126,18 +130,11 @@ export function startNodiaMonitor() {
             { id: 'nodia-orphan' }
           )
         }
-        if (vm.state === 'PAUSING' || vm.state === 'RESUMING') {
-          again = true
-        }
-        if (vm.state !== 'RUNNING') {
-          continue
-        }
-        again ||= vm.canPause
-        if (!vm.deadline || !vm.canPause) {
+        if (!vm.warning || !vm.deadline || !vm.canPause) {
           continue
         }
         const remaining = vm.deadline - Date.now()
-        if (remaining > 0 && remaining <= warningMs) {
+        if (remaining > 0) {
           imminent.add(vm.id)
           if (!warnings.has(vm.id)) {
             warnings.set(vm.id, vm.workspaceId)
@@ -170,9 +167,8 @@ export function startNodiaMonitor() {
           stopTracking?.()
           stopTracking = undefined
         }
-        retryMs = warnedError ? Math.min(120_000, retryMs * 2) : 30_000
         if (again || refresh) {
-          timer = window.setTimeout(() => void tick(), refresh ? 1000 : retryMs)
+          timer = window.setTimeout(() => void tick(), refresh ? 1000 : intervalMs)
         }
         refresh = false
       }

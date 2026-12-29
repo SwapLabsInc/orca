@@ -31,7 +31,8 @@ import {
   EMPTY_PROJECT_OPTIONS,
   type NewWorkspaceComposerCardProps
 } from './new-workspace-composer-card-props'
-import type { NeedsSetupProjectHostOption } from '../../../lib/workspace/creation/project-host-setup-options'
+import type { NeedsSetupProjectHostOption } from '@/lib/workspace/creation/project-host-setup-options'
+import { remoteLuxorTarget } from '../run-target/remote-luxor-target'
 import { connectRunTargetHost } from './connect-run-target-host'
 import { getSshStatusLabel } from './new-workspace-composer-ssh-status'
 import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
@@ -174,8 +175,11 @@ export default function NewWorkspaceComposerCard(
     },
     [onNestedDialogOpenChange]
   )
-  const [setLocationOption, setSetLocationOption] =
-    React.useState<NeedsSetupProjectHostOption | null>(null)
+  const [location, setLocation] = React.useState<{
+    option: NeedsSetupProjectHostOption
+    destination?: 'luxor'
+  } | null>(null)
+  const setLocationOption = location?.option ?? null
   // Retain the dialog while its cleared option drives the close animation.
   const [setLocationDialogMounted, setSetLocationDialogMounted] = React.useState(false)
 
@@ -257,23 +261,25 @@ export default function NewWorkspaceComposerCard(
     [onAddProjectEntryRequest, openModal]
   )
   const handleSetLocation = React.useCallback(
-    (option: NeedsSetupProjectHostOption): void => {
+    (option: NeedsSetupProjectHostOption, destination?: 'luxor'): void => {
       setSetLocationDialogMounted(true)
-      setSetLocationOption(option)
+      setLocation({ option, destination })
       onNestedDialogOpenChange?.(true)
     },
     [onNestedDialogOpenChange]
   )
   const handleSetLocationClose = React.useCallback((): void => {
-    setSetLocationOption(null)
+    setLocation(null)
     onNestedDialogOpenChange?.(false)
   }, [onNestedDialogOpenChange])
   const handleSetLocationReady = React.useCallback(
     (setupId: string): void => {
       handleSetLocationClose()
-      onProjectHostSetupChange?.(setupId)
+      if (location?.option.projectId === selectedProjectId) {
+        onProjectHostSetupChange?.(setupId, location.destination)
+      }
     },
-    [handleSetLocationClose, onProjectHostSetupChange]
+    [handleSetLocationClose, onProjectHostSetupChange, location, selectedProjectId]
   )
   const handleNamePlainEnter = React.useCallback((): void => {
     if (onStartPage) {
@@ -301,6 +307,7 @@ export default function NewWorkspaceComposerCard(
   const runTarget = {
     projectHostSetupOptions: noProjectRunOn?.options ?? projectHostSetupOptions,
     ephemeralVmRecipes: noProjectRunOn ? EMPTY_EPHEMERAL_VM_RECIPES : ephemeralVmRecipes,
+    ...remoteLuxorTarget(props, handleSetLocation, t),
     ...(noProjectRunOn && {
       selectedProjectHostSetupId: noProjectRunOn.hostId,
       selectedRepoExecutionHostId: noProjectRunOn.hostId,
@@ -467,6 +474,7 @@ export default function NewWorkspaceComposerCard(
         <React.Suspense fallback={null}>
           <SetProjectLocationDialog
             option={setLocationOption}
+            forLuxor={location?.destination === 'luxor'}
             projectName={selectedProjectName}
             projectKind={selectedRepoIsGit ? 'git' : 'folder'}
             defaultCloneUrl={defaultCloneUrl}

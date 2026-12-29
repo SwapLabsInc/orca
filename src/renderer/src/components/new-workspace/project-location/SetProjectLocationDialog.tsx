@@ -30,6 +30,7 @@ type BrowseField = 'existing' | 'clone'
 
 type SetProjectLocationDialogProps = {
   option: NeedsSetupProjectHostOption | null
+  forLuxor?: boolean
   projectName: string
   projectKind: RepoKind
   defaultCloneUrl: string
@@ -39,6 +40,7 @@ type SetProjectLocationDialogProps = {
 
 export function SetProjectLocationDialog({
   option,
+  forLuxor,
   projectName,
   projectKind,
   defaultCloneUrl,
@@ -76,7 +78,8 @@ export function SetProjectLocationDialog({
       >
         {activeOption ? (
           <SetProjectLocationDialogBody
-            key={activeOption.id}
+            key={JSON.stringify([activeOption.id, activeOption.projectId, forLuxor])}
+            forLuxor={forLuxor}
             option={activeOption}
             projectName={projectName}
             projectKind={activeOption.folderLink ? 'folder' : projectKind}
@@ -92,6 +95,7 @@ export function SetProjectLocationDialog({
 
 function SetProjectLocationDialogBody({
   option,
+  forLuxor,
   projectName,
   projectKind,
   defaultCloneUrl,
@@ -99,6 +103,7 @@ function SetProjectLocationDialogBody({
   onReady
 }: {
   option: NeedsSetupProjectHostOption
+  forLuxor?: boolean
   projectName: string
   projectKind: RepoKind
   defaultCloneUrl: string
@@ -230,11 +235,17 @@ function SetProjectLocationDialogBody({
           )}
         </DialogTitle>
         <DialogDescription>
-          {t(
-            'auto.components.new.workspace.SetProjectLocationDialog.description',
-            'Choose where {{project}} lives on {{host}}.',
-            { project: projectName, host: option.label }
-          )}
+          {forLuxor
+            ? t(
+                'nodia.localSetup',
+                'Luxor starts from a local Git checkout of {{project}}. Push any remote changes you want to include before cloning.',
+                { project: projectName }
+              )
+            : t(
+                'auto.components.new.workspace.SetProjectLocationDialog.description',
+                'Choose where {{project}} lives on {{host}}.',
+                { project: projectName, host: option.label }
+              )}
         </DialogDescription>
       </DialogHeader>
       {view === 'choose' ? (
@@ -281,7 +292,7 @@ function SetProjectLocationDialogBody({
           isSubmitting={isSubmitting}
           onBack={() => setView('choose')}
           onPathChange={setSetupPath}
-          onKindChange={option.folderLink ? undefined : setSetupKind}
+          onKindChange={option.folderLink || forLuxor ? undefined : setSetupKind}
           onBrowse={() => openHostBrowser('existing')}
           onSubmit={() => void handleExistingSubmit()}
         />

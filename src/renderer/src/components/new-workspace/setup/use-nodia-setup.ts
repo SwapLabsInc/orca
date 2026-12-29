@@ -1,7 +1,4 @@
-import {
-  defaultNodiaSize,
-  type NodiaSize
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
+import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type {
@@ -81,9 +78,13 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     return invalidate
   }, [repoId, run, invalidate])
   const active = repoId && state?.repoId === repoId ? state : null
-  const ready = Boolean(active?.result && 'status' in active.result && active.result.status.ready)
+  const status = active?.result && 'status' in active.result ? active.result.status : undefined
+  const ready = status?.ready === true
+  const catalog = status?.capabilities
+  const choice = sizeChoice?.repoId === repoId ? sizeChoice.size : undefined
   return {
-    size: sizeChoice?.repoId === repoId ? sizeChoice.size : defaultNodiaSize,
+    sizes: catalog?.sizes,
+    size: catalog?.sizes.find((item) => item.id === choice)?.id ?? catalog?.defaultSize,
     setSize: (size: NodiaSize) => setSizeChoice({ repoId, size }),
     visible: Boolean(repoId),
     open: active?.open ?? false,

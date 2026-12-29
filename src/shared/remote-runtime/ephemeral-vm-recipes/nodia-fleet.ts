@@ -20,10 +20,22 @@ export const nodiaFleetRequest = lazyZodSchema(() =>
 export const nodiaInventory = lazyZodSchema(() =>
   z.object({
     error: z.boolean(),
+    pending: z.array(z.string()).optional(),
+    unavailable: z.boolean().optional(),
+    policy: z.object({
+      idleMs: z.number().int().positive(),
+      windowMs: z.number().int().positive(),
+      heartbeatMs: z.number().int().positive()
+    }),
+    nextTickMs: z.number().int().min(1000).max(2147483647).nullable(),
     machines: z.array(
       z.object({
         id: z.string().regex(/^[\w-]{1,128}\.[\w-]{1,128}$/),
-        name: z.string().regex(/^nodia-[a-f0-9]{24}$/),
+        name: z.string().min(1).max(256),
+        workspaceId: z.string().min(1).max(256),
+        sshCommand: z.string().max(8192).optional(),
+        warning: z.enum(['idle', 'limit']).optional(),
+        canExtend: z.boolean(),
         state: z.string().regex(/^[A-Z_]+$/),
         cpu: z.number().nonnegative(),
         memoryGb: z.number().nonnegative(),
@@ -42,9 +54,18 @@ export const nodiaInventory = lazyZodSchema(() =>
 )
 
 export type NodiaFleetRequest = z.infer<typeof nodiaFleetRequest>
-export type NodiaMachine = z.infer<typeof nodiaInventory>['machines'][number] & {
+type Inventory = z.infer<typeof nodiaInventory>
+export type NodiaPolicy = Inventory['policy']
+export type NodiaMachine = Omit<Inventory['machines'][number], 'workspaceId'> & {
+  nodiaWorkspaceId: string
   orphan: boolean
   workspaceId?: string
-  sshCommand?: string
+  windowMs: number
 }
-export type NodiaFleetResult = { machines: NodiaMachine[]; unavailable?: boolean; error?: boolean }
+export type NodiaFleetResult = {
+  machines: NodiaMachine[]
+  unavailable?: boolean
+  error?: boolean
+  policy?: NodiaPolicy
+  nextTickMs?: number | null
+}

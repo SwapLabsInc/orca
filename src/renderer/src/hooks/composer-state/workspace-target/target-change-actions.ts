@@ -1,4 +1,5 @@
 import type { ComposerGroups } from '../composer-groups'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 
 import { useCallback } from 'react'
@@ -37,8 +38,13 @@ export function useTargetChangeActions(
     setSelectedProjectHostSetupOverrideHostId,
     userSelectedHostRef
   } = groups.initialTargetState
-  const { folderSourceRepos, projectHostSetupOptions, repoId, selectedRepoProjectId } =
-    groups.runtimeTargetSelection
+  const {
+    folderSourceRepos,
+    projectHostSetupOptions,
+    repoId,
+    selectedRepoProjectId,
+    selectLocalLuxor
+  } = groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
   const {
@@ -212,7 +218,7 @@ export function useTargetChangeActions(
   )
 
   const handleProjectHostSetupChange = useCallback(
-    (setupId: string): void => {
+    (setupId: string, destination?: 'luxor'): void => {
       const matchesSelection = (
         candidate: Pick<ProjectHostSetupOption, 'id' | 'hostId'>
       ): boolean =>
@@ -232,8 +238,14 @@ export function useTargetChangeActions(
               (candidate): candidate is ReadyProjectHostSetupOption =>
                 matchesSelection(candidate) && candidate.kind === 'ready'
             )
-      if (!target) {
+      if (!target || target.projectId !== selectedRepoProjectId) {
         return
+      }
+      if (destination === 'luxor') {
+        if (target.hostId !== LOCAL_EXECUTION_HOST_ID) {
+          return
+        }
+        selectLocalLuxor(target.repoId)
       }
       // Why: switching run host for the same project must not erase the task/PR source the user is starting from.
       userSelectedHostRef.current = true
@@ -248,6 +260,7 @@ export function useTargetChangeActions(
       handleRepoChange,
       hostOptions,
       projectHostSetupOptions,
+      selectLocalLuxor,
       selectedRepoProjectId,
       setSelectedProjectHostSetupOverrideId,
       setSelectedProjectHostSetupOverrideHostId,
