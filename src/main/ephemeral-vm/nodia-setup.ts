@@ -1,9 +1,6 @@
-import { app } from 'electron'
-import { access } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { nodiaPaths } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-process'
 import { luxorRecipe } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
-import { runProcess } from '@orca/process-host'
+import { access } from 'node:fs/promises'
+import { appNodiaPaths, callNodia } from './nodia-client'
 import {
   nodiaRequest,
   nodiaStatus,
@@ -12,14 +9,6 @@ import {
 
 let configuring = false
 let login: { id: string; controller: AbortController } | undefined
-
-function appNodiaPaths() {
-  return nodiaPaths(process.resourcesPath, app.isPackaged ? undefined : app.getAppPath())
-}
-
-export function nodiaBundle(): string {
-  return appNodiaPaths().ORCA_NODIA_CLI
-}
 
 export async function bundledLuxorRecipe() {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
@@ -42,7 +31,7 @@ export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
   if (!request.success) {
     return { error: 'failed' }
   }
-  const bundle = nodiaBundle()
+  const bundle = appNodiaPaths().ORCA_NODIA_CLI
   const { action } = request.data
   if (action === 'cancelLogin') {
     if (login?.id === request.data.id) {
@@ -53,27 +42,21 @@ export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
   if (configuring) {
     return { error: 'busy' }
   }
-  const key =
-    request.data.action === 'setup' || request.data.action === 'login'
-      ? request.data.token
-      : undefined
-  const browser = action === 'login' && !key
-  const disconnect = request.data.action === 'login' && request.data.disconnect
-  const args = {
-    status: ['status'],
-    login: [
-      'login',
-      'tenki',
-      browser ? '--browser' : '--token-stdin',
-      ...(disconnect ? ['--stop-hub'] : [])
-    ],
-    setup: ['setup', '--accept-plugin', ...(key ? ['--token-stdin'] : [])],
-    prepare: ['setup', '--accept-plugin', '--prepare'],
-    logout: ['logout', 'tenki', '--stop-hub']
-  }
-  const env = { ...process.env }
-  delete env.NODE_OPTIONS
-  delete env.NODE_PATH
+  const data = request.data
+  const command =
+    data.action === 'login'
+      ? {
+          method: 'auth.login',
+          login: data.token ? { token: data.token } : { browser: true },
+          disconnect: data.disconnect
+        }
+      : data.action === 'setup'
+        ? { method: 'setup.install', acceptPlugin: true, token: data.token }
+        : data.action === 'prepare'
+          ? { method: 'setup.prepare', acceptPlugin: true, acceptCharges: true }
+          : data.action === 'logout'
+            ? { method: 'auth.logout', disconnect: true }
+            : { method: 'setup.status' }
   const write = action !== 'status'
   if (write) {
     configuring = true
@@ -88,38 +71,35 @@ export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
       return { error: 'missing' }
     }
     const signal = action === 'login' ? login?.controller.signal : undefined
-    const result = await runProcess({
-      program: 'node',
-      args: [bundle, ...args[action], '--json'],
-      cwd: homedir(),
-      env,
-      input: key,
-      signal,
-      maxOutputBytes: 8192,
-      timeoutMs: action === 'prepare' ? 35 * 60_000 : write ? 9 * 60_000 : 45_000
-    })
+    const result = await callNodia(
+      command,
+      action === 'prepare' ? 35 * 60_000 : write ? 9 * 60_000 : 45_000,
+      signal
+    )
     if (signal?.aborted) {
       return { error: 'cancelled' }
     }
-    if (result.code !== 0) {
-      const error = result.stderr
-      if (/verify the key|verify Tenki/.test(error)) {
-        return { error: 'key' }
+    if (!result.ok) {
+      const { code } = result.error
+      switch (code) {
+        case 'key':
+        case 'browser':
+        case 'hub':
+        case 'vault':
+        case 'install':
+        case 'image':
+        case 'platform':
+        case 'busy':
+          return { error: code }
+        default:
+          return { error: 'failed' }
       }
-      if (/keyring|keychain/i.test(error)) {
-        return { error: 'vault' }
-      }
-      if (/install AgentBox|register the Luxor/.test(error)) {
-        return { error: 'install' }
-      }
-      if (/hub/i.test(error)) {
-        return { error: 'hub' }
-      }
-      return { error: browser ? 'browser' : action === 'prepare' ? 'image' : 'failed' }
     }
-    return { status: nodiaStatus.parse(JSON.parse(result.stdout)) }
+    return { status: nodiaStatus.parse(result.result) }
   } catch {
-    return { error: 'failed' }
+    return {
+      error: action === 'login' && login?.controller.signal.aborted ? 'cancelled' : 'failed'
+    }
   } finally {
     if (write) {
       login = undefined

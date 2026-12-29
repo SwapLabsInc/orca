@@ -37501,7 +37501,7 @@
     "sizeOption": "{{label}} · {{cpu}} vCPU · {{ram}} GB RAM · {{disk}} GB disk · ~${{rate}}/hr",
     "fleet": {
       "title": "Nodia VMs",
-      "info": "Nodia pauses after 15 idle minutes. Active chats and workspace input keep VMs running past the 4-hour limit. Pause all affects only VMs managed on this computer.",
+      "info": "Nodia pauses after {{minutes}} idle minutes. Active chats and workspace input keep VMs running past the {{hours}}-hour limit. Pause all affects only VMs managed on this computer.",
       "refresh": "Refresh",
       "pauseAll": "Pause all",
       "checking": "Checking VM status…",
@@ -37519,7 +37519,7 @@
       "total": "{{cost}} total before credits",
       "resumeBilling": "Reconnecting resumes compute charges.",
       "dashboard": "Review this VM in the Luxor dashboard.",
-      "extend": "Extend 4h",
+      "extend": "Extend {{hours}}h",
       "pause": "Pause",
       "reconnect": "Reconnect",
       "ssh": "Run this command in a local terminal to connect by SSH.",

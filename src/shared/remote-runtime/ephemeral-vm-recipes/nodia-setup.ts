@@ -20,6 +20,29 @@ export const nodiaRequest = lazyZodSchema(() =>
 export const nodiaStatus = lazyZodSchema(() =>
   z.object({
     ready: z.boolean(),
+    nextAction: z.enum(['login', 'setup', 'prepare', 'retry', 'ready']),
+    hubUsable: z.boolean(),
+    canLogout: z.boolean(),
+    disconnectRequired: z.boolean(),
+    capabilities: z
+      .object({
+        provider: z.string(),
+        name: z.string(),
+        browserLogin: z.boolean(),
+        defaultSize: z.string(),
+        sizes: z
+          .array(
+            z.object({
+              id: z.string().regex(/^[\w-]{1,128}$/),
+              cpu: z.number().positive(),
+              memoryGb: z.number().positive(),
+              diskGb: z.number().positive(),
+              hourlyUsd: z.number().nonnegative()
+            })
+          )
+          .min(1)
+      })
+      .refine((catalog) => catalog.sizes.some((size) => size.id === catalog.defaultSize)),
     tenki: z.enum(['missing', 'verified', 'unverified']),
     reauthRequired: z.boolean().optional(),
     source: z.enum(['none', 'environment', 'agentbox', 'keychain']),

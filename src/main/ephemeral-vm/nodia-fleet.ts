@@ -1,9 +1,6 @@
 import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import { app } from 'electron'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { access, readdir } from 'node:fs/promises'
-import { runProcess } from '@orca/process-host'
+import { access } from 'node:fs/promises'
 import {
   nodiaFleetRequest,
   nodiaInventory,
@@ -17,7 +14,7 @@ import {
 } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { disconnectRuntimeOwnedSshTarget } from './runtime-ssh'
-import { nodiaBundle } from './nodia-setup'
+import { appNodiaPaths, callNodia } from './nodia-client'
 
 type OnPaused = (runtimeId: string) => void
 
@@ -47,63 +44,79 @@ function protectedOwner(owner: EphemeralVmRuntimeRecord | undefined) {
   )
 }
 
-function command(bundle: string, name: string, id: string) {
-  return `node '${bundle.replaceAll("'", "'\\''")}' attach ${name} --expect ${id}`
-}
+// Retry failed input once, against the same instance even if its workspace has moved.
+let retry = new Set<string>()
 
 async function execute(request: NodiaFleetRequest, onPaused: OnPaused): Promise<NodiaFleetResult> {
-  const bundle = nodiaBundle()
   try {
-    await Promise.all([access(bundle), access(join(homedir(), '.nodia'))])
+    await access(appNodiaPaths().ORCA_NODIA_CLI)
   } catch {
     return { unavailable: true, machines: [] }
   }
   const previous = await runtimes()
-  const local = await readdir(join(homedir(), '.nodia'))
-  const hasMachines = local.some((name) => /^nodia-[a-f0-9]{24}$/.test(name))
-  if (!hasMachines && !previous.size && !local.includes('runtime')) {
-    return { machines: [], unavailable: true }
+  const fresh = new Set<string>()
+  const active: string[] = []
+  if (request.action === 'tick') {
+    for (const [id, record] of previous) {
+      if (!record.workspaceId || !['running', 'suspend_failed'].includes(record.status)) {
+        continue
+      }
+      if (request.active.includes(record.workspaceId)) {
+        fresh.add(id)
+      }
+      if (fresh.has(id) || retry.has(id)) {
+        active.push(id)
+      }
+    }
+    retry = fresh
   }
   const input =
     request.action === 'tick'
-      ? {
-          action: 'tick',
-          active: Array.from(previous).flatMap(([id, record]) =>
-            record.workspaceId &&
-            request.active.includes(record.workspaceId) &&
-            ['running', 'suspend_failed'].includes(record.status)
-              ? [id]
-              : []
-          )
-        }
-      : request
+      ? { method: 'fleet.tick', known: previous.size > 0, active }
+      : request.action === 'list'
+        ? { method: 'workspace.list', known: previous.size > 0 }
+        : !('id' in request)
+          ? { method: 'fleet.pauseAll' }
+          : {
+              method: `fleet.${request.action}`,
+              id: request.id,
+              limitAt: 'limitAt' in request ? request.limitAt : undefined
+            }
   if (
     (request.action === 'destroy' || request.action === 'reconnect') &&
     protectedOwner(previous.get(request.id))
   ) {
     return { error: true, machines: [] }
   }
-  const env = { ...process.env }
-  delete env.NODE_OPTIONS
-  delete env.NODE_PATH
-  const result = await runProcess({
-    program: 'node',
-    args: [bundle, 'fleet', '--stdin'],
-    env,
-    cwd: homedir(),
-    input: JSON.stringify(input),
-    timeoutMs: request.action === 'tick' || request.action === 'list' ? 45_000 : 6 * 60_000,
-    maxOutputBytes: 1024 * 1024
-  })
-  if (result.code !== 0) {
-    if (!hasMachines && !previous.size && request.action === 'tick') {
-      return { machines: [], unavailable: true }
+  const response = await callNodia(
+    input,
+    request.action === 'tick' || request.action === 'list' ? 45_000 : 6 * 60_000
+  ).catch((error: unknown) => {
+    if (
+      request.action === 'tick' &&
+      !previous.size &&
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'ENOENT'
+    ) {
+      return undefined
     }
+    throw error
+  })
+  if (!response) {
+    return { machines: [], unavailable: true }
+  }
+  if (!response.ok) {
     return { machines: [], error: true }
   }
-  const { machines, error } = nodiaInventory.parse(JSON.parse(result.stdout))
+  const { machines, error, pending, nextTickMs, policy, unavailable } = nodiaInventory.parse(
+    response.result
+  )
+  if (request.action === 'tick') {
+    retry = new Set(pending?.filter((id) => fresh.has(id)))
+  }
   const current = await runtimes()
-  const rows = machines.map((vm) => {
+  const rows = machines.map(({ workspaceId: nodiaWorkspaceId, ...vm }) => {
     const owner = current.get(vm.id)
     const workspaceId = owner?.workspaceId
     const orphan = !protectedOwner(owner)
@@ -120,15 +133,13 @@ async function execute(request: NodiaFleetRequest, onPaused: OnPaused): Promise<
       }
     }
     const sshCommand =
-      orphan &&
-      request.action === 'reconnect' &&
-      request.id === vm.id &&
-      vm.state === 'RUNNING' &&
-      !error
-        ? command(bundle, vm.name, vm.id)
+      orphan && request.action === 'reconnect' && request.id === vm.id && !error
+        ? vm.sshCommand
         : undefined
     return {
       ...vm,
+      nodiaWorkspaceId,
+      windowMs: policy.windowMs,
       workspaceId,
       orphan,
       sshCommand,
@@ -141,7 +152,7 @@ async function execute(request: NodiaFleetRequest, onPaused: OnPaused): Promise<
   if (request.action === 'reconnect' && rows.some((vm) => vm.sshCommand)) {
     notifyEphemeralVmRuntimesChanged()
   }
-  return { machines: rows, error }
+  return { machines: rows, error, nextTickMs, policy, unavailable }
 }
 
 let queue = Promise.resolve()

@@ -1,7 +1,6 @@
-export const nodiaSizes = ['small', 'medium', 'large'] as const
-export type NodiaSize = (typeof nodiaSizes)[number]
-export const defaultNodiaSize: NodiaSize = 'medium'
+export type NodiaSize = string
 
+// Nodia validates the requested size against the current provider catalog.
 export function isNodiaSize(value: unknown): value is NodiaSize {
-  return nodiaSizes.some((size) => size === value)
+  return typeof value === 'string' && /^[\w-]{1,128}$/.test(value)
 }

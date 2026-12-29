@@ -1,5 +1,4 @@
 // @protected-copy
-import { isNodiaSize, nodiaSizes } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import {
   Select,
   SelectContent,
@@ -63,18 +62,29 @@ export default function NodiaSetup({ setup: nodia }: SetupProps): React.JSX.Elem
 
 function NodiaSizePicker({ setup }: SetupProps) {
   const t = useTranslate()
-  const options = {
-    small: { label: t('nodia.small', 'Small'), cpu: 2, ram: 4, disk: 20, rate: '0.17' },
-    medium: { label: t('nodia.medium', 'Medium'), cpu: 4, ram: 8, disk: 20, rate: '0.33' },
-    large: { label: t('nodia.large', 'Large'), cpu: 8, ram: 16, disk: 40, rate: '0.67' }
+  const labels = new Map([
+    ['small', t('nodia.small', 'Small')],
+    ['medium', t('nodia.medium', 'Medium')],
+    ['large', t('nodia.large', 'Large')]
+  ])
+  const options = (setup.sizes ?? []).map((size) => ({
+    id: size.id,
+    label: labels.get(size.id) ?? size.id,
+    cpu: size.cpu,
+    ram: size.memoryGb,
+    disk: size.diskGb,
+    rate: size.hourlyUsd.toFixed(2)
+  }))
+  const selected = options.find((option) => option.id === setup.size)
+  if (!selected) {
+    return null
   }
-  const selected = options[setup.size]
   return (
     <Select
       value={setup.size}
       disabled={!!setup.pending}
       onValueChange={(value) => {
-        if (isNodiaSize(value)) {
+        if (options.some((option) => option.id === value)) {
           setup.setSize(value)
         }
       }}
@@ -88,12 +98,12 @@ function NodiaSizePicker({ setup }: SetupProps) {
         </SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="start">
-        {nodiaSizes.map((size) => (
-          <SelectItem key={size} value={size}>
+        {options.map((size) => (
+          <SelectItem key={size.id} value={size.id}>
             {t(
               'nodia.sizeOption',
               '{{label}} · {{cpu}} vCPU · {{ram}} GB RAM · {{disk}} GB disk · ~${{rate}}/hr',
-              options[size]
+              size
             )}
           </SelectItem>
         ))}
@@ -222,7 +232,7 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
             )}
             <DialogFooter
               start={
-                status?.source === 'keychain' && !signingOut ? (
+                status?.canLogout && !signingOut ? (
                   <Button
                     type="button"
                     variant="ghost"
@@ -260,21 +270,14 @@ function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
 }
 
 function setupStep(status?: NodiaStatus) {
-  const connected = status?.tenki === 'verified'
-  const running =
-    status?.hub === 'managed' || (status?.hub === 'external' && status.source !== 'keychain')
-  const prepare = connected && running && status?.image === 'missing'
-  const needsKey = status?.tenki === 'missing'
-  const renew = status?.reauthRequired === true && status.source === 'keychain'
-  const retry =
-    !status ||
-    (status.tenki === 'unverified' && !renew) ||
-    status.hub === 'unavailable' ||
-    status.image === 'unavailable' ||
-    (status.hub === 'external' && (status.source === 'keychain' || needsKey))
-
-  const signIn = !retry && (needsKey || renew)
-  return { connected, running, prepare, needsKey, retry, signIn }
+  return {
+    connected: status?.tenki === 'verified',
+    running: status?.hubUsable === true,
+    needsKey: status?.tenki === 'missing',
+    prepare: status?.nextAction === 'prepare',
+    signIn: status?.nextAction === 'login',
+    retry: !status || status.nextAction === 'retry'
+  }
 }
 
 function SetupDetails({
@@ -293,7 +296,7 @@ function SetupDetails({
     <>
       <div className="divide-y divide-border rounded-md border border-border px-3 py-1">
         <StatusRow
-          name="Tenki"
+          name={status.capabilities.name}
           ok={connected}
           detail={
             connected
@@ -361,10 +364,11 @@ function LuxorLogin({
   error
 }: SetupProps & { status: NodiaStatus; error?: string }) {
   const t = useTranslate()
-  const [manual, setManual] = useState(false)
+  const [useKey, setManual] = useState(false)
+  const manual = !status.capabilities.browserLogin || useKey
   const input = useRef<HTMLInputElement>(null)
   const busy = Boolean(setup.pending)
-  const disconnect = status.hub === 'managed'
+  const disconnect = status.disconnectRequired
   return (
     <form
       className="space-y-3"
@@ -459,9 +463,16 @@ function LuxorLogin({
       )}
       <DialogFooter
         start={
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => setManual(!manual)}>
-            {manual ? t('nodia.useBrowser', 'Use browser') : t('nodia.useKey', 'Use API key')}
-          </Button>
+          status.capabilities.browserLogin ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setManual(!manual)}
+            >
+              {manual ? t('nodia.useBrowser', 'Use browser') : t('nodia.useKey', 'Use API key')}
+            </Button>
+          ) : undefined
         }
       >
         <Button type="button" variant="ghost" onClick={() => setup.setOpen(false)}>

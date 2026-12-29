@@ -2,11 +2,7 @@ import {
   isNodiaRecipeId,
   luxorRecipeId
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
-import {
-  defaultNodiaSize,
-  isNodiaSize,
-  type NodiaSize
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
+import { isNodiaSize, type NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import { app, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
@@ -311,13 +307,12 @@ export async function handleEphemeralVmProvision(
   }
 }
 
-function recipeEnvironment(
-  recipeId: string,
-  env: Record<string, string>,
-  size: unknown = defaultNodiaSize
-) {
+function recipeEnvironment(recipeId: string, env: Record<string, string>, size?: unknown) {
   if (!isNodiaRecipeId(recipeId)) {
     return env
+  }
+  if (size === undefined) {
+    return { ...env, ORCA_NODIA_SIZE: recipeId === 'nodia-tenki' ? 'medium' : '' }
   }
   return isNodiaSize(size) ? { ...env, ORCA_NODIA_SIZE: size } : null
 }

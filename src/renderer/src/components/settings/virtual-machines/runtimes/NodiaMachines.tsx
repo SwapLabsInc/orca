@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type {
   NodiaFleetRequest,
-  NodiaMachine
+  NodiaMachine,
+  NodiaPolicy
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
@@ -45,6 +46,8 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
   const mounted = useMountedRef()
   const inFlight = useRef(false)
   const [machines, setMachines] = useState<NodiaMachine[]>([])
+  const [refreshMs, setRefreshMs] = useState<number | null>(30_000)
+  const [policy, setPolicy] = useState<NodiaPolicy>()
   const [pending, setPending] = useState<Request['action']>()
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<NodiaMachine>()
@@ -66,6 +69,12 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       setFailed(true)
     } else {
       setFailed(Boolean(result.error))
+      if (result.policy) {
+        setPolicy(result.policy)
+      }
+      if (result.nextTickMs !== undefined) {
+        setRefreshMs(result.nextTickMs)
+      }
       if (!result.error || result.machines.length) {
         setAsOf(Date.now())
         setMachines((previous) => mergeMachines(previous, result.machines))
@@ -75,16 +84,16 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       onChanged()
     }
   })
-  const refresh = !confirm && !failed && (!asOf || machines.some((vm) => vm.state !== 'PAUSED'))
+  const refresh = !confirm && !failed && refreshMs !== null
   useEffect(() => {
     if (refresh) {
       return installWindowVisibilityInterval({
         run: () => void run({ action: 'list' }),
-        intervalMs: 30_000
+        intervalMs: refreshMs
       })
     }
     return undefined
-  }, [refresh, run])
+  }, [refresh, refreshMs, run])
   const rows = useBoundedHostRows(
     machines.map((vm) => ({ id: vm.id, label: vm.name, machine: vm }))
   )
@@ -98,10 +107,15 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
   return (
     <SettingsGroup
       title={title}
-      description={t(
-        'nodia.fleet.info',
-        'Nodia pauses after 15 idle minutes. Active chats and workspace input keep VMs running past the 4-hour limit. Pause all affects only VMs managed on this computer.'
-      )}
+      description={
+        policy
+          ? t(
+              'nodia.fleet.info',
+              'Nodia pauses after {{minutes}} idle minutes. Active chats and workspace input keep VMs running past the {{hours}}-hour limit. Pause all affects only VMs managed on this computer.',
+              { minutes: policy.idleMs / 60000, hours: policy.windowMs / 3600000 }
+            )
+          : undefined
+      }
       action={
         <div className="flex items-center gap-1">
           <Button
@@ -291,7 +305,7 @@ function MachineRow({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        {running && canPause && machine.limitAt != null && (
+        {running && machine.canExtend && machine.limitAt != null && (
           <Button
             type="button"
             variant="ghost"
@@ -299,7 +313,7 @@ function MachineRow({
             disabled={disabled}
             onClick={() => run({ action: 'extend', id, limitAt: machine.limitAt! })}
           >
-            {t('nodia.fleet.extend', 'Extend 4h')}
+            {t('nodia.fleet.extend', 'Extend {{hours}}h', { hours: machine.windowMs / 3600000 })}
           </Button>
         )}
         {running && canPause && (
