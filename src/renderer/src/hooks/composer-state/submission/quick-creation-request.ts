@@ -1,4 +1,5 @@
 import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
+import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
 import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import { translate } from '@/i18n/i18n'
 import {
@@ -56,7 +57,8 @@ export function buildEphemeralVmRecipeRequest(
   recipes: readonly OrcaVmRecipe[],
   workspaceTarget: WorkspaceCreationTargetResolution,
   nodiaSize?: NodiaSize,
-  nodiaApproval?: string
+  nodiaApproval?: string,
+  nodiaAccess?: NodiaAccess
 ): WorktreeCreationRequest['ephemeralVmRecipe'] {
   if (!recipeId || workspaceTarget.status !== 'ready') {
     return undefined
@@ -66,7 +68,7 @@ export function buildEphemeralVmRecipeRequest(
     sourceRepoId,
     recipeId,
     projectId: workspaceTarget.target.projectId,
-    ...(isNodiaRecipeId(recipeId) && nodiaSize ? { nodiaSize, nodiaApproval } : {}),
+    ...(isNodiaRecipeId(recipeId) && nodiaSize ? { nodiaSize, nodiaApproval, nodiaAccess } : {}),
     ...(checkoutMode ? { checkoutMode } : {})
   }
 }
@@ -129,6 +131,7 @@ export type QuickCreationRequestInput = {
 export type QuickSubmitOptions = {
   nodiaSize?: NodiaSize
   nodiaApproval?: string
+  nodiaAccess?: NodiaAccess
   /** Images sent with the typed prompt, for a launch that opens a chat. */
   promptImages?: WorktreeCreationRequest['promptImages']
   onLegacyPreparationFailure?: (error: unknown) => void

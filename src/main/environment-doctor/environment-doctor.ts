@@ -20,6 +20,7 @@ export type {
   EnvironmentDoctorDeps
 } from './environment-doctor-check'
 
+const NODIA_LOGIN_STATUS = '/usr/local/bin/nodia-auth-status'
 const GIB = 1024 ** 3
 const DISK_FAIL_BYTES = 1 * GIB
 const DISK_WARN_BYTES = 5 * GIB
@@ -122,16 +123,33 @@ async function checkAgents(
   }
   const probed = agents.filter((agent) => AGENT_SIGN_IN_PROBES[agent])
   const others = agents.filter((agent) => !AGENT_SIGN_IN_PROBES[agent])
+  const useNodia =
+    probed.length > 0 && deps.platform === 'linux' && (await deps.exists(NODIA_LOGIN_STATUS))
   const checks = await Promise.all(
     probed.map(async (agent): Promise<EnvironmentDoctorCheck> => {
       const name = tuiAgentDisplayName(agent) ?? agent
       const probe = AGENT_SIGN_IN_PROBES[agent]
-      const result = await runSafely(deps, probe.command, probe.args, {
-        cwd: worktreePath,
-        timeoutMs: PROBE_TIMEOUT_MS
-      })
+      const result = await runSafely(
+        deps,
+        useNodia ? NODIA_LOGIN_STATUS : probe.command,
+        useNodia ? [agent] : probe.args,
+        {
+          cwd: worktreePath,
+          timeoutMs: PROBE_TIMEOUT_MS
+        }
+      )
       if (result.code === 0) {
         return check('agents', `agent.${agent}`, 'pass', `${name} is installed and signed in.`)
+      }
+      if (useNodia && result.code === 65) {
+        return check('agents', `agent.${agent}`, 'warn', `The shared ${name} login has expired.`, {
+          remediation: 'Reconnect the account under Virtual machines → Work & checkpoints.'
+        })
+      }
+      if (useNodia && result.code !== 1 && !result.timedOut) {
+        return check('agents', `agent.${agent}`, 'warn', `Could not verify the ${name} login.`, {
+          remediation: 'Check the login inside the VM or reconnect the account.'
+        })
       }
       // A CLI too old for the status verb also lands here, so this never fails the run.
       return check(

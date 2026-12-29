@@ -3,6 +3,9 @@ import {
   luxorRecipeId
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import { isNodiaSize, type NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
+import { isFullTrustUIRendererMainFrame } from '../ui'
+import { provisionLogins } from '../../ephemeral-vm/nodia-access'
+import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
 import { app, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
@@ -76,6 +79,7 @@ export type EphemeralVmProvisionIpcResult =
 export type EphemeralVmProvisionIpcArgs = {
   nodiaSize?: NodiaSize
   nodiaApproval?: string
+  nodiaAccess?: NodiaAccess
   repoId: string
   recipeId: string
   workspaceName?: string
@@ -97,6 +101,10 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
   controller.abort()
   activeProvisionControllers.delete(provisionId)
   return { cancelled: true }
+}
+
+function canShareNodiaLogin(event: IpcMainInvokeEvent, source: string, recipeId: string) {
+  return source === 'builtin' && recipeId === luxorRecipeId && isFullTrustUIRendererMainFrame(event)
 }
 
 export async function handleEphemeralVmProvision(
@@ -242,6 +250,22 @@ export async function handleEphemeralVmProvision(
     const connection = getEphemeralVmRecipeResultConnection(result.start.result)
     if (connection.type === 'ssh') {
       try {
+        const warnings = getEphemeralVmRecipeResultWarnings(result.start.result)
+        if (args.nodiaAccess && canShareNodiaLogin(event, resolved.source, recipe.id)) {
+          const failed = await provisionLogins(
+            store,
+            repo.repo.id,
+            args.nodiaAccess,
+            result.start.result.userData,
+            controller?.signal
+          ).catch(() => ['Account sharing'])
+          if (failed.length) {
+            warnings.push({
+              id: 'nodia-login',
+              message: `${failed.join(', ')} could not be verified. Reconnect the selected account under Virtual machines → Work & checkpoints.`
+            })
+          }
+        }
         const ssh = await connectRuntimeOwnedSshTarget({
           runtimeId: result.runtime.id,
           connection
@@ -260,7 +284,7 @@ export async function handleEphemeralVmProvision(
           environmentId: ssh.environmentId,
           ...(expectedRefHead ? { expectedRefHead } : {}),
           stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
-          warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
+          warnings
         }
       } catch (error) {
         await cleanupEphemeralVmRuntime({

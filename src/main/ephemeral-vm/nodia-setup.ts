@@ -44,25 +44,27 @@ export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
   }
   const data = request.data
   const command =
-    data.action === 'acceleration'
-      ? {
-          method: 'setup.acceleration',
-          revision: data.revision,
-          acceptProxyAndCharges: data.acceptProxyAndCharges
-        }
-      : data.action === 'login'
+    data.action === 'updateRelay'
+      ? { method: 'setup.updateRelay', approval: data.approval, acceptDisconnect: true }
+      : data.action === 'acceleration'
         ? {
-            method: 'auth.login',
-            login: data.token ? { token: data.token } : { browser: true },
-            disconnect: data.disconnect
+            method: 'setup.acceleration',
+            revision: data.revision,
+            acceptProxyAndCharges: data.acceptProxyAndCharges
           }
-        : data.action === 'setup'
-          ? { method: 'setup.install', acceptPlugin: true, token: data.token }
-          : data.action === 'prepare'
-            ? { method: 'setup.prepare', acceptPlugin: true, acceptCharges: true }
-            : data.action === 'logout'
-              ? { method: 'auth.logout', disconnect: true }
-              : { method: 'setup.status' }
+        : data.action === 'login'
+          ? {
+              method: 'auth.login',
+              login: data.token ? { token: data.token } : { browser: true },
+              disconnect: data.disconnect
+            }
+          : data.action === 'setup'
+            ? { method: 'setup.install', acceptPlugin: true, token: data.token }
+            : data.action === 'prepare'
+              ? { method: 'setup.prepare', acceptPlugin: true, acceptCharges: true }
+              : data.action === 'logout'
+                ? { method: 'auth.logout', disconnect: true }
+                : { method: 'setup.status' }
   const write = action !== 'status'
   if (write) {
     configuring = true

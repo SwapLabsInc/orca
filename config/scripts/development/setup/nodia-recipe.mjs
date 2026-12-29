@@ -79,7 +79,7 @@ if (mode === 'create' || mode === 'resume') {
           proxyCommand: ssh.proxyCommand
         }
       },
-      userData: { id, workspaceId }
+      userData: { id, workspaceId, accessScope: result.accessScope }
     })
   )
 }

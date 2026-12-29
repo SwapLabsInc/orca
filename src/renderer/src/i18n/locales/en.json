@@ -37437,6 +37437,14 @@
     "otherHost": "Tabs can only move between workspaces on the same host."
   },
   "nodia": {
+    "access": {
+      "title": "Use selected Orca accounts in this VM",
+      "claude": "Claude Code",
+      "codex": "Codex",
+      "remember": "Remember for this trusted project on Luxor",
+      "warning": "Code in the VM can use shared logins until they expire. Private checkpoints can retain them. Orca keeps refresh tokens on this computer.",
+      "unavailable": "Could not load account preferences. This VM will start without shared logins."
+    },
     "standard": "Use standard launches",
     "saving": "Saving…",
     "enableAcceleration": "Enable acceleration",
@@ -37453,6 +37461,9 @@
     "allowBake": "Allow a paid image build and snapshot storage. The image includes local agent settings and plugins.",
     "allowReuse": "I trust this AgentBox image from my Luxor workspace and its saved settings ({{id}}, {{date}}).",
     "launchInfo": "Create starts a billable VM at the selected rate.",
+    "relayUpdate": "Restart AgentBox to enable branch discovery and publishing from worktrees. This briefly disconnects hub users.",
+    "relayRestart": "Restart AgentBox",
+    "relayUpdating": "Restarting…",
     "manageLaunch": "Review Luxor",
     "refreshLaunch": "Refresh capacity",
     "missing": "Nodia is missing from this Orca build. Run pnpm build:nodia with the path to a trusted Nodia checkout in the Orca app source.",
@@ -37525,6 +37536,9 @@
     "sizeOption": "{{label}} · {{cpu}} vCPU · {{ram}} GB RAM · {{disk}} GB disk · ~${{rate}}/hr",
     "review": {
       "error": "Check the VM and checkpoint list before retrying.",
+      "reconnect": "Reconnect account",
+      "reconnectAgent": "Reconnect {{agent}}",
+      "reconnectWarning": "Replace the {{agent}} login in this VM with the account selected in Orca? Code in this VM can use the login until it expires. Private checkpoints can retain it. The refresh token stays on this computer.",
       "service": "{{service}} · {{state}}",
       "capture": "Create checkpoint",
       "restore": "Restore",

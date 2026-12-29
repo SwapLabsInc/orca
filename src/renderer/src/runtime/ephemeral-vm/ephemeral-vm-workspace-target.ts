@@ -1,3 +1,4 @@
+import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
 import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import {
   toRuntimeExecutionHostId,
@@ -28,6 +29,7 @@ export type PrepareEphemeralVmWorkspaceTargetArgs = {
   recipeId: string
   nodiaSize?: NodiaSize
   nodiaApproval?: string
+  nodiaAccess?: NodiaAccess
   projectId: string
   workspaceName: string
   branch?: string
@@ -63,7 +65,13 @@ export async function prepareEphemeralVmWorkspaceTarget(
   const provisioned = await window.api.ephemeralVm.provision({
     repoId: args.repoId,
     recipeId: args.recipeId,
-    ...(args.nodiaSize ? { nodiaSize: args.nodiaSize, nodiaApproval: args.nodiaApproval } : {}),
+    ...(args.nodiaSize
+      ? {
+          nodiaSize: args.nodiaSize,
+          nodiaApproval: args.nodiaApproval,
+          nodiaAccess: args.nodiaAccess
+        }
+      : {}),
     projectId: args.projectId,
     workspaceName: args.workspaceName,
     ...(args.branch ? { branch: args.branch } : {}),

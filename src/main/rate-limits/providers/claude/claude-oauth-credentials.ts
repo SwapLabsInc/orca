@@ -26,6 +26,7 @@ export type ClaudeMcpOAuthEntry = {
 }
 export type ClaudeOAuthCredentialReadResult = {
   token: string | null
+  scopes?: string[]
   hasRefreshableCredentials: boolean
   /** True when claudeAiOauth retains subscription metadata even after tokens were cleared. */
   hasSubscriptionRecord?: boolean
@@ -54,6 +55,7 @@ const schema = lazyZodSchema(() =>
     claudeAiOauth: z
       .object({
         accessToken: z.string().optional(),
+        scopes: z.array(z.string()).optional().catch(undefined),
         expiresAt: z.unknown().optional(),
         refreshToken: z.string().optional(),
         refreshTokenExpiresAt: z.unknown().optional(),
@@ -117,6 +119,7 @@ export function parseClaudeOAuthCredentialsJson(
     // Stored expiresAt never decides validity alone; it only gates the rejected-token hold.
     return {
       token: oauth?.accessToken || null,
+      ...(oauth?.scopes ? { scopes: oauth.scopes } : {}),
       hasRefreshableCredentials: Boolean(oauth?.refreshToken),
       ...(hasSubscriptionRecord ? { hasSubscriptionRecord: true } : {}),
       ...(refreshTokenHash ? { refreshTokenHash } : {}),

@@ -5,6 +5,11 @@ export const nodiaRequest = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
     z.object({ action: z.literal('status') }),
     z.strictObject({
+      action: z.literal('updateRelay'),
+      approval: z.string().regex(/^[a-f0-9]{64}$/),
+      acceptDisconnect: z.literal(true)
+    }),
+    z.strictObject({
       action: z.literal('acceleration'),
       revision: z.string().regex(/^[0-9a-f]{64}$/),
       acceptProxyAndCharges: z.boolean()
@@ -29,6 +34,11 @@ export const nodiaStatus = lazyZodSchema(() =>
       .object({
         acceleration: z
           .object({ enabled: z.boolean().nullable(), revision: z.string().regex(/^[0-9a-f]{64}$/) })
+          .optional(),
+        relayUpdate: z.boolean().optional(),
+        accessScope: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
           .optional(),
         approval: z.string().regex(/^[0-9a-f]{64}$/),
         image: z.discriminatedUnion('kind', [
