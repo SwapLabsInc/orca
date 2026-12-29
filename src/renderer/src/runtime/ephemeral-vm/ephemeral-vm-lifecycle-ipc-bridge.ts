@@ -8,6 +8,19 @@ export function registerEphemeralVmLifecycleIpcBridge(unsubs: (() => void)[]): v
   if (!api?.listRuntimes) {
     return
   }
+  if (typeof api.nodiaFleet === 'function') {
+    let disposed = false
+    let stop: (() => void) | undefined
+    unsubs.push(() => {
+      disposed = true
+      stop?.()
+    })
+    void import('./nodia-monitor').then(({ startNodiaMonitor }) => {
+      if (!disposed) {
+        stop = startNodiaMonitor()
+      }
+    })
+  }
   const refresh = (): void => {
     void useAppStore
       .getState()

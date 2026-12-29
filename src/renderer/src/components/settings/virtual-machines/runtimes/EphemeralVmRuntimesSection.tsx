@@ -16,6 +16,7 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGr
 import { EphemeralVmCleanupStopDialog } from './EphemeralVmCleanupStopDialog'
 import { EphemeralVmRuntimeRow } from './EphemeralVmRuntimeRow'
 import { CloudVmSetupGuide } from './CloudVmSetupGuide'
+import { NodiaMachines } from './NodiaMachines'
 
 function hasCleanupFailed(runtime: EphemeralVmRuntimeRecord): boolean {
   return (
@@ -275,11 +276,12 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     }
   }
 
+  const controls = <NodiaMachines onChanged={() => void refresh(false)} />
   const hasRuntimes = runtimes.length > 0
   if (!hasRuntimes) {
-    return null
+    return controls
   }
-  return (
+  const runtimesSection = (
     <section
       className="scroll-mt-8 rounded-lg border border-border bg-card"
       data-settings-section="temporary-vm-runtimes"
@@ -354,5 +356,11 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         }}
       />
     </section>
+  )
+  return (
+    <>
+      {controls}
+      {runtimesSection}
+    </>
   )
 }

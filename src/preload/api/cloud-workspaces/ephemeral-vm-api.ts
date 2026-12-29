@@ -1,4 +1,9 @@
 import type {
+  NodiaFleetRequest,
+  NodiaFleetResult
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
+import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
+import type {
   NodiaRequest,
   NodiaResult
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
@@ -17,6 +22,7 @@ import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemera
 import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 export type EphemeralVmApi = {
+  nodiaFleet: (request: NodiaFleetRequest) => Promise<NodiaFleetResult>
   nodiaSetup: (request: NodiaRequest) => Promise<NodiaResult>
   listRecipes: (args: { repoId: string }) => Promise<{
     status: 'ok' | 'error'
@@ -40,6 +46,7 @@ export type EphemeralVmApi = {
   listCredentialEnvNames: () => Promise<string[]>
   doctor: (args: { repoId: string; recipeId: string }) => Promise<EphemeralVmRecipeDoctorResult>
   provision: (args: {
+    nodiaSize?: NodiaSize
     repoId: string
     recipeId: string
     workspaceName?: string

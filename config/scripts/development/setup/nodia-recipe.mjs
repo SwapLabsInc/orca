@@ -16,7 +16,13 @@ const args = [
   mode === 'suspend' ? 'pause' : mode,
   name
 ]
-if (mode !== 'create') {
+if (mode === 'create') {
+  const size = process.env.ORCA_NODIA_SIZE ?? 'medium'
+  if (!['small', 'medium', 'large'].includes(size)) {
+    throw new Error('Invalid Tenki VM size')
+  }
+  args.push('--size', size)
+} else {
   const payload = JSON.parse(await text(process.stdin))
   if (payload.schemaVersion !== 1 || payload.mode !== mode || payload.instanceId !== instance) {
     throw new Error('Mismatched Orca lifecycle request')

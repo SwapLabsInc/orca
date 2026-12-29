@@ -12,6 +12,15 @@ import {
 let configuring = false
 let login: { id: string; controller: AbortController } | undefined
 
+export function nodiaBundle(): string {
+  // A repository can declare any recipe ID. Only run the app's own trusted bundle here.
+  return join(
+    app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'dist'),
+    'nodia',
+    'nodia.cjs'
+  )
+}
+
 export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
     return { error: 'platform' }
@@ -20,12 +29,7 @@ export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
   if (!request.success) {
     return { error: 'failed' }
   }
-  // A repository can declare any recipe ID. Only run the app's own trusted bundle here.
-  const bundle = join(
-    app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'dist'),
-    'nodia',
-    'nodia.cjs'
-  )
+  const bundle = nodiaBundle()
   const { action } = request.data
   if (action === 'cancelLogin') {
     if (login?.id === request.data.id) {

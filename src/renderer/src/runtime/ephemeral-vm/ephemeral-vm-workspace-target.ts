@@ -1,3 +1,4 @@
+import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
@@ -25,6 +26,7 @@ import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/
 export type PrepareEphemeralVmWorkspaceTargetArgs = {
   repoId: string
   recipeId: string
+  nodiaSize?: NodiaSize
   projectId: string
   workspaceName: string
   branch?: string
@@ -60,6 +62,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
   const provisioned = await window.api.ephemeralVm.provision({
     repoId: args.repoId,
     recipeId: args.recipeId,
+    ...(args.nodiaSize ? { nodiaSize: args.nodiaSize } : {}),
     projectId: args.projectId,
     workspaceName: args.workspaceName,
     ...(args.branch ? { branch: args.branch } : {}),

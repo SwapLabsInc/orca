@@ -11,6 +11,7 @@ export const ephemeralVmApi = {
   listRecipes: (args) => ipcRenderer.invoke('ephemeralVm:listRecipes', args),
   listRecipeCatalog: () => ipcRenderer.invoke('ephemeralVm:listRecipeCatalog'),
   listCredentialEnvNames: () => ipcRenderer.invoke('ephemeralVm:listCredentialEnvNames'),
+  nodiaFleet: (request) => ipcRenderer.invoke('ephemeralVm:nodiaFleet', request),
   nodiaSetup: (request) => ipcRenderer.invoke('ephemeralVm:nodiaSetup', request),
   doctor: (args) => ipcRenderer.invoke('ephemeralVm:doctor', args),
   provision: (args) => ipcRenderer.invoke('ephemeralVm:provision', args),

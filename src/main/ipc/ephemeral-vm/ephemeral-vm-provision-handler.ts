@@ -1,3 +1,8 @@
+import {
+  defaultNodiaSize,
+  isNodiaSize,
+  type NodiaSize
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import { app, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
@@ -69,6 +74,7 @@ export type EphemeralVmProvisionIpcResult =
     } & EphemeralVmFailure)
 
 export type EphemeralVmProvisionIpcArgs = {
+  nodiaSize?: NodiaSize
   repoId: string
   recipeId: string
   workspaceName?: string
@@ -183,12 +189,16 @@ export async function handleEphemeralVmProvision(
       stage: 'build',
       timeoutMs: 5_000
     })
+    const extraEnv = recipeEnvironment(recipe.id, projectCtx.env, args.nodiaSize)
+    if (!extraEnv) {
+      return provisionFailure({ error: 'Invalid Tenki VM size.' })
+    }
     const result = await provisionEphemeralVmRuntime({
       userDataPath: app.getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
-      ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
+      ...(Object.keys(extraEnv).length > 0 ? { extraEnv } : {}),
       projectId: args.projectId,
       workspaceId: args.workspaceId,
       workspaceName: args.workspaceName,
@@ -287,6 +297,17 @@ export async function handleEphemeralVmProvision(
       activeProvisionControllers.delete(args.provisionId)
     }
   }
+}
+
+function recipeEnvironment(
+  recipeId: string,
+  env: Record<string, string>,
+  size: unknown = defaultNodiaSize
+) {
+  if (recipeId !== 'nodia-tenki') {
+    return env
+  }
+  return isNodiaSize(size) ? { ...env, ORCA_NODIA_SIZE: size } : null
 }
 
 function buildEphemeralEnvironmentName(repoName: string, runtimeId: string): string {

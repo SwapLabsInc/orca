@@ -1,4 +1,12 @@
 // @protected-copy
+import { isNodiaSize, nodiaSizes } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { NodiaStatus } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -32,7 +40,8 @@ type SetupProps = { setup: ReturnType<typeof useNodiaSetup> }
 export default function NodiaSetup({ setup: nodia }: SetupProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <>
+    <div className="flex flex-wrap items-center gap-2">
+      {nodia.ready && <NodiaSizePicker setup={nodia} />}
       <Button
         type="button"
         variant="outline"
@@ -48,7 +57,48 @@ export default function NodiaSetup({ setup: nodia }: SetupProps): React.JSX.Elem
       </Button>
 
       {nodia.open && <NodiaSetupDialog setup={nodia} />}
-    </>
+    </div>
+  )
+}
+
+function NodiaSizePicker({ setup }: SetupProps) {
+  const t = useTranslate()
+  const options = {
+    small: { label: t('nodia.small', 'Small'), cpu: 2, ram: 4, disk: 20, rate: '0.17' },
+    medium: { label: t('nodia.medium', 'Medium'), cpu: 4, ram: 8, disk: 20, rate: '0.33' },
+    large: { label: t('nodia.large', 'Large'), cpu: 8, ram: 16, disk: 40, rate: '0.67' }
+  }
+  const selected = options[setup.size]
+  return (
+    <Select
+      value={setup.size}
+      disabled={!!setup.pending}
+      onValueChange={(value) => {
+        if (isNodiaSize(value)) {
+          setup.setSize(value)
+        }
+      }}
+    >
+      <SelectTrigger size="sm" density="compact" aria-label={t('nodia.size', 'Tenki VM size')}>
+        <SelectValue>
+          {t('nodia.sizeEstimate', '{{label}} · ~${{rate}}/hr', {
+            label: selected.label,
+            rate: selected.rate
+          })}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent position="popper" align="start">
+        {nodiaSizes.map((size) => (
+          <SelectItem key={size} value={size}>
+            {t(
+              'nodia.sizeOption',
+              '{{label}} · {{cpu}} vCPU · {{ram}} GB RAM · {{disk}} GB disk · ~${{rate}}/hr',
+              options[size]
+            )}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 

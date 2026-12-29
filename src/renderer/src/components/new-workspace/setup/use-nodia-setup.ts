@@ -1,3 +1,7 @@
+import {
+  defaultNodiaSize,
+  type NodiaSize
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type {
@@ -6,6 +10,7 @@ import type {
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
 
 export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) {
+  const [sizeChoice, setSizeChoice] = useState<{ repoId: string | null; size: NodiaSize }>()
   const [state, setState] = useState<{
     repoId: string
     result?: NodiaResult
@@ -78,6 +83,8 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   const active = repoId && state?.repoId === repoId ? state : null
   const ready = Boolean(active?.result && 'status' in active.result && active.result.status.ready)
   return {
+    size: sizeChoice?.repoId === repoId ? sizeChoice.size : defaultNodiaSize,
+    setSize: (size: NodiaSize) => setSizeChoice({ repoId, size }),
     visible: Boolean(repoId),
     open: active?.open ?? false,
     blocked: Boolean(repoId) && (!ready || Boolean(active?.pending) || Boolean(active?.open)),
