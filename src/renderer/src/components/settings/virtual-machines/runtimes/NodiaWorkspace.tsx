@@ -29,10 +29,8 @@ export function ReconnectLogin({
   const t = useTranslate()
   const mounted = useMountedRef()
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string>()
   const reconnect = async () => {
     setPending(true)
-    setError(undefined)
     const response = await window.api.ephemeralVm
       .nodiaWorkspace({
         method: 'credentials.reconnect',
@@ -42,18 +40,17 @@ export function ReconnectLogin({
         acceptCredentialAccess: true
       })
       .catch(() => null)
-    if (!mounted.current) {
-      return
+    // The dialog may have been closed meanwhile. The outcome is reported either way.
+    if (response?.ok) {
+      toast.success(
+        swapLabsString(t, 'luxorReconnected', { agent: agentNames[agent], name: machine.name })
+      )
+    } else {
+      toast.error(response?.message || swapLabsString(t, 'luxorReconnectFailed'))
     }
-    setPending(false)
-    if (!response?.ok) {
-      setError(response?.message || swapLabsString(t, 'luxorReconnectFailed'))
-      return
+    if (mounted.current) {
+      onClose()
     }
-    toast.success(
-      swapLabsString(t, 'luxorReconnected', { agent: agentNames[agent], name: machine.name })
-    )
-    onClose()
   }
   return (
     <Dialog
@@ -71,11 +68,6 @@ export function ReconnectLogin({
             {swapLabsString(t, 'luxorReconnectWarning', { agent: agentNames[agent] })}
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             {swapLabsString(t, 'luxorCancel')}
