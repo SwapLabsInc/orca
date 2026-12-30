@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { NodiaWorkspaceReply } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-workspace'
 import {
   Select,
@@ -19,6 +19,7 @@ export function AwaySetting() {
   const [power, setPower] = useState<Extract<NodiaWorkspaceReply, { ok: true }>['power']>()
   // The time being saved. Disabling the select meanwhile would drop keyboard focus.
   const [saving, setSaving] = useState<number>()
+  const wanted = useRef<number | undefined>(undefined)
   const [problem, setProblem] = useState<string>()
   useEffect(() => {
     let stale = false
@@ -38,19 +39,28 @@ export function AwaySetting() {
   if (!power) {
     return null
   }
-  const save = async (awayMs: number) => {
-    if (saving !== undefined) {
+  const save = async (choice: number) => {
+    const running = wanted.current !== undefined
+    wanted.current = choice
+    setSaving(choice)
+    if (running) {
+      // The save that is running sends this choice when it has its answer.
       return
     }
-    setSaving(awayMs)
-    const reply = await window.api.ephemeralVm
-      .nodiaWorkspace({ method: 'power.set', awayMs })
-      .catch((): NodiaWorkspaceReply => ({ ok: false }))
+    let reply: NodiaWorkspaceReply
+    let awayMs: number
+    do {
+      awayMs = wanted.current
+      reply = await window.api.ephemeralVm
+        .nodiaWorkspace({ method: 'power.set', awayMs })
+        .catch((): NodiaWorkspaceReply => ({ ok: false }))
+      // A failed save leaves the value Nodia last confirmed.
+      if (reply.ok && reply.power) {
+        setPower(reply.power)
+      }
+    } while (wanted.current !== awayMs)
+    wanted.current = undefined
     setSaving(undefined)
-    // A failed save leaves the value Nodia last confirmed.
-    if (reply.ok && reply.power) {
-      setPower(reply.power)
-    }
     setProblem(reply.ok ? undefined : (reply.message ?? swapLabsString(t, 'nodiaPhoneFailed')))
   }
   return (
