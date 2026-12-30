@@ -59,8 +59,9 @@ async function ask(request: Request, method: keyof typeof nodiaResults): Promise
   }
   try {
     const reply = await callNodia(
-      // The link is a secret that only a phone's camera needs, and the code already carries it.
-      method === 'access.pair.start' ? { ...body, link: false } : body,
+      // Nodia keeps the addresses a start names, so a page names none. The link is a secret that
+      // only a phone's camera needs, and the code already carries it.
+      method === 'access.pair.start' ? { method, include: 'all', link: false } : body,
       direct[method],
       controller?.signal
     )

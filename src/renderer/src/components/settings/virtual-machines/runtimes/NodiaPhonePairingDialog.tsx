@@ -57,8 +57,8 @@ export function NodiaPhonePairingDialog({
 
   useEffect(() => {
     let closed = false
-    // The main process leaves the secret link out: the code to scan already carries it.
-    void ask({ method: 'access.pair.start', include: 'all' }).then((reply) => {
+    // The main process says what is paired, and leaves out the secret link that the code carries.
+    void ask({ method: 'access.pair.start' }).then((reply) => {
       if (closed) {
         // Closed while it was starting: only now is there an invitation to withdraw.
         return reply.ok ? cancel(reply.result.invitation) : undefined
