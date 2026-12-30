@@ -57,7 +57,7 @@ export function useNodiaSetup(
   }, [cancelLogin])
 
   const run = useCallback(
-    async (request: NodiaSetupRequest): Promise<void> => {
+    async (request: NodiaSetupRequest, byItself = false): Promise<void> => {
       if (!repoId) {
         return
       }
@@ -73,6 +73,8 @@ export function useNodiaSetup(
           ...same,
           repoId,
           open: Boolean(same?.open),
+          // What a person asks for may say how it went, although they closed the dialog before.
+          dismissed: byItself && same?.dismissed,
           pending: method,
           loginError: undefined
         }
@@ -104,8 +106,8 @@ export function useNodiaSetup(
           const chosen =
             (previous?.repoId === repoId ? previous.access : undefined) ??
             (draftKey ? drafts.get(draftKey)?.access : undefined)
-          // What the person ticked stands for as long as it is about the same accounts.
-          const kept = access && chosen?.revision === access.revision ? chosen : access
+          // What the person ticked stands until a read says that the accounts are others.
+          const kept = access && chosen?.revision !== access.revision ? access : chosen
           return { repoId, result, open: false, access: kept }
         })
         return
@@ -125,7 +127,7 @@ export function useNodiaSetup(
   const read = useLatestHandler(() => {
     // A sign-in or another read for this project is already on its way.
     if (!active?.pending) {
-      void run({ method: 'setup.status' })
+      void run({ method: 'setup.status' }, true)
     }
   })
   // The start page stays mounted behind Settings, where the running time and with it the approval

@@ -93,9 +93,11 @@ const section = (width: number, children: ReactNode, interact?: (frame: HTMLElem
     ),
     interact
   })
-const panel = (width: number, devices: typeof phones, revoke = false) =>
-  section(width, <NodiaPhonePanel devices={devices} onPair={none} onRevoke={none} />, (frame) =>
-    revoke ? frame.querySelector<HTMLElement>('li button')?.click() : undefined
+const panel = (width: number, devices: typeof phones, revoke = false, failed?: string) =>
+  section(
+    width,
+    <NodiaPhonePanel devices={devices} failed={failed} onPair={none} onRevoke={none} />,
+    (frame) => (revoke ? frame.querySelector<HTMLElement>('li button')?.click() : undefined)
   )
 const scanning = { 'access.pair.start': started, 'access.pair.status': { state: 'waiting' } }
 const comparing = {
@@ -119,6 +121,8 @@ export const paired = panel(SETTINGS, phones)
 export const pairedNarrow = panel(NARROW, phones)
 export const revoke = panel(SETTINGS, phones, true)
 export const revokeNarrow = panel(NARROW, phones, true)
+export const notRevoked = panel(SETTINGS, phones, false, phones[0].device)
+export const notRevokedNarrow = panel(NARROW, phones, false, phones[0].device)
 export const code = dialog(SETTINGS, 'Not included', scanning)
 export const codeNarrow = dialog(NARROW, 'Not included', scanning)
 export const comparison = dialog(SETTINGS, 'Approve', comparing)

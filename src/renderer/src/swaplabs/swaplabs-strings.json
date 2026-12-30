@@ -109,6 +109,7 @@
     "nodiaPhoneRevokeDetail": "Its open terminals end as soon as each workspace hears about it.",
     "nodiaPhoneRevokePending": "Revoked. Some workspaces have not confirmed it yet.",
     "nodiaPhoneRevokeDone": "Revoked everywhere.",
+    "nodiaPhoneRevokeFailed": "Not revoked. This phone still has access. Try again.",
     "nodiaPhoneSessions": "To continue the same session on both, start it with nodia agent. Terminals opened in Orca panes are not carried over.",
     "nodiaPhoneStarting": "Preparing the code…",
     "nodiaPhonePairing": "Pairing…",

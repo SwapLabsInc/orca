@@ -58,6 +58,10 @@ async function ask(request: Request, method: keyof typeof nodiaResults): Promise
     login = controller && { id, controller }
   }
   try {
+    const unavailable = await nodiaUnavailable()
+    if (unavailable) {
+      return failure(unavailable)
+    }
     const reply = await callNodia(
       // Nodia keeps the addresses a start names, so a page names none. The link is a secret that
       // only a phone's camera needs, and the code already carries it.
@@ -98,6 +102,9 @@ export async function runNodia(input: unknown, store: Store): Promise<NodiaReply
     }
     return { ok: true, result: null }
   }
+  if (isDirect(request.method)) {
+    return ask(request, request.method)
+  }
   const unavailable = await nodiaUnavailable()
   if (unavailable) {
     return failure(unavailable)
@@ -109,7 +116,7 @@ export async function runNodia(input: unknown, store: Store): Promise<NodiaReply
   if (request.method.startsWith('credentials.')) {
     return runNodiaCredentials(request, store).catch(() => failure('failed'))
   }
-  return isDirect(request.method) ? ask(request, request.method) : failure('failed')
+  return failure('failed')
 }
 
 const channel = 'ephemeralVm:nodia'

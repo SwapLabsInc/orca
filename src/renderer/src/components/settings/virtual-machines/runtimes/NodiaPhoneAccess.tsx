@@ -12,10 +12,12 @@ type NodiaPhoneDevice = NodiaResults['access.devices.list'][number]
 function NodiaPhoneList({
   devices,
   busy,
+  failed,
   onRevoke
 }: {
   devices: NodiaPhoneDevice[]
   busy?: string
+  failed?: string
   onRevoke: (device: string) => void
 }) {
   const t = useTranslate()
@@ -41,6 +43,11 @@ function NodiaPhoneList({
                   ? swapLabsString(t, 'nodiaPhoneRevokeDetail')
                   : `${swapLabsString(t, scopes.includes('attach') ? 'nodiaPhoneMayOpen' : 'nodiaPhoneMayList')}, ${swapLabsString(t, 'nodiaPhoneUntil', { date: new Date(until).toLocaleDateString(locale) })}`}
             </p>
+            {failed === device && !revocation && asking !== device ? (
+              <p role="alert" className="text-xs text-destructive">
+                {swapLabsString(t, 'nodiaPhoneRevokeFailed')}
+              </p>
+            ) : null}
           </div>
           {revocation ? null : asking === device ? (
             <div className="flex gap-1.5">
@@ -80,11 +87,14 @@ function NodiaPhoneList({
 export function NodiaPhonePanel({
   devices,
   busy,
+  failed,
   onPair,
   onRevoke
 }: {
   devices: NodiaPhoneDevice[]
   busy?: string
+  /** The phone whose last revocation Nodia did not confirm. */
+  failed?: string
   onPair?: () => void
   onRevoke: (device: string) => void
 }) {
@@ -114,7 +124,9 @@ export function NodiaPhonePanel({
           </Button>
         ) : null}
       </div>
-      {devices.length ? <NodiaPhoneList devices={devices} busy={busy} onRevoke={onRevoke} /> : null}
+      {devices.length ? (
+        <NodiaPhoneList devices={devices} busy={busy} failed={failed} onRevoke={onRevoke} />
+      ) : null}
     </SettingsGroup>
   )
 }
@@ -124,6 +136,7 @@ export function NodiaPhoneAccess() {
   const [status, setStatus] = useState<{ pairing: string; devices: NodiaPhoneDevice[] }>()
   const [pairing, setPairing] = useState(false)
   const [busy, setBusy] = useState<string>()
+  const [failed, setFailed] = useState<string>()
   const [turn, setTurn] = useState(0)
   const reload = () => setTurn((n) => n + 1)
   useEffect(() => {
@@ -150,9 +163,13 @@ export function NodiaPhoneAccess() {
   }
   const revoke = async (device: string) => {
     setBusy(device)
-    await window.api.ephemeralVm.nodia({ method: 'access.devices.revoke', device }).catch(() => {})
+    setFailed(undefined)
+    const reply = await window.api.ephemeralVm
+      .nodia({ method: 'access.devices.revoke', device })
+      .catch(() => null)
     if (mounted.current) {
       setBusy(undefined)
+      setFailed(reply?.ok ? undefined : device)
       reload()
     }
   }
@@ -161,6 +178,7 @@ export function NodiaPhoneAccess() {
       <NodiaPhonePanel
         devices={status.devices}
         busy={busy}
+        failed={failed}
         onPair={pairable ? () => setPairing(true) : undefined}
         onRevoke={(device) => void revoke(device)}
       />
