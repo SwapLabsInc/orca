@@ -52,9 +52,11 @@ export async function runNodiaPhoneAccess(input: unknown): Promise<NodiaPhoneRep
     body: { method: string; [key: string]: unknown },
     timeoutMs: number,
     then: (result: unknown) => T
-  ): Promise<T | { ok: false; message?: string }> {
+  ): Promise<T | { ok: false; code: string; message: string }> {
     const reply = await callNodia(body, timeoutMs)
-    return reply.ok ? then(reply.result) : { ok: false, message: reply.error.remediation }
+    return reply.ok
+      ? then(reply.result)
+      : { ok: false, code: reply.error.code, message: reply.error.remediation }
   }
   const devices = () =>
     call({ method: 'access.devices.list' }, 15_000, (result) => ({
@@ -69,26 +71,14 @@ export async function runNodiaPhoneAccess(input: unknown): Promise<NodiaPhoneRep
           return { ok: false }
         }
         const listed = await devices()
-        return 'devices' in listed
-          ? { ...listed, configured: Boolean(known.relay && known.app) }
-          : listed
+        return 'devices' in listed ? { ...listed, pairing: known.pairing } : listed
       }
-      case 'start': {
-        const labels = await names()
+      case 'start':
         return await call(
-          {
-            method: 'access.pair.start',
-            relay: request.relay || undefined,
-            app: request.app || undefined,
-            labels,
-            ...(request.include === 'all'
-              ? { include: 'all' }
-              : { include: 'selected', workspaces: labels.map((l) => l.workspace) })
-          },
+          { method: 'access.pair.start', labels: await names(), include: 'all' },
           pairingMs,
           (result) => ({ ok: true as const, ...nodiaPhoneResults.started.parse(result) })
         )
-      }
       case 'poll':
         return await call(
           { method: 'access.pair.status', invitation: request.invitation },
@@ -107,8 +97,8 @@ export async function runNodiaPhoneAccess(input: unknown): Promise<NodiaPhoneRep
             method: 'access.pair.approve',
             invitation: request.invitation,
             verification: request.verification,
-            scopes: request.open ? ['inventory', 'attach'] : ['inventory'],
-            ...(request.open ? { acceptShellAccess: true } : {})
+            scopes: ['inventory', 'attach'],
+            acceptShellAccess: true
           },
           syncMs,
           (result) => ({

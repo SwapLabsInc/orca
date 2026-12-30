@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { NodiaPhoneDevice } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-phone-access'
+import type {
+  NodiaPhoneDevice,
+  NodiaPhoneReplies
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-phone-access'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -83,7 +86,7 @@ export function NodiaPhonePanel({
 }: {
   devices: NodiaPhoneDevice[]
   busy?: string
-  onPair: () => void
+  onPair?: () => void
   onRevoke: (device: string) => void
 }) {
   const t = useTranslate()
@@ -91,7 +94,12 @@ export function NodiaPhonePanel({
   return (
     <SettingsGroup
       title={swapLabsString(t, 'nodiaPhoneTitle')}
-      description={swapLabsString(t, 'nodiaPhoneDescription')}
+      description={
+        <>
+          {swapLabsString(t, 'nodiaPhoneDescription')}
+          <span className="block">{swapLabsString(t, 'nodiaPhoneAddresses')}</span>
+        </>
+      }
     >
       <div className="flex items-center justify-between gap-3 py-3">
         <p className="text-sm">
@@ -101,9 +109,11 @@ export function NodiaPhonePanel({
                 count
               })}
         </p>
-        <Button type="button" variant="outline" size="sm" onClick={onPair}>
-          {swapLabsString(t, 'nodiaPhonePair')}
-        </Button>
+        {onPair ? (
+          <Button type="button" variant="outline" size="sm" onClick={onPair}>
+            {swapLabsString(t, 'nodiaPhonePair')}
+          </Button>
+        ) : null}
       </div>
       {devices.length ? <NodiaPhoneList devices={devices} busy={busy} onRevoke={onRevoke} /> : null}
     </SettingsGroup>
@@ -112,7 +122,7 @@ export function NodiaPhonePanel({
 
 export function NodiaPhoneAccess() {
   const mounted = useMountedRef()
-  const [status, setStatus] = useState<{ configured: boolean; devices: NodiaPhoneDevice[] }>()
+  const [status, setStatus] = useState<Extract<NodiaPhoneReplies['status'], { ok: true }>>()
   const [pairing, setPairing] = useState(false)
   const [busy, setBusy] = useState<string>()
   const [turn, setTurn] = useState(0)
@@ -123,7 +133,7 @@ export function NodiaPhoneAccess() {
       (reply) => {
         // Only a valid answer shows this at all: older Nodia versions and remote hosts give none.
         if (!stale && reply?.ok && Array.isArray(reply.devices)) {
-          setStatus({ configured: reply.configured, devices: reply.devices })
+          setStatus(reply)
         }
       },
       () => {}
@@ -133,7 +143,9 @@ export function NodiaPhoneAccess() {
     }
   }, [turn])
 
-  if (!status) {
+  // Nobody can set the app's address from here, so without it only paired phones are worth showing.
+  const pairable = status?.pairing !== 'needs_app'
+  if (!status || !(pairable || status.devices.length)) {
     return null
   }
   const revoke = async (device: string) => {
@@ -149,12 +161,11 @@ export function NodiaPhoneAccess() {
       <NodiaPhonePanel
         devices={status.devices}
         busy={busy}
-        onPair={() => setPairing(true)}
+        onPair={pairable ? () => setPairing(true) : undefined}
         onRevoke={(device) => void revoke(device)}
       />
       {pairing ? (
         <NodiaPhonePairingDialog
-          configured={status.configured}
           onClose={() => {
             setPairing(false)
             reload()

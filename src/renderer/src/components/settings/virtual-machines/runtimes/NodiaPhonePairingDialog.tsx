@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
+  NodiaPhoneAccessApi,
   NodiaPhonePolled,
   NodiaPhoneStarted
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-phone-access'
 import { Button } from '@/components/ui/button'
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import {
   Dialog,
   DialogContent,
@@ -12,237 +14,60 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { swapLabsString, type SwapLabsStringKey } from '@/swaplabs/swaplabs-strings'
 
 const pollMs = 1500
-const cancel = (invitation: string) =>
-  void window.api.ephemeralVm.nodiaPhoneAccess({ action: 'cancel', invitation }).catch(() => {})
-
-export function PairingQr({ qr, label }: { qr: NodiaPhoneStarted['qr']; label: string }) {
-  // Scanners need dark modules on white in both themes, with a quiet border around them.
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox={`-4 -4 ${qr.size + 8} ${qr.size + 8}`}
-      shapeRendering="crispEdges"
-      className="mx-auto size-64 rounded-lg bg-white text-black"
-    >
-      <path d={qr.path} fill="currentColor" />
-    </svg>
-  )
-}
-
-function Choice({ id, title, detail }: { id: string; title: string; detail?: string }) {
-  return (
-    <div className="flex items-start gap-2.5">
-      <RadioGroupItem value={id} id={`nodia-phone-${id}`} className="mt-0.5" />
-      <div className="grid gap-0.5">
-        <Label htmlFor={`nodia-phone-${id}`} variant="control">
-          {title}
-        </Label>
-        {detail ? <p className="text-xs text-muted-foreground">{detail}</p> : null}
-      </div>
-    </div>
-  )
-}
-
-type Choices = { include: 'all' | 'current'; open: boolean; relay: string; app: string }
-
-export function PairingChoices({
-  configured,
-  busy,
-  problem,
-  onContinue
-}: {
-  configured: boolean
-  busy: boolean
-  problem?: ReactNode
-  onContinue: (choices: Choices) => void
-}) {
-  const t = useTranslate()
-  const s = (key: SwapLabsStringKey) => swapLabsString(t, key)
-  const [choices, setChoices] = useState<Choices>({
-    include: 'all',
-    open: true,
-    relay: '',
-    app: ''
-  })
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    onContinue(choices)
-  }
-  return (
-    <form className="space-y-5" onSubmit={submit}>
-      <fieldset className="space-y-2.5">
-        <legend className="mb-2.5 text-sm font-medium">{s('nodiaPhoneIncludeTitle')}</legend>
-        <RadioGroup
-          value={choices.include}
-          onValueChange={(value) =>
-            setChoices({ ...choices, include: value === 'current' ? 'current' : 'all' })
-          }
-        >
-          <Choice id="all" title={s('nodiaPhoneIncludeAll')} />
-          <Choice id="current" title={s('nodiaPhoneIncludeCurrent')} />
-        </RadioGroup>
-      </fieldset>
-      <fieldset className="space-y-2.5">
-        <legend className="mb-2.5 text-sm font-medium">{s('nodiaPhoneOpenTitle')}</legend>
-        <RadioGroup
-          value={choices.open ? 'open' : 'list'}
-          onValueChange={(value) => setChoices({ ...choices, open: value === 'open' })}
-        >
-          <Choice id="open" title={s('nodiaPhoneOpenYes')} detail={s('nodiaPhoneOpenYesDetail')} />
-          <Choice id="list" title={s('nodiaPhoneOpenNo')} />
-        </RadioGroup>
-      </fieldset>
-      {configured ? null : (
-        <div className="space-y-3">
-          <p className="text-xs text-muted-foreground">{s('nodiaPhoneAddressDetail')}</p>
-          {(['app', 'relay'] as const).map((field) => (
-            <div key={field} className="space-y-1.5">
-              <Label htmlFor={`nodia-phone-${field}`}>
-                {s(field === 'app' ? 'nodiaPhoneApp' : 'nodiaPhoneRelay')}
-              </Label>
-              <Input
-                id={`nodia-phone-${field}`}
-                type="url"
-                required
-                placeholder={s('nodiaPhoneAddressExample')}
-                value={choices[field]}
-                onChange={(event) => setChoices({ ...choices, [field]: event.target.value })}
-              />
-            </div>
-          ))}
-        </div>
-      )}
-      {problem}
-      <DialogFooter>
-        <Button type="submit" disabled={busy}>
-          {s('nodiaPhoneContinue')}
-        </Button>
-      </DialogFooter>
-    </form>
-  )
-}
-
-export function PairingCode({ started }: { started: NodiaPhoneStarted }) {
-  const t = useTranslate()
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setTimeout(() => setNow(Date.now()), 15_000)
-    return () => clearTimeout(timer)
-  }, [now])
-  const minutes = Math.max(1, Math.ceil((started.expiresAt - now) / 60_000))
-  const excluded = started.preview.filter((p) => p.state === 'excluded')
-  return (
-    <div className="space-y-4 text-center">
-      <p className="text-sm">{swapLabsString(t, 'nodiaPhoneScanDetailShort')}</p>
-      <PairingQr qr={started.qr} label={swapLabsString(t, 'nodiaPhoneQrLabel')} />
-      <p className="text-sm text-muted-foreground">
-        {swapLabsString(t, 'nodiaPhoneTyped')}{' '}
-        <span className="font-mono text-foreground">{started.code}</span>
-      </p>
-      <p className="text-xs text-muted-foreground">
-        {swapLabsString(t, 'nodiaPhoneExpires', { minutes })}
-      </p>
-      {excluded.length ? (
-        <div className="max-h-28 overflow-y-auto text-left text-xs text-muted-foreground scrollbar-sleek">
-          <p className="font-medium">{swapLabsString(t, 'nodiaPhoneExcluded')}</p>
-          <ul>
-            {excluded.map((p) => (
-              <li key={p.workspace}>
-                {p.label}
-                {p.reason ? ` · ${p.reason}` : ''}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-export function PairingComparison({
-  candidate,
-  busy,
-  onApprove,
-  onReject
-}: {
-  candidate: NonNullable<NodiaPhonePolled['candidate']>
-  busy: boolean
-  onApprove: () => void
-  onReject: () => void
-}) {
-  const t = useTranslate()
-  const { label: name, platform, verification } = candidate
-  return (
-    <div className="space-y-4 text-center">
-      <p className="text-sm">{swapLabsString(t, 'nodiaPhoneCompareDetail', { name, platform })}</p>
-      <p className="font-mono text-4xl font-semibold tabular-nums" aria-live="polite">
-        {verification.slice(0, 3)} {verification.slice(3)}
-      </p>
-      <p className="text-sm font-medium">{swapLabsString(t, 'nodiaPhoneCompare')}</p>
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onReject}>
-          {swapLabsString(t, 'nodiaPhoneMismatch')}
-        </Button>
-        <Button type="button" disabled={busy} onClick={onApprove}>
-          {swapLabsString(t, 'nodiaPhoneMatch')}
-        </Button>
-      </DialogFooter>
-    </div>
-  )
-}
-
 type Step =
-  | { name: 'choose'; problem?: string }
-  | { name: 'code'; started: NodiaPhoneStarted; open: boolean; polled?: NodiaPhonePolled }
+  | { name: 'waiting'; for: 'nodiaPhoneStarting' | 'nodiaPhonePairing' }
+  | { name: 'code'; started: NodiaPhoneStarted; polled?: NodiaPhonePolled }
+  | { name: 'failed'; code?: string; message?: string }
   | { name: 'done'; independentCopy: boolean }
+// A call that threw is a failure without a sentence from Nodia.
+const ask: NodiaPhoneAccessApi = (request) =>
+  window.api.ephemeralVm.nodiaPhoneAccess(request).catch(() => ({ ok: false }))
+const cancel = (invitation: string) => void ask({ action: 'cancel', invitation })
 
-export function NodiaPhonePairingDialog({
-  configured,
-  onClose
-}: {
-  configured: boolean
-  onClose: () => void
-}) {
+export function NodiaPhonePairingDialog({ onClose }: { onClose: () => void }) {
   const t = useTranslate()
-  const [step, setStep] = useState<Step>({ name: 'choose' })
-  const [busy, setBusy] = useState(false)
+  const locale = useIntlLocale()
+  const s = (key: SwapLabsStringKey) => swapLabsString(t, key)
+  const [step, setStep] = useState<Step>({ name: 'waiting', for: 'nodiaPhoneStarting' })
   // The invitation to withdraw if this dialog goes away before a phone was approved.
   const active = useRef<string | undefined>(undefined)
   const invitation = step.name === 'code' ? step.started.invitation : undefined
-  const failed = swapLabsString(t, 'nodiaPhoneFailed')
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    let closed = false
+    void ask({ action: 'start' }).then((reply) => {
+      if (closed) {
+        // Closed while it was starting: only now is there an invitation to withdraw.
+        return reply.ok ? cancel(reply.invitation) : undefined
+      }
+      active.current = reply.ok ? reply.invitation : undefined
+      setStep(reply.ok ? { name: 'code', started: reply } : { name: 'failed', ...reply })
+    })
+    return () => {
+      closed = true
       if (active.current) {
         cancel(active.current)
       }
-    },
-    []
-  )
+    }
+  }, [])
   useEffect(() => {
-    if (!invitation || busy) {
+    if (!invitation) {
       return
     }
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
-      const reply = await window.api.ephemeralVm
-        .nodiaPhoneAccess({ action: 'poll', invitation })
-        .catch(() => ({ ok: false as const }))
+      const reply = await ask({ action: 'poll', invitation })
       if (stopped) {
         return
       }
       if (reply.ok && ['expired', 'cancelled', 'failed'].includes(reply.state)) {
         active.current = undefined
-        setStep({ name: 'choose', problem: swapLabsString(t, 'nodiaPhoneEnded') })
+        setStep({ name: 'failed', message: swapLabsString(t, 'nodiaPhoneEnded') })
         return
       }
       if (reply.ok) {
@@ -255,110 +80,112 @@ export function NodiaPhonePairingDialog({
       stopped = true
       clearTimeout(timer)
     }
-  }, [invitation, busy, t])
+  }, [invitation, t])
 
-  const start = async ({ include, open, relay, app }: Choices) => {
-    setBusy(true)
-    const origin = (value: string) => value.trim() || undefined
-    const reply = await window.api.ephemeralVm
-      .nodiaPhoneAccess({ action: 'start', include, relay: origin(relay), app: origin(app) })
-      .catch(() => ({ ok: false as const, message: undefined }))
-    setBusy(false)
-    if (!reply.ok) {
-      setStep({ name: 'choose', problem: reply.message ?? failed })
-      return
-    }
-    active.current = reply.invitation
-    setStep({ name: 'code', started: reply, open })
-  }
-  const approve = async () => {
-    if (step.name !== 'code' || !step.polled?.candidate) {
-      return
-    }
-    setBusy(true)
-    const reply = await window.api.ephemeralVm
-      .nodiaPhoneAccess({
-        action: 'approve',
-        invitation: step.started.invitation,
-        verification: step.polled.candidate.verification,
-        open: step.open
-      })
-      .catch(() => ({ ok: false as const, message: undefined }))
+  const approve = async (invitation: string, verification: string) => {
+    // Leaving the comparison stops the polling and takes both buttons away.
+    setStep({ name: 'waiting', for: 'nodiaPhonePairing' })
+    const reply = await ask({ action: 'approve', invitation, verification })
     if (reply.ok) {
       active.current = undefined
-      setStep({ name: 'done', independentCopy: reply.independentCopy })
-    } else {
-      setStep({ name: 'choose', problem: reply.message ?? failed })
     }
-    setBusy(false)
-  }
-  const reject = () => {
-    if (active.current) {
-      cancel(active.current)
-    }
-    active.current = undefined
-    onClose()
+    setStep(reply.ok ? { name: 'done', ...reply } : { name: 'failed', ...reply })
   }
 
   const candidate = step.name === 'code' ? step.polled?.candidate : undefined
-  const title =
-    step.name === 'done'
-      ? 'nodiaPhonePaired'
-      : step.name === 'code' && !candidate
-        ? 'nodiaPhoneScan'
-        : 'nodiaPhonePair'
+  const excluded =
+    step.name === 'code' ? step.started.preview.filter((p) => p.state === 'excluded') : undefined
+  const needsWorkspace = step.name === 'failed' && step.code === 'needs_workspace'
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent surface="security" scrollable>
         <DialogHeader>
-          <DialogTitle>{swapLabsString(t, title)}</DialogTitle>
-          {step.name === 'choose' ? (
-            <DialogDescription>{swapLabsString(t, 'nodiaPhoneDescription')}</DialogDescription>
-          ) : (
-            <DialogDescription className="sr-only">
-              {swapLabsString(t, 'nodiaPhoneDescription')}
-            </DialogDescription>
-          )}
+          <DialogTitle>
+            {s(step.name === 'done' ? 'nodiaPhonePaired' : 'nodiaPhonePair')}
+          </DialogTitle>
+          <DialogDescription className="sr-only">{s('nodiaPhoneDescription')}</DialogDescription>
         </DialogHeader>
-        {step.name === 'choose' ? (
-          <PairingChoices
-            configured={configured}
-            busy={busy}
-            onContinue={(choices) => void start(choices)}
-            problem={
-              step.problem ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {step.problem}
-                </p>
-              ) : undefined
-            }
-          />
+        {step.name === 'waiting' ? (
+          <DelayedLoadingStatus label={s(step.for)} />
+        ) : step.name === 'failed' ? (
+          <p role="alert" className={needsWorkspace ? 'text-sm' : 'text-sm text-destructive'}>
+            {needsWorkspace
+              ? s('nodiaPhoneNeedsWorkspace')
+              : (step.message ?? s('nodiaPhoneFailed'))}
+          </p>
         ) : step.name === 'done' ? (
           <div className="space-y-4">
             <p className="text-sm">
-              {swapLabsString(
-                t,
-                step.independentCopy ? 'nodiaPhonePairedCopy' : 'nodiaPhonePairedNoCopy'
-              )}
+              {s(step.independentCopy ? 'nodiaPhonePairedCopy' : 'nodiaPhonePairedNoCopy')}
             </p>
-            <p className="text-sm text-muted-foreground">
-              {swapLabsString(t, 'nodiaPhoneSessions')}
-            </p>
+            <p className="text-sm text-muted-foreground">{s('nodiaPhoneSessions')}</p>
             <DialogFooter>
               <Button type="button" onClick={onClose}>
-                {swapLabsString(t, 'nodiaPhoneDone')}
+                {s('nodiaPhoneDone')}
               </Button>
             </DialogFooter>
           </div>
         ) : candidate ? (
-          <PairingComparison
-            candidate={candidate}
-            busy={busy}
-            onApprove={() => void approve()}
-            onReject={reject}
-          />
+          <div className="space-y-4 text-center">
+            <p className="text-sm">
+              {swapLabsString(t, 'nodiaPhoneCompareDetail', {
+                name: candidate.label,
+                platform: candidate.platform
+              })}
+            </p>
+            <p className="font-mono text-4xl font-semibold tabular-nums" aria-live="polite">
+              {candidate.verification.slice(0, 3)} {candidate.verification.slice(3)}
+            </p>
+            <p className="text-sm font-medium">{s('nodiaPhoneCompare')}</p>
+            {/* Approving accepts shell access, so this stays next to the button that does it. */}
+            <p className="text-left text-sm">{s('nodiaPhoneAllows')}</p>
+            <DialogFooter>
+              {/* Closing withdraws the invitation. */}
+              <Button type="button" variant="outline" onClick={onClose}>
+                {s('nodiaPhoneMismatch')}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void approve(step.started.invitation, candidate.verification)}
+              >
+                {s('nodiaPhoneMatch')}
+              </Button>
+            </DialogFooter>
+          </div>
         ) : (
-          <PairingCode started={step.started} />
+          <div className="space-y-4 text-center">
+            <p className="text-sm">{s('nodiaPhoneScanDetailShort')}</p>
+            {/* Scanners need dark modules on white in both themes, with a quiet border around them. */}
+            <svg
+              role="img"
+              aria-label={s('nodiaPhoneQrLabel')}
+              viewBox={`-4 -4 ${step.started.qr.size + 8} ${step.started.qr.size + 8}`}
+              shapeRendering="crispEdges"
+              className="mx-auto size-64 max-w-full rounded-lg bg-white text-black"
+            >
+              <path d={step.started.qr.path} fill="currentColor" />
+            </svg>
+            <p className="text-xs text-muted-foreground">
+              {swapLabsString(t, 'nodiaPhoneExpires', {
+                time: new Date(step.started.expiresAt).toLocaleTimeString(locale, {
+                  timeStyle: 'short'
+                })
+              })}
+            </p>
+            {excluded?.length ? (
+              <div className="max-h-28 overflow-y-auto text-left text-xs text-muted-foreground scrollbar-sleek">
+                <p className="font-medium">{s('nodiaPhoneExcluded')}</p>
+                <ul>
+                  {excluded.map((p) => (
+                    <li key={p.workspace}>
+                      {p.label}
+                      {p.reason ? ` · ${p.reason}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
         )}
       </DialogContent>
     </Dialog>

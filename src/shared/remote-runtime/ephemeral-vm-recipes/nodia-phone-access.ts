@@ -4,22 +4,15 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 // The renderer names one of these actions. It can never send a Nodia method of its own.
 export const nodiaPhoneRequest = lazyZodSchema(() => {
   const invitation = z.string().regex(/^iv-[a-f0-9]{32}$/)
-  const address = z.string().trim().max(255)
   return z.discriminatedUnion('action', [
     z.strictObject({ action: z.literal('status') }),
-    z.strictObject({
-      action: z.literal('start'),
-      include: z.enum(['all', 'current']),
-      relay: address.optional(),
-      app: address.optional()
-    }),
+    z.strictObject({ action: z.literal('start') }),
     z.strictObject({ action: z.literal('poll'), invitation }),
     z.strictObject({ action: z.literal('cancel'), invitation }),
     z.strictObject({
       action: z.literal('approve'),
       invitation,
-      verification: z.string().regex(/^\d{6}$/),
-      open: z.boolean()
+      verification: z.string().regex(/^\d{6}$/)
     }),
     z.strictObject({ action: z.literal('revoke'), device: z.string().regex(/^[\w-]{43}$/) })
   ])
@@ -49,8 +42,7 @@ export const nodiaPhoneResults = {
     z.object({
       protocol: z.literal(1),
       enabled: z.boolean(),
-      relay: z.string().optional(),
-      app: z.string().optional()
+      pairing: z.enum(['ready', 'needs_app', 'needs_workspace'])
     })
   ),
   devices: lazyZodSchema(() => z.array(device()).max(64)),
@@ -58,7 +50,6 @@ export const nodiaPhoneResults = {
     z.object({
       invitation: z.string(),
       expiresAt: z.number(),
-      code: z.string().regex(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/),
       // Only drawing commands for whole modules, so nothing else can reach the SVG.
       qr: z.object({
         size: z.number().int().min(21).max(177),
@@ -83,9 +74,11 @@ export type NodiaPhoneDevice = z.infer<ReturnType<typeof device>>
 export type NodiaPhoneStarted = z.infer<(typeof nodiaPhoneResults)['started']>
 export type NodiaPhonePolled = z.infer<(typeof nodiaPhoneResults)['polled']>
 
-type Failed = { ok: false; message?: string }
+// `code` is Nodia's name for what went wrong and `message` its sentence for the person.
+type Failed = { ok: false; code?: string; message?: string }
+type Capabilities = z.infer<(typeof nodiaPhoneResults)['capabilities']>
 export type NodiaPhoneReplies = {
-  status: { ok: true; configured: boolean; devices: NodiaPhoneDevice[] } | Failed
+  status: { ok: true; pairing: Capabilities['pairing']; devices: NodiaPhoneDevice[] } | Failed
   start: ({ ok: true } & NodiaPhoneStarted) | Failed
   poll: ({ ok: true } & NodiaPhonePolled) | Failed
   cancel: { ok: true } | Failed
