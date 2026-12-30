@@ -35,7 +35,7 @@ export function NodiaPhonePairingDialog({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState<Step>({ name: 'waiting', for: 'nodiaPhoneStarting' })
   // The invitation to withdraw if this dialog goes away before a phone was approved.
   const active = useRef<string | undefined>(undefined)
-  const invitation = step.name === 'code' ? step.started.invitation : undefined
+  const { invitation, expiresAt } = step.name === 'code' ? step.started : {}
 
   useEffect(() => {
     let closed = false
@@ -55,7 +55,7 @@ export function NodiaPhonePairingDialog({ onClose }: { onClose: () => void }) {
     }
   }, [])
   useEffect(() => {
-    if (!invitation) {
+    if (!invitation || !expiresAt) {
       return
     }
     let stopped = false
@@ -65,14 +65,19 @@ export function NodiaPhonePairingDialog({ onClose }: { onClose: () => void }) {
       if (stopped) {
         return
       }
-      if (reply.ok && ['expired', 'cancelled', 'failed'].includes(reply.state)) {
+      // Nodia's pairing process can be gone, and then it never reports the expiry itself.
+      const gone = !reply.ok && reply.code === 'invitation'
+      const over = reply.ok && ['expired', 'cancelled', 'failed'].includes(reply.state)
+      if (gone || over || Date.now() >= expiresAt) {
         active.current = undefined
-        setStep({ name: 'failed', message: swapLabsString(t, 'nodiaPhoneEnded') })
+        const message = (gone && reply.message) || swapLabsString(t, 'nodiaPhoneEnded')
+        setStep({ name: 'failed', message })
         return
       }
       if (reply.ok) {
         setStep((current) => (current.name === 'code' ? { ...current, polled: reply } : current))
       }
+      // Any other failed poll is tried again until the invitation expires.
       timer = setTimeout(() => void poll(), pollMs)
     }
     timer = setTimeout(() => void poll(), pollMs)
@@ -80,7 +85,7 @@ export function NodiaPhonePairingDialog({ onClose }: { onClose: () => void }) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [invitation, t])
+  }, [invitation, expiresAt, t])
 
   const approve = async (invitation: string, verification: string) => {
     // Leaving the comparison stops the polling and takes both buttons away.
