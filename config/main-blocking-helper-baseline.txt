@@ -465,6 +465,7 @@
 1 src/main/environment-doctor/environment-doctor-host.ts
 4 src/main/environment-providers/shell-recipe-driver.ts
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
+2 src/main/ephemeral-vm/nodia-fleet.ts # fork, marks a record suspended when Nodia paused the VM by itself; one write, moved out of ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
 2 src/main/ephemeral-vm/recipe-vm-asleep.ts
 3 src/main/ephemeral-vm/recipe-workspace-removal-wiring.ts
@@ -551,6 +552,7 @@
 7 src/main/ipc/ephemeral-vm/ephemeral-vm-runtime-handlers.ts
 4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
+1 src/main/ipc/ephemeral-vm/nodia-ipc.ts # fork, the one Nodia channel passes VM list requests to nodia-fleet.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-history-handlers.ts

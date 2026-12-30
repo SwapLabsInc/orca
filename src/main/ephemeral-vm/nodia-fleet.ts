@@ -44,19 +44,10 @@ function protectedOwner(owner: EphemeralVmRuntimeRecord | undefined) {
   )
 }
 
-// Nodia paused the VM by itself, so its record follows.
-function paused(
-  owner: EphemeralVmRuntimeRecord,
+// A VM that Nodia paused by itself, with the result to store when it also replaced the instance.
+type Paused = {
+  owner: EphemeralVmRuntimeRecord
   recipeResult?: EphemeralVmRuntimeRecord['recipeResult']
-) {
-  updateEphemeralVmRuntimeStatus(app.getPath('userData'), owner.id, {
-    status: 'suspended',
-    ...(recipeResult ? { recipeResult } : {}),
-    lifecycleLastError: null
-  })
-  if (owner.connectionMode === 'ssh') {
-    void disconnectRuntimeOwnedSshTarget(owner.sshTargetId).catch(() => undefined)
-  }
 }
 
 // Retry failed input once, against the same instance even if its workspace has moved.
@@ -66,7 +57,8 @@ function reconcileReplacements(
   machines: ReturnType<typeof nodiaInventory.parse>['machines'],
   previous: Map<string, EphemeralVmRuntimeRecord>,
   current: Map<string, EphemeralVmRuntimeRecord>
-) {
+): Paused[] {
+  const paused: Paused[] = []
   // Reconcile a lost restore reply only against the exact predecessor, never a reused name.
   for (const vm of machines) {
     if (!vm.current || !vm.previousInstance || current.has(vm.id)) {
@@ -85,13 +77,17 @@ function reconcileReplacements(
     ) {
       continue
     }
-    paused(prior, {
-      ...result,
-      userData: { ...result.userData, workspaceId: vm.workspaceId, id: vm.id }
+    paused.push({
+      owner: prior,
+      recipeResult: {
+        ...result,
+        userData: { ...result.userData, workspaceId: vm.workspaceId, id: vm.id }
+      }
     })
     current.delete(vm.previousInstance)
     current.set(vm.id, prior)
   }
+  return paused
 }
 
 async function execute(request: Request): Promise<Reply> {
@@ -150,7 +146,7 @@ async function execute(request: Request): Promise<Reply> {
   }
   // Read again: a VM created while Nodia answered would otherwise look unattached.
   const current = await runtimes()
-  reconcileReplacements(machines, previous, current)
+  const paused = reconcileReplacements(machines, previous, current)
   const rows = machines.map(({ workspaceId: nodiaWorkspaceId, ...vm }) => {
     const owner = current.get(vm.id)
     const orphan =
@@ -163,7 +159,7 @@ async function execute(request: Request): Promise<Reply> {
       owner.updatedAt === previous.get(vm.id)?.updatedAt &&
       owner.id === previous.get(vm.id)?.id
     ) {
-      paused(owner)
+      paused.push({ owner })
     }
     return {
       ...vm,
@@ -176,6 +172,17 @@ async function execute(request: Request): Promise<Reply> {
       name: owner?.workspaceName || vm.name
     }
   })
+  // Their records follow, in the one place that writes the store.
+  for (const { owner, recipeResult } of paused) {
+    updateEphemeralVmRuntimeStatus(app.getPath('userData'), owner.id, {
+      status: 'suspended',
+      ...(recipeResult ? { recipeResult } : {}),
+      lifecycleLastError: null
+    })
+    if (owner.connectionMode === 'ssh') {
+      void disconnectRuntimeOwnedSshTarget(owner.sshTargetId).catch(() => undefined)
+    }
+  }
   // A recovered VM has no attached workspace whose status change would wake the monitor.
   if (
     method === 'fleet.reconnect' &&
