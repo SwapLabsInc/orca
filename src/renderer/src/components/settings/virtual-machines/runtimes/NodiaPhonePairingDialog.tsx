@@ -76,6 +76,10 @@ export function NodiaPhonePairingDialog({
       const gone = !reply.ok && reply.code === 'invitation'
       const over = reply.ok && ['expired', 'cancelled', 'failed'].includes(reply.state)
       if (gone || over || Date.now() >= expiresAt) {
+        // Past the expiry Nodia may still hold it open: its timer stands still while this computer sleeps.
+        if (!gone && !over) {
+          cancel(invitation)
+        }
         active.current = undefined
         const message = (gone && reply.message) || swapLabsString(t, 'nodiaPhoneEnded')
         setStep({ name: 'failed', message })
