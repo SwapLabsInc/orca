@@ -13,6 +13,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     repoId: string
     result?: NodiaResult
     access?: NodiaAccess
+    awayMs?: number
     pending?: NodiaRequest['action']
     loginError?: Extract<NodiaResult, { error: string }>
     open: boolean
@@ -69,12 +70,15 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
       }
       if ('status' in result && result.status.launch) {
         const provider = result.status.launch.accessScope
-        const preferences =
-          provider && window.api.ephemeralVm.nodiaWorkspace
-            ? await window.api.ephemeralVm
+        const api = window.api.ephemeralVm
+        const [preferences, power] = await Promise.all([
+          provider && api.nodiaWorkspace
+            ? api
                 .nodiaWorkspace({ method: 'credentials.preferences', repoId, provider })
                 .catch(() => null)
-            : null
+            : null,
+          api.nodiaWorkspace?.({ method: 'power.get' }).catch(() => null)
+        ])
         if (current !== generation.current) {
           return
         }
@@ -82,7 +86,8 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
           repoId,
           result,
           open: false,
-          access: preferences?.ok ? preferences.access : undefined
+          access: preferences?.ok ? preferences.access : undefined,
+          awayMs: power?.ok ? power.power?.awayMs : undefined
         })
         return
       }
@@ -113,6 +118,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   return {
     plan,
     access: active?.access,
+    awayMs: active?.awayMs,
     setShare: (share: boolean) => {
       setState((previous) =>
         previous?.access &&

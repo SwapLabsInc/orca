@@ -1,4 +1,5 @@
 import {
+  nodiaPower,
   nodiaWorkspaceRequest,
   type NodiaWorkspaceReply
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-workspace'
@@ -7,6 +8,7 @@ import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-v
 import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import type { Store } from '../persistence/loading-store/store'
 import { connectLogin, preferences } from './nodia-access'
+import { callNodia } from './nodia-client'
 
 // Installing a login must not queue behind or block other VMs' activity reports.
 export async function runNodiaWorkspace(
@@ -21,6 +23,13 @@ export async function runNodiaWorkspace(
   try {
     if (command.method === 'credentials.preferences') {
       return { ok: true, ...(await preferences(store, command.repoId, command.provider)) }
+    }
+    if (command.method === 'power.get' || command.method === 'power.set') {
+      // An older Nodia answers with an error, and then there is no setting to show.
+      const reply = await callNodia(command, 60_000)
+      return reply.ok
+        ? { ok: true, power: nodiaPower.parse(reply.result) }
+        : { ok: false, message: reply.error.remediation }
     }
     const current = async () =>
       (await listEphemeralVmRuntimesAsync(app.getPath('userData'))).some(

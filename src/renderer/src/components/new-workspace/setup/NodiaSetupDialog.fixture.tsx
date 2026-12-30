@@ -38,6 +38,7 @@ function setup(over: Partial<Setup>): Setup {
   return {
     plan: undefined,
     access: undefined,
+    awayMs: undefined,
     setShare: none,
     needsConsent: false,
     approved: false,
@@ -98,6 +99,7 @@ const summary = (width: number) =>
             plan,
             result: { status: status('ready', plan) },
             access: { share: true, revision },
+            awayMs: 4 * 3_600_000,
             ready: true,
             open: false
           })}

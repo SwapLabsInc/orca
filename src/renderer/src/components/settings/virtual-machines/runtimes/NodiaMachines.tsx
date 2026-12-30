@@ -7,6 +7,7 @@ import type {
   NodiaPolicy
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
 import { agentNames, ReconnectLogin } from './NodiaWorkspace'
+import { AwaySetting } from '@/components/new-workspace/setup/NodiaAway'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
@@ -165,6 +166,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
           {message || swapLabsString(t, 'luxorVmsFailed')}
         </p>
       )}
+      <AwaySetting />
       {rows.searchable && <HostListSearchField value={rows.query} onChange={rows.setQuery} />}
       <SettingsGroupScrollRows rowCount={rows.shown.length} label={title}>
         {rows.shown.map(({ machine }) => (

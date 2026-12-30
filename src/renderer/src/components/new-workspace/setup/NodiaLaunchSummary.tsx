@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import type { useNodiaSetup } from './use-nodia-setup'
+import { awayTime } from './NodiaAway'
 import {
   Select,
   SelectContent,
@@ -65,6 +66,8 @@ export function LaunchSummary({ setup }: SetupProps) {
     <div className="w-full space-y-1 text-xs text-muted-foreground">
       <p>
         {swapLabsString(t, 'luxorLaunchInfo')}{' '}
+        {setup.awayMs &&
+          `${swapLabsString(t, 'luxorLaunchAway', { time: awayTime(locale, setup.awayMs) })} `}
         {plan.image.kind === 'prebuilt' && swapLabsString(t, 'luxorPrebuilt')}
       </p>
       {plan.network !== 'observed' && (
