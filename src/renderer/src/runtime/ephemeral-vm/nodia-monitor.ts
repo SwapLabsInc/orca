@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
+import { useAppStore } from '@/store'
 import { reportNodiaWork, trackNodiaActivity } from './nodia-activity'
 
 function warn(vm: NodiaMachine, remaining: number) {
@@ -51,8 +52,13 @@ function warn(vm: NodiaMachine, remaining: number) {
   )
 }
 
-export function startNodiaMonitor() {
+/** Keeps Nodia informed of the VMs that agents work in, and warns before one pauses. */
+export function startNodiaMonitor(): () => void {
   const api = window.api.ephemeralVm
+  // Older hosts and the web client have no Nodia to keep informed.
+  if (typeof api?.nodia !== 'function') {
+    return () => {}
+  }
   let active = new Set<string>()
   let stopTracking: (() => void) | undefined
   let stopped = false
@@ -152,14 +158,22 @@ export function startNodiaMonitor() {
       }
     }
   }
-  void tick()
-  const stop = () => {
+  // Work is counted from the store, so each look waits until the store has the changed runtimes.
+  const look = () =>
+    void useAppStore
+      .getState()
+      .refreshEphemeralVmRuntimes()
+      .catch(() => {})
+      .then(tick)
+  const unsubscribe = api.onRuntimesChanged?.(look)
+  look()
+  return () => {
     stopped = true
+    unsubscribe?.()
     clearTimeout(timer)
     stopTracking?.()
     for (const id of warnings.keys()) {
       toast.dismiss(`nodia-warning-${id}`)
     }
   }
-  return { tick, stop }
 }
