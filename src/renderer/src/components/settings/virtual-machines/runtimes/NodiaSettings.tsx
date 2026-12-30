@@ -43,7 +43,29 @@ export function useNodiaSettings() {
   return { listed, setListed }
 }
 
-export function NodiaSettingRow({
+/** Nodia's settings, under whatever it says is wrong with them. */
+export function NodiaSettingRows({
+  listed,
+  onListed
+}: {
+  listed?: Listed
+  onListed: (listed: Listed) => void
+}) {
+  return (
+    <>
+      {listed?.problem && (
+        <p role="alert" className="py-3 text-xs text-destructive">
+          {listed.problem}
+        </p>
+      )}
+      {listed?.settings.map((setting) => (
+        <NodiaSettingRow key={setting.id} setting={setting} onListed={onListed} />
+      ))}
+    </>
+  )
+}
+
+function NodiaSettingRow({
   setting,
   onListed
 }: {
@@ -52,6 +74,8 @@ export function NodiaSettingRow({
 }) {
   const t = useTranslate()
   const id = useId()
+  // The paragraphs say what saving a value accepts, so the control is described by them.
+  const detail = `${id}-detail`
   // The value being saved. Disabling the control meanwhile would drop keyboard focus.
   const [saving, setSaving] = useState<string>()
   const wanted = useRef<string | undefined>(undefined)
@@ -102,6 +126,7 @@ export function NodiaSettingRow({
     <SettingsRow
       label={setting.label}
       htmlFor={id}
+      descriptionId={detail}
       description={setting.detail.map((paragraph) => (
         <span key={paragraph} className="block">
           {paragraph}
@@ -118,14 +143,16 @@ export function NodiaSettingRow({
         toggle ? (
           <Switch
             id={id}
+            aria-describedby={detail}
             checked={value === 'on'}
             pending={saving === undefined ? undefined : 'saving'}
             onCheckedChange={(checked) => void save(checked ? 'on' : 'off')}
           />
         ) : (
           <Select value={value} onValueChange={(next) => void save(next)}>
-            <SelectTrigger id={id} size="sm">
-              <SelectValue>
+            <SelectTrigger id={id} size="sm" aria-describedby={detail}>
+              {/* A damaged file leaves nothing chosen. Choosing repairs it. */}
+              <SelectValue placeholder={swapLabsString(t, 'luxorChoose')}>
                 {setting.choices.find((choice) => choice.value === value)?.label ?? value}
               </SelectValue>
             </SelectTrigger>

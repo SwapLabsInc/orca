@@ -147,7 +147,7 @@ async function execute(request: Request): Promise<Reply> {
   // Read again: a VM created while Nodia answered would otherwise look unattached.
   const current = await runtimes()
   const paused = reconcileReplacements(machines, previous, current)
-  const rows = machines.map(({ workspaceId: nodiaWorkspaceId, ...vm }) => {
+  const rows = machines.map(({ workspaceId: nodiaWorkspaceId, label, ...vm }) => {
     const owner = current.get(vm.id)
     const orphan =
       !protectedOwner(owner) &&
@@ -169,7 +169,7 @@ async function execute(request: Request): Promise<Reply> {
       orphan,
       // A workspace's own VM is reached through the workspace.
       sshCommand: orphan ? vm.sshCommand : undefined,
-      name: owner?.workspaceName || vm.name
+      name: owner?.workspaceName || label || vm.name
     }
   })
   // Their records follow, in the one place that writes the store.

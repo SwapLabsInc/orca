@@ -8,7 +8,7 @@ import type {
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { agentNames, ReconnectLogin } from './NodiaWorkspace'
 import { NodiaPhoneAccess } from './NodiaPhoneAccess'
-import { NodiaSettingRow, useNodiaSettings } from './NodiaSettings'
+import { NodiaSettingRows, useNodiaSettings } from './NodiaSettings'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
@@ -63,7 +63,6 @@ function NodiaMachines() {
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<NodiaMachine>()
   const [login, setLogin] = useState<{ machine: NodiaMachine; agent: NodiaAgent }>()
-  const [asOf, setAsOf] = useState(0)
   const { listed, setListed } = useNodiaSettings()
   const run = useLatestHandler(async (request: Request) => {
     const api = window.api.ephemeralVm
@@ -89,7 +88,6 @@ function NodiaMachines() {
         setRefreshMs(result.nextTickMs)
       }
       if (!result.error || result.machines.length) {
-        setAsOf(Date.now())
         setMachines(result.machines)
       }
     }
@@ -166,21 +164,13 @@ function NodiaMachines() {
           {message || swapLabsString(t, 'luxorVmsFailed')}
         </p>
       )}
-      {listed?.problem && (
-        <p role="alert" className="py-3 text-xs text-destructive">
-          {listed.problem}
-        </p>
-      )}
-      {listed?.settings.map((setting) => (
-        <NodiaSettingRow key={setting.id} setting={setting} onListed={setListed} />
-      ))}
+      <NodiaSettingRows listed={listed} onListed={setListed} />
       {rows.searchable && <HostListSearchField value={rows.query} onChange={rows.setQuery} />}
       <SettingsGroupScrollRows rowCount={rows.shown.length} label={title}>
         {rows.shown.map(({ machine }) => (
           <MachineRow
             key={machine.id}
             machine={machine}
-            asOf={asOf}
             disabled={busy || failed}
             run={run}
             destroy={() => setConfirm(machine)}
@@ -231,14 +221,12 @@ function NodiaMachines() {
 
 export function MachineRow({
   machine,
-  asOf,
   disabled,
   run,
   destroy,
   reconnectLogin
 }: {
   machine: NodiaMachine
-  asOf: number
   disabled: boolean
   run: Run
   destroy: () => void
@@ -247,7 +235,7 @@ export function MachineRow({
   const t = useTranslate()
   const locale = useIntlLocale()
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' })
-  const { id, state, orphan, sshCommand, totalUsd, limitAt, deadline } = machine
+  const { id, state, orphan, sshCommand, totalUsd, limitAt } = machine
   const running = state === 'RUNNING'
   const extend = running && machine.canExtend && limitAt != null
   const logins = running && machine.current && !orphan ? reconnectLogin : undefined
@@ -260,13 +248,6 @@ export function MachineRow({
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="truncate text-sm font-medium">{machine.name}</span>
           <span className="text-xs text-muted-foreground">{machine.stateLabel}</span>
-          {running && deadline != null && (
-            <span className="text-xs">
-              {swapLabsString(t, 'luxorPausesIn', {
-                minutes: Math.max(0, Math.ceil((deadline - asOf) / 60000))
-              })}
-            </span>
-          )}
           {orphan && <Badge variant="compactOutline">{swapLabsString(t, 'luxorUnattached')}</Badge>}
         </div>
         {machine.cpu > 0 && (

@@ -20,7 +20,7 @@ const runningVm: NodiaMachine = {
   current: true,
   orphan: false,
   state: 'RUNNING',
-  stateLabel: 'Running',
+  stateLabel: 'Running, pauses in 12 min',
   cpu: 4,
   memoryGb: 8,
   diskGb: 80,
@@ -71,7 +71,6 @@ function row(width: number, machine: NodiaMachine, openMenu = false) {
           <SettingsGroupScrollRows rowCount={1} label="Luxor VMs">
             <MachineRow
               machine={machine}
-              asOf={now}
               disabled={false}
               run={none}
               destroy={none}

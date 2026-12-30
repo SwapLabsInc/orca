@@ -69,6 +69,8 @@ export const nodiaInventory = lazyZodSchema(() =>
       z.object({
         id: z.string(),
         name: z.string(),
+        // What a person called the workspace, when whoever made it said so.
+        label: z.string().optional(),
         workspaceId: z.string(),
         current: z.boolean().optional(),
         previousInstance: z.string().optional(),
