@@ -28,7 +28,8 @@ const direct: Record<keyof typeof nodiaResults, number> = {
   'settings.set': minute,
   'access.capabilities': 15_000,
   'access.devices.list': 15_000,
-  'access.pair.start': minute,
+  // The first time it installs its part in a VM and waits for that VM's public address.
+  'access.pair.start': 6 * minute,
   'access.pair.status': 15_000,
   'access.pair.cancel': 15_000,
   'access.pair.approve': 5 * minute,

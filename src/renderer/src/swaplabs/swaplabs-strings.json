@@ -111,7 +111,7 @@
     "nodiaPhoneRevokeDone": "Revoked everywhere.",
     "nodiaPhoneRevokeFailed": "Not revoked. This phone still has access. Try again.",
     "nodiaPhoneSessions": "To continue the same session on both, start it with nodia agent. Terminals opened in Orca panes are not carried over.",
-    "nodiaPhoneStarting": "Preparing the code…",
+    "nodiaPhoneStarting": "Preparing the code. The first time, this can take a few minutes…",
     "nodiaPhonePairing": "Pairing…",
     "nodiaPhoneScanDetailShort": "Scan this with your phone's camera. If Nodia is already on your Home Screen, open it and scan there instead.",
     "nodiaPhoneQrLabel": "Pairing code for your phone",
