@@ -53,7 +53,7 @@ function setup(over: Partial<Setup>): Setup {
     sizes,
     size: 'medium',
     setSize: none,
-    launch: () => undefined,
+    launch: undefined,
     visible: true,
     open: true,
     blocked: false,

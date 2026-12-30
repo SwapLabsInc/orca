@@ -54,7 +54,7 @@ export function buildEphemeralVmRecipeRequest(
   recipeId: string | null,
   recipes: readonly OrcaVmRecipe[],
   workspaceTarget: WorkspaceCreationTargetResolution,
-  nodia?: () => NodiaLaunch | undefined
+  nodia?: NodiaLaunch
 ): WorktreeCreationRequest['ephemeralVmRecipe'] {
   if (!recipeId || workspaceTarget.status !== 'ready') {
     return undefined
@@ -64,7 +64,7 @@ export function buildEphemeralVmRecipeRequest(
     sourceRepoId,
     recipeId,
     projectId: workspaceTarget.target.projectId,
-    nodia: nodia?.(),
+    nodia,
     ...(checkoutMode ? { checkoutMode } : {})
   }
 }
@@ -125,7 +125,7 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
-  nodia?: () => NodiaLaunch | undefined
+  nodia?: NodiaLaunch
   /** Images sent with the typed prompt, for a launch that opens a chat. */
   promptImages?: WorktreeCreationRequest['promptImages']
   onLegacyPreparationFailure?: (error: unknown) => void

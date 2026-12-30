@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   NodiaAccess,
   NodiaFailure,
@@ -13,12 +13,13 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 type Method = 'setup.status' | 'setup.updateRelay' | 'auth.login' | 'auth.logout'
 export type NodiaSetupRequest = { method: Method; [field: string]: unknown }
 const noAnswer: NodiaFailure = { ok: false, error: { code: 'failed' } }
-// The size last chosen for a project, so that a restored draft comes back with it.
-const chosenSizes = new Map<string, string>()
+// What a person chose in a draft. A page that is not shown is unmounted, and comes back with this.
+const drafts = new Map<string, { size?: string; access?: NodiaAccess }>()
 
 export function useNodiaSetup(
   target: false | { repoId: string | null; selectedEphemeralVmRecipeId?: string | null },
-  isInFront?: () => boolean
+  isInFront?: () => boolean,
+  draft?: { draftScopeKey: string }
 ) {
   // Older hosts and the web client have no Nodia to ask.
   const repoId =
@@ -27,6 +28,7 @@ export function useNodiaSetup(
     typeof window.api.ephemeralVm?.nodia === 'function'
       ? target.repoId
       : null
+  const draftKey = draft && repoId ? `${draft.draftScopeKey} ${repoId}` : undefined
   const [sizeChoice, setSizeChoice] = useState<{ repoId: string | null; size: string }>()
   const [state, setState] = useState<{
     repoId: string
@@ -35,6 +37,8 @@ export function useNodiaSetup(
     pending?: Method
     loginError?: NodiaFailure['error']
     open: boolean
+    /** The person closed the dialog, so only they open it again. */
+    dismissed?: boolean
   } | null>(null)
   const [consent, setConsent] = useState<string>()
   const generation = useRef(0)
@@ -63,12 +67,16 @@ export function useNodiaSetup(
       if (method === 'auth.login') {
         loginId.current = request.id
       }
-      setState((previous) => ({
-        repoId,
-        open: previous?.repoId === repoId && previous.open,
-        pending: method,
-        result: previous?.repoId === repoId ? previous.result : undefined
-      }))
+      setState((previous) => {
+        const same = previous?.repoId === repoId ? previous : undefined
+        return {
+          ...same,
+          repoId,
+          open: Boolean(same?.open),
+          pending: method,
+          loginError: undefined
+        }
+      })
       const result = await window.api.ephemeralVm.nodia(request).catch(() => noAnswer)
       if (current !== generation.current) {
         return
@@ -91,18 +99,26 @@ export function useNodiaSetup(
         if (current !== generation.current) {
           return
         }
-        setState({
-          repoId,
-          result,
-          open: false,
-          access: preferences?.ok ? preferences.result.access : undefined
+        const access = preferences?.ok ? preferences.result.access : undefined
+        setState((previous) => {
+          const chosen =
+            (previous?.repoId === repoId ? previous.access : undefined) ??
+            (draftKey ? drafts.get(draftKey)?.access : undefined)
+          // What the person ticked stands for as long as it is about the same accounts.
+          const kept = access && chosen?.revision === access.revision ? chosen : access
+          return { repoId, result, open: false, access: kept }
         })
         return
       }
       const show = (method === 'setup.status' || method === 'setup.updateRelay') && front()
-      setState((previous) => ({ repoId, result, open: show || Boolean(previous?.open) }))
+      setState((previous) => {
+        const same = previous?.repoId === repoId ? previous : undefined
+        const { open, dismissed } = same ?? {}
+        // Once the person has closed the dialog, only they open it again.
+        return { repoId, result, dismissed, open: Boolean(open) || (show && !dismissed) }
+      })
     },
-    [repoId, front]
+    [repoId, draftKey, front]
   )
 
   const active = repoId && state?.repoId === repoId ? state : null
@@ -138,20 +154,35 @@ export function useNodiaSetup(
   const approved = Boolean(plan && consent === `${repoId}:${plan.approval}`)
   const catalog = status?.capabilities
   const sizes = catalog?.sizes.filter((item) => !plan || plan.available.includes(item.id))
-  const choice = sizeChoice?.repoId === repoId ? sizeChoice.size : chosenSizes.get(repoId ?? '')
+  const choice =
+    sizeChoice?.repoId === repoId ? sizeChoice.size : draftKey && drafts.get(draftKey)?.size
   const size =
     sizes?.find((item) => item.id === choice)?.id ??
     sizes?.find((item) => item.id === catalog?.defaultSize)?.id ??
     sizes?.[0]?.id
+  const access = active?.access
+  const approval = plan?.approval
+  const awayMs = plan?.awayMs
+  /** What Create sends along. The approval covers the running time the person was shown. */
+  const launch = useMemo(
+    (): NodiaLaunch | undefined =>
+      repoId && size ? { size, approval, awayMs, access } : undefined,
+    [repoId, size, approval, awayMs, access]
+  )
   return {
     plan,
-    access: active?.access,
+    access,
     setShare: (share: boolean) => {
+      if (!access) {
+        return
+      }
+      const chosen = { ...access, share }
+      if (draftKey) {
+        drafts.set(draftKey, { ...drafts.get(draftKey), access: chosen })
+      }
       setState((previous) =>
-        previous?.access &&
-        previous.repoId === repoId &&
-        previous.access.revision === active?.access?.revision
-          ? { ...previous, access: { ...previous.access, share } }
+        previous?.repoId === repoId && previous.access?.revision === access.revision
+          ? { ...previous, access: chosen }
           : previous
       )
     },
@@ -162,15 +193,12 @@ export function useNodiaSetup(
     sizes,
     size,
     setSize: (value: string) => {
-      chosenSizes.set(repoId ?? '', value)
+      if (draftKey) {
+        drafts.set(draftKey, { ...drafts.get(draftKey), size: value })
+      }
       setSizeChoice({ repoId, size: value })
     },
-    /** What Create sends along. The approval covers the running time the person was shown. */
-    launch: useLatestHandler((): NodiaLaunch | undefined =>
-      repoId && size
-        ? { size, approval: plan?.approval, awayMs: plan?.awayMs, access: active?.access }
-        : undefined
-    ),
+    launch,
     visible: Boolean(repoId),
     open: active?.open ?? false,
     blocked:
@@ -189,7 +217,9 @@ export function useNodiaSetup(
       if (!open) {
         cancelLogin()
       }
-      setState((previous) => (previous ? { ...previous, open } : previous))
+      setState((previous) =>
+        previous ? { ...previous, open, dismissed: previous.dismissed || !open } : previous
+      )
     },
     run
   }

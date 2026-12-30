@@ -184,7 +184,7 @@ function useComposerLaunch(
   })
   const [folder, setFolder] = useState<Record<string, unknown> | null>(null)
   const addingProject = addProject.addProjectOpen || folder !== null
-  const nodia = useNodiaSetup(!startsThread && !noProject.selected && cardProps, isInFront)
+  const nodia = useNodiaSetup(!startsThread && !noProject.selected && cardProps, isInFront, taskBox)
   const createDisabled =
     nodia.blocked ||
     (startsThread ? page.startDisabled : formDisabled) ||
