@@ -82,6 +82,10 @@ export async function connectLogin(
   if (!(await current()) || selected(store)[agent] !== id) {
     throw new Error('Selection changed')
   }
+  // Nothing to share: this agent has no login on this computer.
+  if (!login) {
+    return false
+  }
   const reply = await callNodia(
     { method: 'credentials.install', target, expected, login, acceptCredentialAccess: true },
     60_000
@@ -95,6 +99,7 @@ export async function connectLogin(
   ) {
     throw new Error('Could not verify login')
   }
+  return true
 }
 
 export async function provisionLogins(
@@ -127,6 +132,7 @@ export async function provisionLogins(
   const failed: string[] = []
   for (const agent of access.share ? (['claude', 'codex'] as const) : []) {
     try {
+      // An agent that was never signed in is skipped without a warning.
       await connectLogin(store, { workspaceId }, id, agent, async () => {
         const latest = await scope(store, repoId, accessScope)
         return !signal?.aborted && latest.revision === grant.revision

@@ -34,7 +34,9 @@ export async function runNodiaWorkspace(
       return { ok: false, message: 'Refresh the running VM list and try again.' }
     }
     try {
-      await connectLogin(store, command.target, command.expected, command.agent, current)
+      if (!(await connectLogin(store, command.target, command.expected, command.agent, current))) {
+        return { ok: false, message: 'Sign in to the selected account in Orca, then reconnect.' }
+      }
       return { ok: true }
     } catch {
       return {

@@ -58,7 +58,10 @@ async function claudeLogin(id: string | null) {
   }
   const route = await router.prepareLaunch()
   const account = id ? router.savedAccount(id) : null
-  if (id && (!account || account.signedOutAt || account.managedAuthRuntime === 'wsl')) {
+  if (account?.signedOutAt) {
+    return null
+  }
+  if (id && (!account || account.managedAuthRuntime === 'wsl')) {
     return unavailable()
   }
   if (
@@ -72,10 +75,10 @@ async function claudeLogin(id: string | null) {
     router.userHome
   )
   const login = await readClaudeFolderLoginAsync(state)
-  if (
-    !login ||
-    (account && !isClaudeFolderLoginForAccount(router.savedAccounts(), account, login))
-  ) {
+  if (!login) {
+    return null
+  }
+  if (account && !isClaudeFolderLoginForAccount(router.savedAccounts(), account, login)) {
     return unavailable()
   }
   const options = resolveClaudeOAuthCredentialReadOptions(route)
@@ -108,7 +111,10 @@ async function claudeLogin(id: string | null) {
 
 async function codexLogin(store: Store, id: string | null) {
   const account = id ? store.getSettings().codexManagedAccounts.find((a) => a.id === id) : undefined
-  if (id && (!account || account.signedOutAt || account.managedHomeRuntime === 'wsl')) {
+  if (account?.signedOutAt) {
+    return null
+  }
+  if (id && (!account || account.managedHomeRuntime === 'wsl')) {
     return unavailable()
   }
   const home = account
@@ -117,9 +123,15 @@ async function codexLogin(store: Store, id: string | null) {
   if (!home) {
     return unavailable()
   }
-  const raw = await readFile(join(home, 'auth.json'), 'utf8')
-  if (!hasStoredCodexSubscription(raw)) {
-    return unavailable()
+  const raw = await readFile(join(home, 'auth.json'), 'utf8').catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  })
+  // An API key is not a login that can be shared.
+  if (raw === null || !hasStoredCodexSubscription(raw)) {
+    return null
   }
   const identity = account ? readMatchedNamedCodexLogin(raw, account) : readCodexAuthIdentity(raw)
   if (!identity?.email || !identity.providerAccountId) {
@@ -142,6 +154,7 @@ async function codexLogin(store: Store, id: string | null) {
 }
 
 // Only these short-lived fields cross the Nodia stdin boundary. Never copy the complete login store.
+// Null when this computer has no such login. A login that exists and cannot be used throws.
 export function selectedLogin(store: Store, agent: NodiaAgent, id: string | null) {
   return agent === 'claude' ? claudeLogin(id) : codexLogin(store, id)
 }
