@@ -7,10 +7,10 @@ import type {
   NodiaWorkspaceReply,
   NodiaWorkspaceRequest
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-workspace'
-import { AwaySetting } from '@/components/new-workspace/setup/NodiaAway'
 import { PortalContainerContext } from '@/components/ui/portal-container-context'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { AwaySetting } from './NodiaAway'
 import { NodiaPhonePanel } from './NodiaPhoneAccess'
 import { NodiaPhonePairingDialog } from './NodiaPhonePairingDialog'
 

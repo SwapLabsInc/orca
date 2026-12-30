@@ -7,19 +7,10 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { SettingsRow } from '@/components/settings/form-controls/SettingsFormControls'
+import { awayTime } from '@/components/new-workspace/setup/NodiaLaunchSummary'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
-
-const hour = 3_600_000
-
-/** "15 minutes" or "4 hours", in the person's language. */
-export function awayTime(locale: string, ms: number): string {
-  const unit = ms % hour ? 'minute' : 'hour'
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(
-    ms / (unit === 'hour' ? hour : 60_000)
-  )
-}
+import { SettingsRow } from '../../form-controls/SettingsFormControls'
 
 export function AwaySetting() {
   const t = useTranslate()

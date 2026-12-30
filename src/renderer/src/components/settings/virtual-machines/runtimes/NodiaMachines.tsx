@@ -7,7 +7,7 @@ import type {
   NodiaPolicy
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
 import { agentNames, ReconnectLogin } from './NodiaWorkspace'
-import { AwaySetting } from '@/components/new-workspace/setup/NodiaAway'
+import { AwaySetting } from './NodiaAway'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
