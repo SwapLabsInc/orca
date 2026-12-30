@@ -45,7 +45,7 @@ export async function checkGitRelay(
     }
   }
   if (!report) {
-    return failure('Could not verify the Git relay.', 'Check the Nodia installation and retry.')
+    return failure('Could not verify the Git relay.', 'Check the Luxor setup and retry.')
   }
   if (report.fetch === 'changed') {
     return failure(
@@ -56,7 +56,7 @@ export async function checkGitRelay(
   if (report.fetch === 'failed') {
     return failure(
       'The Git relay could not fetch from origin.',
-      'Check the AgentBox connection and repository access on the host.'
+      'Check the Luxor connection and repository access on the host.'
     )
   }
   const fetch = check('git', 'git.fetch', 'pass', 'Origin is reachable through the Git relay.')
