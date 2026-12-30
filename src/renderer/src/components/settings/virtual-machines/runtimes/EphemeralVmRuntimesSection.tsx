@@ -43,9 +43,12 @@ function hasCleanupStopped(runtime: EphemeralVmRuntimeRecord): boolean {
 export function getVisibleEphemeralVmRuntimes(
   runtimes: readonly EphemeralVmRuntimeRecord[]
 ): EphemeralVmRuntimeRecord[] {
-  // Luxor VMs have their own list. Only their cleanup retry and copy-command controls live here.
+  // Luxor VMs have their own list. A failed create and a cleanup keep their only controls here.
   const listed = (vm: EphemeralVmRuntimeRecord): boolean =>
-    !isNodiaRecipeId(vm.recipeId) || isCleanupRunning(vm) || hasCleanupFailed(vm)
+    !isNodiaRecipeId(vm.recipeId) ||
+    vm.status === 'failed' ||
+    isCleanupRunning(vm) ||
+    hasCleanupFailed(vm)
   return runtimes
     .filter((runtime) => runtime.status !== 'cleaned' || runtime.sshTargetId !== undefined)
     .filter(listed)
