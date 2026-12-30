@@ -53,6 +53,8 @@ export const nodiaStatus = lazyZodSchema(() =>
       })
       .optional(),
     nextAction: z.string(),
+    // Nodia's sentence for a retry. Older builds send none.
+    remediation: z.string().optional(),
     canLogout: z.boolean(),
     disconnectRequired: z.boolean(),
     capabilities: z

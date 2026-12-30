@@ -113,7 +113,9 @@ export function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
             ) : (
               (failure || status) && (
                 <p role="alert" className="text-sm text-destructive">
-                  {failure ? failureText(t, failure) : swapLabsString(t, 'luxorNotReady')}
+                  {failure
+                    ? failureText(t, failure)
+                    : (status?.remediation ?? swapLabsString(t, 'luxorNotReady'))}
                 </p>
               )
             )}

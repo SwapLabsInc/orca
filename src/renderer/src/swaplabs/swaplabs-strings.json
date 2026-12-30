@@ -31,7 +31,7 @@
     "luxorPlatform": "Luxor requires macOS or Linux.",
     "luxorBusy": "Setup is running in another window. Check again when it finishes.",
     "luxorNoAnswer": "Luxor setup did not answer. Check that Node 24 is on your PATH, then check again.",
-    "luxorNotReady": "Luxor is not ready on this computer. Check your Luxor account and connection, then check again.",
+    "luxorNotReady": "Luxor is not ready on this computer. Check again.",
     "luxorCheckAgain": "Check again",
     "luxorCheckingSetup": "Checking setup…",
     "luxorDone": "Done",
