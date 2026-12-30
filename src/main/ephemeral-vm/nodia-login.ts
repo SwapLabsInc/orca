@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { NodiaAgent } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
+import type { NodiaAgent } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import type { Store } from '../persistence/loading-store/store'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isClaudeFolderLoginForAccount } from '../claude-accounts/selection/observed-claude-managed-login'
@@ -9,6 +9,9 @@ import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
 } from '../claude-accounts/sign-in/claude-account-folder'
+import { readClaudeStateObjectAsync } from '../claude-accounts/sign-in/claude-state-login'
+import { resolveStoredAuthMode } from '../codex-accounts/credentials/codex-account-identity'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   readClaudeOAuthCredentials,
   resolveClaudeOAuthCredentialReadOptions
@@ -26,6 +29,28 @@ import {
 
 function unavailable(): never {
   throw new Error('Sign in to the selected Orca account before sharing it.')
+}
+
+// A half-written or unreadable file may hide a login, so only these prove there is none.
+async function holdsNoClaudeLogin(stateFile: string) {
+  const state = await readClaudeStateObjectAsync(stateFile)
+  return (
+    state.kind === 'absent' ||
+    (state.kind === 'parsed' && state.value !== null && state.value.oauthAccount == null)
+  )
+}
+
+function holdsNoCodexLogin(raw: string) {
+  try {
+    const auth: unknown = JSON.parse(raw)
+    // An API key is not a login that can be shared.
+    return (
+      isPlainRecord(auth) &&
+      (Object.keys(auth).length === 0 || resolveStoredAuthMode(auth) === 'apikey')
+    )
+  } catch {
+    return false
+  }
 }
 
 export async function defaultLoginIdentities(ids: Record<NodiaAgent, string | null>) {
@@ -72,10 +97,10 @@ async function claudeLogin(id: string | null) {
     router.userHome
   )
   const login = await readClaudeFolderLoginAsync(state)
-  if (
-    !login ||
-    (account && !isClaudeFolderLoginForAccount(router.savedAccounts(), account, login))
-  ) {
+  if (!login) {
+    return !id && (await holdsNoClaudeLogin(state)) ? null : unavailable()
+  }
+  if (account && !isClaudeFolderLoginForAccount(router.savedAccounts(), account, login)) {
     return unavailable()
   }
   const options = resolveClaudeOAuthCredentialReadOptions(route, () => router.userConfigDir())
@@ -117,9 +142,14 @@ async function codexLogin(store: Store, id: string | null) {
   if (!home) {
     return unavailable()
   }
-  const raw = await readFile(join(home, 'auth.json'), 'utf8')
-  if (!hasStoredCodexSubscription(raw)) {
-    return unavailable()
+  const raw = await readFile(join(home, 'auth.json'), 'utf8').catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  })
+  if (raw === null || !hasStoredCodexSubscription(raw)) {
+    return !id && (raw === null || holdsNoCodexLogin(raw)) ? null : unavailable()
   }
   const identity = account ? readMatchedNamedCodexLogin(raw, account) : readCodexAuthIdentity(raw)
   if (!identity?.email || !identity.providerAccountId) {
@@ -142,6 +172,8 @@ async function codexLogin(store: Store, id: string | null) {
 }
 
 // Only these short-lived fields cross the Nodia stdin boundary. Never copy the complete login store.
+// Null only when no account is selected in Orca and this computer holds no such login.
+// Anything else that cannot be shared throws, so that the person is told.
 export function selectedLogin(store: Store, agent: NodiaAgent, id: string | null) {
   return agent === 'claude' ? claudeLogin(id) : codexLogin(store, id)
 }

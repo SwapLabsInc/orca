@@ -2,13 +2,3 @@ scripts:
   setup: |
     node config/scripts/development/setup/run-internal-dev-setup.mjs
     pnpm install
-
-# Optional local build from a trusted checkout with its dependencies ready.
-# Run pnpm build:nodia <path-to-nodia> in the primary checkout before selecting it.
-environmentRecipes:
-  - id: nodia-tenki
-    name: Tenki via Nodia
-    create: ./config/scripts/development/setup/nodia-recipe.mjs
-    suspend: ./config/scripts/development/setup/nodia-recipe.mjs
-    resume: ./config/scripts/development/setup/nodia-recipe.mjs
-    destroy: ./config/scripts/development/setup/nodia-recipe.mjs

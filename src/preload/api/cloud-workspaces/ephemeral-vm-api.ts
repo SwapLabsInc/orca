@@ -1,17 +1,4 @@
-import type {
-  NodiaFleetRequest,
-  NodiaFleetResult
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
-import type {
-  NodiaWorkspaceRequest,
-  NodiaWorkspaceReply
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-workspace'
-import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
-import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
-import type {
-  NodiaRequest,
-  NodiaResult
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
+import type { NodiaApi, NodiaLaunch } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
@@ -27,12 +14,8 @@ import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemera
 import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 export type EphemeralVmApi = {
-  nodiaWorkspace: (request: NodiaWorkspaceRequest) => Promise<NodiaWorkspaceReply>
-  nodiaFleet: (request: NodiaFleetRequest) => Promise<NodiaFleetResult>
-  nodiaSetup: (request: NodiaRequest) => Promise<NodiaResult>
-  listRecipes: (
-    args: { repoId: string; bundledOnly?: boolean } | { repoId: null; bundledOnly: true }
-  ) => Promise<{
+  nodia: NodiaApi
+  listRecipes: (args: { repoId: string }) => Promise<{
     status: 'ok' | 'error'
     repoPath: string | null
     recipes: OrcaHooks['environmentRecipes']
@@ -54,9 +37,7 @@ export type EphemeralVmApi = {
   listCredentialEnvNames: () => Promise<string[]>
   doctor: (args: { repoId: string; recipeId: string }) => Promise<EphemeralVmRecipeDoctorResult>
   provision: (args: {
-    nodiaSize?: NodiaSize
-    nodiaApproval?: string
-    nodiaAccess?: NodiaAccess
+    nodia?: NodiaLaunch
     repoId: string
     recipeId: string
     workspaceName?: string

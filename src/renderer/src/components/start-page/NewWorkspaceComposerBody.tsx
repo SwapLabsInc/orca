@@ -1,4 +1,3 @@
-import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import { StartPageComposer } from './StartPageComposer'
 import { useNoProjectChoice } from './use-no-project-choice'
@@ -179,15 +178,7 @@ function useComposerLaunch(
   })
   const [folder, setFolder] = useState<Record<string, unknown> | null>(null)
   const addingProject = addProject.addProjectOpen || folder !== null
-  const nodia = useNodiaSetup(
-    !startsThread &&
-      !noProject.selected &&
-      isNodiaRecipeId(cardProps.selectedEphemeralVmRecipeId) &&
-      typeof window.api.ephemeralVm?.nodiaSetup === 'function'
-      ? cardProps.repoId
-      : null,
-    isInFront
-  )
+  const nodia = useNodiaSetup(!startsThread && !noProject.selected && cardProps, isInFront, taskBox)
   const createDisabled =
     nodia.blocked ||
     (startsThread ? page.startDisabled : formDisabled) ||
@@ -223,9 +214,7 @@ function useComposerLaunch(
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
-      ...(nodia.visible
-        ? { nodiaSize: nodia.size, nodiaApproval: nodia.plan?.approval, nodiaAccess: nodia.access }
-        : {}),
+      nodia: nodia.launch,
       ...createOptions,
       openForm,
       onLegacyPreparationFailure: (error) => {
@@ -255,10 +244,7 @@ function useComposerLaunch(
     quickAgent,
     terminalCommand,
     launchSelection.choice,
-    nodia.visible,
-    nodia.size,
-    nodia.plan?.approval,
-    nodia.access,
+    nodia.launch,
     submitQuick,
     readPickerInputs,
     readCreateOptions,

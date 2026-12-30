@@ -1,87 +1,103 @@
 import { z } from 'zod'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { EnvironmentDoctorCheck } from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
-import { check, runSafely, type EnvironmentDoctorDeps } from './environment-doctor-check'
+import {
+  check,
+  PROBE_TIMEOUT_MS,
+  runSafely,
+  type EnvironmentDoctorDeps
+} from './environment-doctor-check'
 
-const RELAY_CHECK = '/usr/local/bin/nodia-git-check'
-
-const relayResult = lazyZodSchema(() =>
+const bin = '/usr/local/bin/'
+const report = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
-    fetch: z.enum(['ok', 'failed', 'changed']),
-    push: z.enum(['allowed', 'denied', 'unknown'])
+    checks: z.array(
+      z.object({
+        id: z.enum(['git.fetch', 'git.push']),
+        status: z.enum(['pass', 'warn', 'fail']),
+        message: z.string().max(500),
+        remediation: z.string().max(500).optional()
+      })
+    )
   })
 )
 
-export async function checkGitRelay(
-  deps: EnvironmentDoctorDeps,
-  cwd: string,
-  commonDir: string,
-  remote: string
-): Promise<EnvironmentDoctorCheck[] | null> {
-  if (
-    deps.platform !== 'linux' ||
-    commonDir !== '/workspace/.git' ||
-    remote !== 'origin' ||
-    !(await deps.exists(RELAY_CHECK))
-  ) {
-    return null
+// Nodia's own words about Git in its VM, where a push goes through a relay that refuses a probe.
+async function gitChecks(deps: EnvironmentDoctorDeps, cwd: string) {
+  if (!(await deps.exists(`${bin}nodia-doctor`))) {
+    // A VM from before that check only has the relay, which cannot tell.
+    return (await deps.exists(`${bin}nodia-git-check`))
+      ? [check('git', 'git.push', 'warn', 'The Git relay could not verify push access.')]
+      : []
   }
+  const result = await runSafely(deps, `${bin}nodia-doctor`, [], { cwd, timeoutMs: 35_000 })
+  try {
+    return report
+      .parse(JSON.parse(result.stdout))
+      .checks.map(({ id, status, message, remediation }) =>
+        check('git', id, status, message, remediation ? { remediation } : undefined)
+      )
+  } catch {
+    // Never include arbitrary guest output in the health report.
+    return [
+      check('git', 'git.fetch', 'fail', 'Could not verify the Git relay.', {
+        remediation: 'Check the Luxor setup and retry.'
+      }),
+      check('git', 'git.push', 'warn', 'The Git relay could not verify push access.')
+    ]
+  }
+}
 
-  const result = await runSafely(deps, RELAY_CHECK, [], {
+// Both CLIs can report a login as present after a shared one has expired. Nodia's probe knows.
+async function loginCheck(deps: EnvironmentDoctorDeps, cwd: string, entry: EnvironmentDoctorCheck) {
+  const agent = /^agent\.(claude|codex)$/.exec(entry.id)?.[1]
+  if (!agent || !(await deps.exists(`${bin}nodia-auth-status`))) {
+    return entry
+  }
+  const { code, timedOut } = await runSafely(deps, `${bin}nodia-auth-status`, [agent], {
     cwd,
-    timeoutMs: 35_000,
-    guardGitPrompts: true
+    timeoutMs: PROBE_TIMEOUT_MS
   })
-  const failure = (message: string, remediation: string) => [
-    check('git', 'git.fetch', 'fail', message, { remediation })
-  ]
-  let report: z.infer<typeof relayResult> | undefined
-  if (result.code === 0 && !result.timedOut) {
-    try {
-      report = relayResult.parse(JSON.parse(result.stdout))
-    } catch {
-      // Never include arbitrary guest output in the health report.
-    }
+  if (code === 0 || code === 1 || timedOut) {
+    return entry
   }
-  if (!report) {
-    return failure('Could not verify the Git relay.', 'Check the Nodia installation and retry.')
+  const name = tuiAgentDisplayName(agent) ?? agent
+  return code === 65
+    ? check('agents', entry.id, 'warn', `The shared ${name} login has expired.`, {
+        remediation: 'Reconnect the login from the VM’s menu under Luxor VMs in Settings.'
+      })
+    : check('agents', entry.id, 'warn', `Could not verify the ${name} login.`, {
+        remediation: 'Check the login inside the VM or reconnect the account.'
+      })
+}
+
+/**
+ * In a Luxor VM, what Nodia knows about Git and shared logins replaces what Orca's probes found.
+ * Both lists are changed in place.
+ */
+export async function applyNodiaChecks(
+  deps: EnvironmentDoctorDeps,
+  checkout: { kind: string; root?: string; commonDir?: string },
+  agents: EnvironmentDoctorCheck[],
+  git: EnvironmentDoctorCheck[]
+): Promise<void> {
+  if (deps.platform !== 'linux') {
+    return
   }
-  if (report.fetch === 'changed') {
-    return failure(
-      'The origin URL differs from the repository linked to this VM.',
-      'Restore the original fetch and push URLs or create a VM for the new repository.'
-    )
+  const cwd = checkout.root ?? '/'
+  const [told, logins] = await Promise.all([
+    // Only the VM's own checkout goes through the relay.
+    checkout.commonDir === '/workspace/.git' ? gitChecks(deps, cwd) : [],
+    Promise.all(agents.map((entry) => loginCheck(deps, cwd, entry)))
+  ])
+  agents.splice(0, agents.length, ...logins)
+  const ids = new Set(told.map((entry) => entry.id))
+  // The relay refuses Orca's dry-run push whatever the access, so that row never stands beside
+  // Nodia's word on the fetch. A report that tells nothing leaves Orca's own rows in.
+  if (ids.has('git.fetch')) {
+    ids.add('git.push')
   }
-  if (report.fetch === 'failed') {
-    return failure(
-      'The Git relay could not fetch from origin.',
-      'Check the AgentBox connection and repository access on the host.'
-    )
-  }
-  const fetch = check('git', 'git.fetch', 'pass', 'Origin is reachable through the Git relay.')
-  switch (report.push) {
-    case 'allowed':
-      return [
-        fetch,
-        check(
-          'git',
-          'git.push',
-          'pass',
-          'GitHub reports repository write access. Relay and branch rules still apply.'
-        )
-      ]
-    case 'denied':
-      return [
-        fetch,
-        check('git', 'git.push', 'fail', 'GitHub reports no repository write access.', {
-          remediation: 'Check the GitHub account and repository permissions on the host.'
-        })
-      ]
-    case 'unknown':
-      return [
-        fetch,
-        check('git', 'git.push', 'warn', 'The Git relay could not verify push access.')
-      ]
-  }
+  git.splice(0, git.length, ...git.filter((entry) => !ids.has(entry.id)), ...told)
 }

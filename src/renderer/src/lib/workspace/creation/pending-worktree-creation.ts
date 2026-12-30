@@ -1,5 +1,4 @@
-import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
-import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
+import type { NodiaLaunch } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import type { StartPageDraftLink } from '@/store/slices/ui/start-page-state'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -66,9 +65,7 @@ export type WorktreeCreationRequest = {
   ephemeralVmExpectedRefHead?: string
   // Retain a serializable recipe so failed creates can rerun provisioning.
   ephemeralVmRecipe?: {
-    nodiaSize?: NodiaSize
-    nodiaApproval?: string
-    nodiaAccess?: NodiaAccess
+    nodia?: NodiaLaunch
     sourceRepoId: string
     recipeId: string
     projectId: string

@@ -1,6 +1,5 @@
 import { constants, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { checkGitRelay } from './environment-doctor-relay'
 import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { getGitCurrentBranchName } from '../../shared/git/refs/git-current-branch'
@@ -79,10 +78,6 @@ export async function checkGit(
         remediation: 'Add a remote (git remote add origin <url>) so agents can push their work.'
       })
     ]
-  }
-  const relay = await checkGitRelay(deps, probe.root, probe.commonDir, remote)
-  if (relay) {
-    return relay
   }
   const probePush = async (
     signal?: AbortSignal

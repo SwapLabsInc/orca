@@ -1,20 +1,17 @@
-import { isTrustedNodiaSender } from '../../ephemeral-vm/nodia-sender-trust'
-import { runNodiaWorkspace } from '../../ephemeral-vm/nodia-workspace'
-import { runNodiaFleet } from '../../ephemeral-vm/nodia-fleet'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { listCredentialLikeEnvNames } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
-import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import {
+  listEphemeralVmRuntimes,
+  updateEphemeralVmRuntimeStatus
+} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL,
   onEphemeralVmRuntimesChanged
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import {
-  listEphemeralVmRuntimesAsync,
-  listEphemeralVmRuntimesCachedAsync
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { listEphemeralVmRuntimesAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord,
@@ -116,26 +113,6 @@ export function registerEphemeralVmRuntimeHandlers(store: Store, ipc: IpcHandleR
   // Names only: the recipe list warns which credentials scripts inherit, never their values.
   ipc.handle('ephemeralVm:listCredentialEnvNames', () => listCredentialLikeEnvNames(process.env))
 
-  ipc.handle('ephemeralVm:nodiaWorkspace', async (event, input: unknown) => {
-    if (!(await isTrustedNodiaSender(event))) {
-      return { ok: false }
-    }
-    return runNodiaWorkspace(input, store)
-  })
-
-  ipc.handle('ephemeralVm:nodiaFleet', async (event, input: unknown) => {
-    if (!(await isTrustedNodiaSender(event))) {
-      return { machines: [], error: true }
-    }
-    return runNodiaFleet(input, (id, recipeResult) => {
-      updateEphemeralVmRuntimeStatus(getAppEnvironment().getPath('userData'), id, {
-        status: 'suspended',
-        ...(recipeResult ? { recipeResult } : {}),
-        lifecycleLastError: null
-      })
-    })
-  })
-
   ipc.handle('ephemeralVm:listRuntimes', (_event, workspaceId?: string) =>
     listEphemeralVmRuntimesAsync(getAppEnvironment().getPath('userData'), workspaceId)
   )
@@ -201,13 +178,9 @@ export function registerEphemeralVmRuntimeHandlers(store: Store, ipc: IpcHandleR
         return (await stopping).runtime
       }
 
-      const records = await listEphemeralVmRuntimesCachedAsync(userDataPath)
-      // Cleanup may have started while the store was loading.
-      const started = stopEphemeralVmRuntimeCleanup({ userDataPath, runtimeId: args.runtimeId })
-      if (started) {
-        return (await started).runtime
-      }
-      const runtime = records.find((entry) => entry.id === args.runtimeId)
+      const runtime = listEphemeralVmRuntimes(userDataPath).find(
+        (entry) => entry.id === args.runtimeId
+      )
       if (!runtime) {
         throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
       }

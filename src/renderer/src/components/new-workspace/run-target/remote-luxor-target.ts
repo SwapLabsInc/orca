@@ -5,6 +5,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import type { Translate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import type { NewWorkspaceComposerCardProps } from '../composer/new-workspace-composer-card-props'
 
 export function remoteLuxorTarget(
@@ -42,10 +43,10 @@ export function remoteLuxorTarget(
   const disabled = !source || (source.kind === 'needs-setup' && !source.canSetLocation)
   const description =
     source?.kind === 'ready'
-      ? t('nodia.localSource', 'Use local checkout at {{path}}', { path: source.path })
+      ? swapLabsString(t, 'luxorLocalSource', { path: source.path })
       : source?.canSetLocation
-        ? t('nodia.chooseLocal', 'Clone or choose a local checkout')
-        : (source?.detail ?? t('nodia.needsLocal', 'A local Git checkout is required'))
+        ? swapLabsString(t, 'luxorChooseLocal')
+        : (source?.detail ?? swapLabsString(t, 'luxorNeedsLocal'))
   return {
     ephemeralVmRecipes: [{ ...recipe, disabled, description }],
     onEphemeralVmRecipeChange: (recipeId: string | null) => {

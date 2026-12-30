@@ -1,5 +1,3 @@
-import { isTrustedNodiaSender } from '../../ephemeral-vm/nodia-sender-trust'
-import { runNodiaSetup } from '../../ephemeral-vm/nodia-setup'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
 import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
@@ -38,27 +36,13 @@ export function registerEphemeralVmHandlers(
     reconcileInterruptedEphemeralVmProvisionsOnStartup(getAppEnvironment().getPath('userData'))
   }
 
-  ipc.handle('ephemeralVm:nodiaSetup', async (event, input: unknown) => {
-    if (!(await isTrustedNodiaSender(event))) {
-      return { error: 'failed' }
-    }
-    return runNodiaSetup(input)
+  ipc.handle('ephemeralVm:listRecipes', async (_event, args: { repoId: string }) => {
+    return listRecipes(
+      store,
+      args.repoId,
+      await getApprovedPluginVmRecipes(await resolvePluginService())
+    )
   })
-
-  ipc.handle(
-    'ephemeralVm:listRecipes',
-    async (
-      _event,
-      args: { repoId: string; bundledOnly?: boolean } | { repoId: null; bundledOnly: true }
-    ) => {
-      return listRecipes(
-        store,
-        args.repoId,
-        args.bundledOnly ? [] : await getApprovedPluginVmRecipes(await resolvePluginService()),
-        args.bundledOnly
-      )
-    }
-  )
 
   ipc.handle(
     'ephemeralVm:listRecipeCatalog',

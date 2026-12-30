@@ -116,11 +116,14 @@ export function collectPackagedAppProblems({ appUpdate, packageJson, expectedVer
 }
 
 function readPackagedApp(resourcesDir) {
-  for (const file of ['nodia.cjs', 'nodia-recipe.mjs']) {
-    const path = join(resourcesDir, 'nodia', file)
-    if (!statSync(path, { throwIfNoEntry: false })?.size) {
-      fail([`Missing or empty Nodia resource: ${path}`])
-    }
+  const nodia = join(resourcesDir, 'nodia', 'nodia.cjs')
+  if (!statSync(nodia, { throwIfNoEntry: false })?.size) {
+    fail([`Missing or empty Nodia resource: ${nodia}`])
+  }
+  // Orca runs Luxor through these. An older Nodia prints its usage instead, for every VM.
+  const known = readFileSync(nodia, 'utf8')
+  if (!['ORCA_NODIA_LAUNCH', 'settings.list'].every((name) => known.includes(name))) {
+    fail(['The bundled Nodia is too old for this Orca: move its pin in swaplabs-build.yml.'])
   }
   const require = createRequire(import.meta.url)
   const { extractFile } = require('@electron/asar')

@@ -1,11 +1,14 @@
-// @protected-copy
 import { useEffect, useRef, useState } from 'react'
+import { MoreHorizontal } from 'lucide-react'
 import type {
-  NodiaFleetRequest,
+  NodiaAgent,
+  NodiaFleetMethod,
   NodiaMachine,
   NodiaPolicy
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
-import { NodiaWorkspace } from './NodiaWorkspace'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
+import { agentNames, ReconnectLogin } from './NodiaWorkspace'
+import { NodiaPhoneAccess } from './NodiaPhoneAccess'
+import { NodiaSettingRows, useNodiaSettings } from './NodiaSettings'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
@@ -21,57 +24,63 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
 
-type Request = Exclude<NodiaFleetRequest, { action: 'tick' }>
+type Request = { method: Exclude<NodiaFleetMethod, 'fleet.tick'>; id?: string; limitAt?: number }
 type Run = (request: Request) => void
 
-function mergeMachines(previous: NodiaMachine[], current: NodiaMachine[]) {
-  // Keep recovery commands selectable between successful refreshes.
-  const commands = new Map(previous.map(({ id, sshCommand }) => [id, sshCommand]))
-  return current.map((machine) => {
-    const command = commands.get(machine.id)
-    if (command && machine.state === 'RUNNING' && machine.orphan && !machine.sshCommand) {
-      return { ...machine, sshCommand: command }
-    }
-    return machine
-  })
+/** Everything Luxor adds to the Cloud VM settings. Each part hides itself until Nodia answers. */
+export function NodiaControls() {
+  return (
+    <>
+      <NodiaMachines />
+      <NodiaPhoneAccess />
+    </>
+  )
 }
 
-export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
+function NodiaMachines() {
   const t = useTranslate()
   const mounted = useMountedRef()
   const inFlight = useRef(false)
   const [machines, setMachines] = useState<NodiaMachine[]>([])
   const [refreshMs, setRefreshMs] = useState<number | null>(30_000)
   const [policy, setPolicy] = useState<NodiaPolicy>()
-  const [pending, setPending] = useState<Request['action']>()
+  const [pending, setPending] = useState<Request['method']>()
   const [message, setMessage] = useState<string>()
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<NodiaMachine>()
-  const [asOf, setAsOf] = useState(0)
+  const [login, setLogin] = useState<{ machine: NodiaMachine; agent: NodiaAgent }>()
+  const { listed, setListed } = useNodiaSettings()
   const run = useLatestHandler(async (request: Request) => {
     const api = window.api.ephemeralVm
-    if (!api?.nodiaFleet || inFlight.current) {
+    if (!api?.nodia || inFlight.current) {
       return
     }
     inFlight.current = true
-    setPending(request.action)
-    const result = await api.nodiaFleet(request).catch(() => null)
+    setPending(request.method)
+    const reply = await api.nodia(request).catch(() => null)
     inFlight.current = false
     if (!mounted.current) {
       return
     }
     setPending(undefined)
-    setMessage(result?.message)
-    if (!result) {
-      setFailed(true)
-    } else {
-      setFailed(Boolean(result.error))
+    const result = reply?.ok ? reply.result : undefined
+    setMessage(reply?.ok ? reply.result.message : reply?.error.remediation)
+    setFailed(!result || Boolean(result.error))
+    if (result) {
       if (result.policy) {
         setPolicy(result.policy)
       }
@@ -79,19 +88,15 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
         setRefreshMs(result.nextTickMs)
       }
       if (!result.error || result.machines.length) {
-        setAsOf(Date.now())
-        setMachines((previous) => mergeMachines(previous, result.machines))
+        setMachines(result.machines)
       }
     }
-    if (request.action !== 'list') {
-      onChanged()
-    }
   })
-  const refresh = !confirm && !failed && refreshMs !== null
+  const refresh = !confirm && !login && !failed && refreshMs !== null
   useEffect(() => {
     if (refresh) {
       return installWindowVisibilityInterval({
-        run: () => void run({ action: 'list' }),
+        run: () => void run({ method: 'workspace.list' }),
         intervalMs: refreshMs
       })
     }
@@ -101,10 +106,11 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
     machines.map((vm) => ({ id: vm.id, label: vm.name, machine: vm }))
   )
 
-  if (!machines.length && !failed) {
+  // The settings show whenever Nodia answers, so also before the first VM.
+  if (!machines.length && !failed && !listed?.settings.length && !listed?.problem) {
     return null
   }
-  const title = t('nodia.fleet.title', 'Nodia VMs')
+  const title = swapLabsString(t, 'luxorVmsTitle')
   const busy = Boolean(pending)
   const canPause = machines.some((machine) => machine.canPause && machine.state === 'RUNNING')
   return (
@@ -112,11 +118,10 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       title={title}
       description={
         policy
-          ? t(
-              'nodia.fleet.info',
-              'Nodia pauses after {{minutes}} idle minutes. Active chats and workspace input keep VMs running past the {{hours}}-hour limit. Pause all affects only VMs managed on this computer.',
-              { minutes: policy.idleMs / 60000, hours: policy.windowMs / 3600000 }
-            )
+          ? swapLabsString(t, 'luxorVmsInfo', {
+              minutes: policy.idleMs / 60000,
+              hours: policy.windowMs / 3600000
+            })
           : undefined
       }
       action={
@@ -126,9 +131,9 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
             variant="ghost"
             size="xs"
             disabled={busy}
-            onClick={() => void run({ action: 'list' })}
+            onClick={() => void run({ method: 'workspace.list' })}
           >
-            {t('nodia.fleet.refresh', 'Refresh')}
+            {swapLabsString(t, 'luxorRefresh')}
           </Button>
           {canPause && (
             <Button
@@ -136,9 +141,9 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
               variant="outline"
               size="xs"
               disabled={busy || failed}
-              onClick={() => void run({ action: 'pauseAll' })}
+              onClick={() => void run({ method: 'fleet.pauseAll' })}
             >
-              {t('nodia.fleet.pauseAll', 'Pause all')}
+              {swapLabsString(t, 'luxorPauseAll')}
             </Button>
           )}
         </div>
@@ -148,36 +153,33 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       {pending && (
         <DelayedLoadingStatus
           className="empty:hidden my-2"
-          label={
-            pending === 'list'
-              ? t('nodia.fleet.checking', 'Checking VM status…')
-              : t('nodia.fleet.updating', 'Updating VMs…')
-          }
+          label={swapLabsString(
+            t,
+            pending === 'workspace.list' ? 'luxorVmsChecking' : 'luxorVmsUpdating'
+          )}
         />
       )}
       {failed && (
         <p role="alert" className="py-3 text-xs text-destructive">
-          {message ||
-            t(
-              'nodia.fleet.failed',
-              'Couldn’t verify all VMs. Check Luxor and refresh before retrying.'
-            )}
+          {message || swapLabsString(t, 'luxorVmsFailed')}
         </p>
       )}
+      <NodiaSettingRows listed={listed} onListed={setListed} />
       {rows.searchable && <HostListSearchField value={rows.query} onChange={rows.setQuery} />}
       <SettingsGroupScrollRows rowCount={rows.shown.length} label={title}>
         {rows.shown.map(({ machine }) => (
           <MachineRow
             key={machine.id}
             machine={machine}
-            asOf={asOf}
             disabled={busy || failed}
             run={run}
             destroy={() => setConfirm(machine)}
+            reconnectLogin={(agent) => setLogin({ machine, agent })}
           />
         ))}
       </SettingsGroupScrollRows>
       <HostListOverflowNote hiddenCount={rows.hiddenCount} />
+      {login && <ReconnectLogin {...login} onClose={() => setLogin(undefined)} />}
       <Dialog
         open={Boolean(confirm)}
         onOpenChange={(open) => {
@@ -189,31 +191,26 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
         <DialogContent size="confirm" surface="security" scrollable>
           <DialogHeader>
             <DialogTitle className="[overflow-wrap:anywhere]">
-              {t('nodia.fleet.destroyTitle', 'Destroy {{name}}?', { name: confirm?.name ?? '' })}
+              {swapLabsString(t, 'luxorDestroyTitle', { name: confirm?.name ?? '' })}
             </DialogTitle>
-            <DialogDescription>
-              {t(
-                'nodia.fleet.destroyWarning',
-                'This permanently deletes the VM and its files. Check the VM ID before continuing.'
-              )}
-            </DialogDescription>
+            <DialogDescription>{swapLabsString(t, 'luxorDestroyWarning')}</DialogDescription>
             <code className="select-text text-xs [overflow-wrap:anywhere]">{confirm?.id}</code>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setConfirm(undefined)}>
-              {t('nodia.cancel', 'Cancel')}
+              {swapLabsString(t, 'luxorCancel')}
             </Button>
             <Button
               variant="destructive"
               disabled={busy || failed}
               onClick={() => {
                 if (confirm) {
-                  void run({ action: 'destroy', id: confirm.id })
+                  void run({ method: 'fleet.destroy', id: confirm.id })
                   setConfirm(undefined)
                 }
               }}
             >
-              {t('nodia.fleet.destroy', 'Destroy VM')}
+              {swapLabsString(t, 'luxorDestroy')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -222,142 +219,122 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
   )
 }
 
-function MachineRow({
+export function MachineRow({
   machine,
-  asOf,
   disabled,
   run,
-  destroy
+  destroy,
+  reconnectLogin
 }: {
   machine: NodiaMachine
-  asOf: number
   disabled: boolean
   run: Run
   destroy: () => void
+  reconnectLogin?: (agent: NodiaAgent) => void
 }) {
   const t = useTranslate()
   const locale = useIntlLocale()
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' })
-  const {
-    id,
-    state,
-    orphan,
-    canPause,
-    canRecover,
-    canDestroy,
-    sshCommand,
-    runningSeconds,
-    totalUsd
-  } = machine
+  const { id, state, orphan, sshCommand, totalUsd, limitAt } = machine
   const running = state === 'RUNNING'
-  const label = running
-    ? t('nodia.running', 'Running')
-    : state === 'PAUSED'
-      ? t('nodia.fleet.paused', 'Paused')
-      : state
+  const extend = running && machine.canExtend && limitAt != null
+  const logins = running && machine.current && !orphan ? reconnectLogin : undefined
+  // Only a VM that no workspace holds and this computer manages is recovered or destroyed here.
+  const loose = orphan && machine.canPause
+  const reconnect = loose && !sshCommand
   return (
     <div data-settings-row="" className="flex flex-wrap items-center justify-between gap-2 py-3">
       <div className="min-w-0 flex-1 basis-72 space-y-0.5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2">
           <span className="truncate text-sm font-medium">{machine.name}</span>
-          <span className="text-xs text-muted-foreground">{label}</span>
-          {orphan && (
-            <Badge variant="compactOutline">{t('nodia.fleet.unattached', 'Unattached')}</Badge>
-          )}
+          <span className="text-xs text-muted-foreground">{machine.stateLabel}</span>
+          {orphan && <Badge variant="compactOutline">{swapLabsString(t, 'luxorUnattached')}</Badge>}
         </div>
         {machine.cpu > 0 && (
-          <>
-            <p className="text-settings-detail text-muted-foreground">
-              {t(
-                'nodia.fleet.size',
-                '{{cpu}} vCPU · {{memory}} GB RAM · {{disk}} GB disk · ≈{{rate}}/hr',
-                {
-                  cpu: machine.cpu,
-                  memory: machine.memoryGb,
-                  disk: machine.diskGb,
-                  rate: money.format(machine.hourly)
-                }
-              )}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {runningSeconds == null
-                ? t('nodia.fleet.noRuntime', 'Runtime unavailable')
-                : t('nodia.fleet.billed', '{{minutes}} min billed', {
-                    minutes: (runningSeconds / 60).toLocaleString(locale, {
-                      maximumFractionDigits: 1
-                    })
-                  })}
-              {' · '}
-              {totalUsd == null
-                ? t('nodia.fleet.noCost', 'Cost unavailable')
-                : t('nodia.fleet.total', '{{cost}} total before credits', {
-                    cost: money.format(totalUsd)
-                  })}
-            </p>
-          </>
-        )}
-        {running && <Deadlines machine={machine} asOf={asOf} />}
-        {orphan && canRecover && state === 'PAUSED' && (
-          <p className="text-xs text-muted-foreground">
-            {t('nodia.fleet.resumeBilling', 'Reconnecting resumes compute charges.')}
+          <p className="text-settings-detail text-muted-foreground">
+            {swapLabsString(t, 'luxorVmSize', {
+              cpu: machine.cpu,
+              memory: machine.memoryGb,
+              disk: machine.diskGb,
+              rate: money.format(machine.hourly)
+            })}
+            {totalUsd != null &&
+              ` · ${swapLabsString(t, 'luxorCostSoFar', { cost: money.format(totalUsd) })}`}
           </p>
         )}
-        {orphan && !canRecover && !canDestroy && (
-          <p className="text-xs text-muted-foreground">
-            {t('nodia.fleet.dashboard', 'Review this VM in the Luxor dashboard.')}
-          </p>
+        {loose && state === 'PAUSED' && (
+          <p className="text-xs text-muted-foreground">{swapLabsString(t, 'luxorResumeBilling')}</p>
+        )}
+        {orphan && !loose && (
+          <p className="text-xs text-muted-foreground">{swapLabsString(t, 'luxorDashboardHint')}</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-1">
-        {machine.current && (running || state === 'PAUSED') && (
-          <NodiaWorkspace
-            machine={machine}
-            disabled={disabled}
-            refresh={() => run({ action: 'list' })}
-          />
-        )}
-        {running && machine.canExtend && machine.limitAt != null && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={disabled}
-            onClick={() => run({ action: 'extend', id, limitAt: machine.limitAt! })}
-          >
-            {t('nodia.fleet.extend', 'Extend {{hours}}h', { hours: machine.windowMs / 3600000 })}
-          </Button>
-        )}
-        {running && canPause && (
+      <div className="flex items-center gap-1">
+        {running && machine.canPause && (
           <Button
             type="button"
             variant="outline"
             size="xs"
             disabled={disabled}
-            onClick={() => run({ action: 'pause', id })}
+            onClick={() => run({ method: 'fleet.pause', id })}
           >
-            {t('nodia.fleet.pause', 'Pause')}
+            {swapLabsString(t, 'luxorPause')}
           </Button>
         )}
-        {orphan && canRecover && !sshCommand && (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={disabled}
-            onClick={() => run({ action: 'reconnect', id })}
-          >
-            {t('nodia.fleet.reconnect', 'Reconnect')}
-          </Button>
-        )}
-        {orphan && canDestroy && (
-          <Button type="button" variant="ghost" size="xs" disabled={disabled} onClick={destroy}>
-            {t('nodia.fleet.destroy', 'Destroy VM')}
-          </Button>
+        {(extend || logins || loose) && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost-muted-inset"
+                    size="icon-xs"
+                    aria-label={swapLabsString(t, 'luxorMoreActionsFor', { name: machine.name })}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {swapLabsString(t, 'luxorMoreActions')}
+              </TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              {extend && (
+                <DropdownMenuItem
+                  disabled={disabled}
+                  onSelect={() => run({ method: 'fleet.extend', id, limitAt })}
+                >
+                  {swapLabsString(t, 'luxorExtend', { hours: machine.windowMs / 3600000 })}
+                </DropdownMenuItem>
+              )}
+              {logins &&
+                (['claude', 'codex'] as const).map((agent) => (
+                  <DropdownMenuItem key={agent} onSelect={() => logins(agent)}>
+                    {swapLabsString(t, 'luxorReconnectLogin', { agent: agentNames[agent] })}
+                  </DropdownMenuItem>
+                ))}
+              {reconnect && (
+                <DropdownMenuItem
+                  disabled={disabled}
+                  onSelect={() => run({ method: 'fleet.reconnect', id })}
+                >
+                  {swapLabsString(t, 'luxorReconnectSsh')}
+                </DropdownMenuItem>
+              )}
+              {loose && (
+                <DropdownMenuItem variant="destructive" disabled={disabled} onSelect={destroy}>
+                  {swapLabsString(t, 'luxorDestroy')}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       {sshCommand && (
         <label className="w-full space-y-1 text-xs text-muted-foreground">
-          {t('nodia.fleet.ssh', 'Run this command in a local terminal to connect by SSH.')}
+          {swapLabsString(t, 'luxorSshHint')}
           <Input
             variant="code"
             readOnly
@@ -368,29 +345,4 @@ function MachineRow({
       )}
     </div>
   )
-}
-
-function Deadlines({ machine, asOf }: { machine: NodiaMachine; asOf: number }) {
-  const t = useTranslate()
-  const { deadline, limitAt } = machine
-  const minutes = (time: number) => Math.max(0, Math.ceil((time - asOf) / 60000))
-  const idle =
-    deadline && limitAt && deadline < limitAt
-      ? t('nodia.fleet.idle', 'Idle pause in {{minutes}} min', { minutes: minutes(deadline) })
-      : null
-  const limit = limitAt
-    ? t('nodia.fleet.limit', 'Runtime limit in {{minutes}} min', { minutes: minutes(limitAt) })
-    : null
-  if (deadline && !limitAt) {
-    return (
-      <p className="text-xs">
-        {t('nodia.fleet.deadline', 'Provider deadline in {{minutes}} min', {
-          minutes: minutes(deadline)
-        })}
-      </p>
-    )
-  }
-  return idle || limit ? (
-    <p className="text-xs">{[idle, limit].filter(Boolean).join(' · ')}</p>
-  ) : null
 }

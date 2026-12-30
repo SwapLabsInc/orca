@@ -8,6 +8,7 @@ import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-serve
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { EphemeralVmRuntimesSection } from '../../virtual-machines/runtimes/EphemeralVmRuntimesSection'
+import { NodiaControls } from '../../virtual-machines/runtimes/NodiaMachines'
 import {
   getRuntimeEnvironmentsSearchEntry,
   getWebRuntimeEnvironmentsSearchEntry
@@ -277,6 +278,7 @@ export function RuntimeEnvironmentsPane({
       {/* Why gated on the managed API: WSL hosts, like managed servers, need the desktop. */}
       {managedCatalog.api ? <WslHostsSection onChanged={reloadAll} /> : null}
 
+      <NodiaControls />
       <EphemeralVmRuntimesSection />
 
       <RuntimeAddServerDialog

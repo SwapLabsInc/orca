@@ -16,8 +16,7 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGr
 import { EphemeralVmCleanupStopDialog } from './EphemeralVmCleanupStopDialog'
 import { EphemeralVmRuntimeRow } from './EphemeralVmRuntimeRow'
 import { CloudVmSetupGuide } from './CloudVmSetupGuide'
-import { AccelerationSettings } from '@/components/new-workspace/setup/NodiaAcceleration'
-import { NodiaMachines } from './NodiaMachines'
+import { inRecipeVmList } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 
 function hasCleanupFailed(runtime: EphemeralVmRuntimeRecord): boolean {
   return (
@@ -43,6 +42,7 @@ export function getVisibleEphemeralVmRuntimes(
 ): EphemeralVmRuntimeRecord[] {
   return runtimes
     .filter((runtime) => runtime.status !== 'cleaned' || runtime.sshTargetId !== undefined)
+    .filter((vm) => inRecipeVmList(vm, isCleanupRunning(vm) || hasCleanupFailed(vm)))
     .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
 }
 
@@ -277,17 +277,11 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     }
   }
 
-  const controls = (
-    <>
-      <AccelerationSettings />
-      <NodiaMachines onChanged={() => void refresh(false)} />
-    </>
-  )
   const hasRuntimes = runtimes.length > 0
   if (!hasRuntimes) {
-    return controls
+    return null
   }
-  const runtimesSection = (
+  return (
     <section
       className="scroll-mt-8 rounded-lg border border-border bg-card"
       data-settings-section="temporary-vm-runtimes"
@@ -362,11 +356,5 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         }}
       />
     </section>
-  )
-  return (
-    <>
-      {controls}
-      {runtimesSection}
-    </>
   )
 }

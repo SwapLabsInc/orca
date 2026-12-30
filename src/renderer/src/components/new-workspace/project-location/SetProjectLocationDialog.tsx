@@ -14,6 +14,7 @@ import {
   typedPathForHostOrRefuse
 } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { useTranslate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { CreateProjectParentBrowser } from '@/components/sidebar/project-admission/create/CreateProjectLocationField'
 import {
   getProjectHostSetupSelectionKey,
@@ -261,11 +262,7 @@ function SetProjectLocationDialogBody({
         </DialogTitle>
         <DialogDescription>
           {forLuxor
-            ? t(
-                'nodia.localSetup',
-                'Luxor starts from a local Git checkout of {{project}}. Push any remote changes you want to include before cloning.',
-                { project: projectName }
-              )
+            ? swapLabsString(t, 'luxorLocalSetup', { project: projectName })
             : t(
                 'auto.components.new.workspace.SetProjectLocationDialog.description',
                 'Choose where {{project}} lives on {{host}}.',

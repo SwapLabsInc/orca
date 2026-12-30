@@ -1,7 +1,7 @@
-// @protected-copy
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import type { useNodiaSetup } from './use-nodia-setup'
 import {
   Select,
@@ -13,223 +13,114 @@ import {
 
 type SetupProps = { setup: ReturnType<typeof useNodiaSetup> }
 
+/** What Nodia says about the VM that Create would start. The sentences are Nodia's own. */
 export function LaunchSummary({ setup }: SetupProps) {
-  const t = useTranslate()
-  const locale = useIntlLocale()
   const { plan } = setup
   if (!plan) {
     return null
   }
-  if (plan.relayUpdate) {
+  if (plan.blocked) {
+    const { text, label, method } = plan.blocked
+    // Restarting fixes it from here. A fresh look only helps once something else has changed.
+    const fixable = method === 'setup.updateRelay'
     return (
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <p>
-          {t(
-            'nodia.relayUpdate',
-            'Restart AgentBox to enable branch discovery and publishing from worktrees. This briefly disconnects hub users.'
-          )}
-        </p>
+      <div
+        className={`flex items-center gap-2 text-xs ${fixable ? 'text-muted-foreground' : 'text-destructive'}`}
+        role={fixable ? undefined : 'alert'}
+      >
+        <p>{text}</p>
         <Button
           type="button"
           size="xs"
           variant="outline"
           disabled={!!setup.pending}
           onClick={() =>
-            void setup.run({
-              action: 'updateRelay',
-              approval: plan.approval,
-              acceptDisconnect: true
-            })
+            void setup.run(
+              fixable ? { method, approval: plan.approval, acceptDisconnect: true } : { method }
+            )
           }
         >
-          {setup.pending === 'updateRelay'
-            ? t('nodia.relayUpdating', 'Restarting…')
-            : t('nodia.relayRestart', 'Restart AgentBox')}
-        </Button>
-      </div>
-    )
-  }
-  if (plan.issue) {
-    return (
-      <div className="flex items-center gap-2 text-xs text-destructive" role="alert">
-        {plan.issue === 'quota'
-          ? t(
-              'nodia.quotaBlocked',
-              'No VM size fits your current Luxor capacity. Pause a VM or review your limits.'
-            )
-          : t(
-              'nodia.baseBlocked',
-              'This Luxor account does not offer the base image AgentBox requires.'
-            )}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={!!setup.pending}
-          onClick={() => void setup.run({ action: 'status' })}
-        >
-          {t('nodia.refreshLaunch', 'Refresh capacity')}
+          {label}
         </Button>
       </div>
     )
   }
   return (
     <div className="w-full space-y-1 text-xs text-muted-foreground">
-      <p>
-        {t('nodia.launchInfo', 'Create starts a billable VM at the selected rate.')}{' '}
-        {plan.image.kind === 'prebuilt' &&
-          t('nodia.useRelease', 'Create uses the prebuilt Nodia image.')}
-      </p>
-      {plan.network !== 'observed' && (
-        <p>
-          {plan.network === 'restricted'
-            ? t(
-                'nodia.restricted',
-                'Luxor reports restricted networking. Git or agent connections may fail.'
-              )
-            : t('nodia.unknownNetwork', 'Luxor has not confirmed network access for this VM.')}
-        </p>
-      )}
-      {plan.accessScope && !setup.pending && <AccountSharing setup={setup} />}
-      {setup.needsConsent && (
+      {plan.notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
+      {plan.accessScope && !setup.pending && <LoginSharing setup={setup} />}
+      {plan.consent && (
         <label className="flex items-start gap-2 text-foreground">
           <Checkbox
             checked={setup.approved}
             disabled={!!setup.pending}
             onCheckedChange={(v) => setup.approve(v === true)}
           />
-          <span>
-            {plan.install &&
-              t(
-                'nodia.allowSetup',
-                'Allow AgentBox and the Luxor provider to access local files and credentials.'
-              )}{' '}
-            {plan.image.kind === 'build' &&
-              t(
-                'nodia.allowBake',
-                'Allow a paid image build and snapshot storage. The image includes local agent settings and plugins.'
-              )}
-            {plan.image.kind === 'recover' &&
-              t(
-                'nodia.allowReuse',
-                'I trust this AgentBox image from my Luxor workspace and its saved settings ({{id}}, {{date}}).',
-                {
-                  id: plan.image.id,
-                  date: new Date(plan.image.createdAt).toLocaleString(locale)
-                }
-              )}
-          </span>
+          <span>{plan.consent}</span>
         </label>
       )}
     </div>
   )
 }
 
-function AccountSharing({ setup }: SetupProps) {
+function LoginSharing({ setup }: SetupProps) {
   const t = useTranslate()
-  const { access, canRemember, setAccess } = setup
+  const { access } = setup
   if (!access) {
     return (
       <div className="flex items-center gap-2">
-        <p role="alert">
-          {t(
-            'nodia.access.unavailable',
-            'Could not load account preferences. This VM will start without shared logins.'
-          )}
-        </p>
+        <p role="alert">{swapLabsString(t, 'luxorLoginsUnavailable')}</p>
         <Button
           type="button"
           size="xs"
           variant="outline"
-          onClick={() => void setup.run({ action: 'status' })}
+          onClick={() => void setup.run({ method: 'setup.status' })}
         >
-          {t('nodia.retry', 'Check again')}
+          {swapLabsString(t, 'luxorCheckAgain')}
         </Button>
       </div>
     )
   }
   return (
-    <fieldset className="space-y-1">
-      <legend className="text-foreground">
-        {t('nodia.access.title', 'Use selected Orca accounts in this VM')}
-      </legend>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground">
-        {(['claude', 'codex'] as const).map((agent) => (
-          <label key={agent} className="flex items-center gap-2">
-            <Checkbox
-              checked={access[agent]}
-              onCheckedChange={(checked) => setAccess(agent, checked === true)}
-            />
-            {agent === 'claude'
-              ? t('nodia.access.claude', 'Claude Code')
-              : t('nodia.access.codex', 'Codex')}
-          </label>
-        ))}
-        {canRemember && (access.claude || access.codex) && (
-          <label className="flex items-center gap-2">
-            <Checkbox
-              checked={access.remember}
-              onCheckedChange={(checked) => setAccess('remember', checked === true)}
-            />
-            {t('nodia.access.remember', 'Remember for this trusted project on Luxor')}
-          </label>
-        )}
-      </div>
-      <p>
-        {t(
-          'nodia.access.warning',
-          'Code in the VM can use shared logins until they expire. Private checkpoints can retain them. Orca keeps refresh tokens on this computer.'
-        )}
-      </p>
-    </fieldset>
+    <label className="flex items-start gap-2">
+      <Checkbox
+        checked={access.share}
+        onCheckedChange={(checked) => setup.setShare(checked === true)}
+      />
+      <span>
+        <span className="block text-foreground">{swapLabsString(t, 'luxorUseLogins')}</span>
+        {swapLabsString(t, 'luxorUseLoginsDetail')}
+      </span>
+    </label>
   )
 }
 
 export function NodiaSizePicker({ setup }: SetupProps) {
   const t = useTranslate()
-  const labels = new Map([
-    ['small', t('nodia.small', 'Small')],
-    ['medium', t('nodia.medium', 'Medium')],
-    ['large', t('nodia.large', 'Large')]
-  ])
-  const options = (setup.sizes ?? []).map((size) => ({
-    id: size.id,
-    label: labels.get(size.id) ?? size.id,
-    cpu: size.cpu,
-    ram: size.memoryGb,
-    disk: size.diskGb,
-    rate: size.hourlyUsd.toFixed(2)
-  }))
-  const selected = options.find((option) => option.id === setup.size)
+  const sizes = setup.sizes ?? []
+  const selected = sizes.find((size) => size.id === setup.size)
   if (!selected) {
     return null
   }
   return (
     <Select
-      value={setup.size}
+      value={selected.id}
       disabled={!!setup.pending}
       onValueChange={(value) => {
-        if (options.some((option) => option.id === value)) {
+        if (sizes.some((size) => size.id === value)) {
           setup.setSize(value)
         }
       }}
     >
-      <SelectTrigger size="sm" density="compact" aria-label={t('nodia.size', 'Tenki VM size')}>
-        <SelectValue>
-          {t('nodia.sizeEstimate', '{{label}} · ~${{rate}}/hr', {
-            label: selected.label,
-            rate: selected.rate
-          })}
-        </SelectValue>
+      <SelectTrigger size="sm" density="compact" aria-label={swapLabsString(t, 'luxorSize')}>
+        <SelectValue>{selected.label}</SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="start">
-        {options.map((size) => (
+        {sizes.map((size) => (
           <SelectItem key={size.id} value={size.id}>
-            {t(
-              'nodia.sizeOption',
-              '{{label}} · {{cpu}} vCPU · {{ram}} GB RAM · {{disk}} GB disk · ~${{rate}}/hr',
-              size
-            )}
+            {size.summary}
           </SelectItem>
         ))}
       </SelectContent>

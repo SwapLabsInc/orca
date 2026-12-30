@@ -242,7 +242,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: SwapLabsInc/nodia
-          ref: 9dd9ad315b828ab10a099df480a7ca6999671f3b
+          ref: f9ac7a4980aa3c574d91846d8d92edb3f9194603
           persist-credentials: false
       - uses: pnpm/setup@v2
         with:
