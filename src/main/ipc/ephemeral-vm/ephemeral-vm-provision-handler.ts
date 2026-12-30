@@ -3,10 +3,11 @@ import {
   luxorRecipeId
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import { isNodiaSize, type NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
-import { isFullTrustUIRendererMainFrame } from '../ui'
+import { isTrustedNodiaSender } from '../../ephemeral-vm/nodia-sender-trust'
 import { provisionLogins } from '../../ephemeral-vm/nodia-access'
 import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
-import { app, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
 import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import {
@@ -103,8 +104,8 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
   return { cancelled: true }
 }
 
-function canShareNodiaLogin(event: IpcMainInvokeEvent, source: string, recipeId: string) {
-  return source === 'builtin' && recipeId === luxorRecipeId && isFullTrustUIRendererMainFrame(event)
+async function canShareNodiaLogin(event: IpcMainInvokeEvent, source: string, recipeId: string) {
+  return source === 'builtin' && recipeId === luxorRecipeId && (await isTrustedNodiaSender(event))
 }
 
 export async function handleEphemeralVmProvision(
@@ -222,7 +223,7 @@ export async function handleEphemeralVmProvision(
       return provisionFailure({ error: 'Invalid Luxor VM size or setup approval.' })
     }
     const result = await provisionEphemeralVmRuntime({
-      userDataPath: app.getPath('userData'),
+      userDataPath: getAppEnvironment().getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
@@ -251,7 +252,7 @@ export async function handleEphemeralVmProvision(
     if (connection.type === 'ssh') {
       try {
         const warnings = getEphemeralVmRecipeResultWarnings(result.start.result)
-        if (args.nodiaAccess && canShareNodiaLogin(event, resolved.source, recipe.id)) {
+        if (args.nodiaAccess && (await canShareNodiaLogin(event, resolved.source, recipe.id))) {
           const failed = await provisionLogins(
             store,
             repo.repo.id,
@@ -271,10 +272,14 @@ export async function handleEphemeralVmProvision(
           connection
         })
         const runtime = requireEphemeralVmRecipeResult(
-          updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
-            sshTargetId: ssh.targetId,
-            runtimeEnvironmentId: ssh.environmentId
-          })
+          updateEphemeralVmRuntimeStatus(
+            getAppEnvironment().getPath('userData'),
+            result.runtime.id,
+            {
+              sshTargetId: ssh.targetId,
+              runtimeEnvironmentId: ssh.environmentId
+            }
+          )
         )
         return {
           ok: true,
@@ -288,7 +293,7 @@ export async function handleEphemeralVmProvision(
         }
       } catch (error) {
         await cleanupEphemeralVmRuntime({
-          userDataPath: app.getPath('userData'),
+          userDataPath: getAppEnvironment().getPath('userData'),
           repoPath: repo.repo.path,
           recipe,
           runtimeId: result.runtime.id
@@ -311,7 +316,7 @@ export async function handleEphemeralVmProvision(
       })
     } catch (error) {
       await cleanupEphemeralVmRuntime({
-        userDataPath: app.getPath('userData'),
+        userDataPath: getAppEnvironment().getPath('userData'),
         repoPath: repo.repo.path,
         recipe,
         runtimeId: result.runtime.id
@@ -324,7 +329,7 @@ export async function handleEphemeralVmProvision(
       }
     }
     const runtime = requireEphemeralVmRecipeResult(
-      updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
+      updateEphemeralVmRuntimeStatus(getAppEnvironment().getPath('userData'), result.runtime.id, {
         runtimeEnvironmentId: environment.id
       })
     )

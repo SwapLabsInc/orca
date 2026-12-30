@@ -249,6 +249,7 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
     const { paths } = this.deps
     const zipPath = join(paths.downloadsDir, manifest.file)
     this.staged = null
+    let reported = 0
     try {
       await this.prepareStagingBesideApp()
       await downloadVerifiedReleaseZip({
@@ -257,14 +258,18 @@ export class MacSelfUpdateEngine extends EventEmitter implements UpdateEngine {
         destinationPath: zipPath,
         size: manifest.size,
         sha512: manifest.sha512,
-        onProgress: ({ percent, transferred, total }) =>
+        onProgress: ({ percent, transferred, total }) => {
+          // Why a real delta: the updater drops progress that moved no bytes, then times the download out.
+          const delta = transferred - reported
+          reported = transferred
           this.emit('download-progress', {
             percent,
             transferred,
             total,
-            delta: 0,
+            delta,
             bytesPerSecond: 0
           })
+        }
       })
       await extractBundleZip(zipPath, paths.stagingDir, this.deps.run)
       await rm(zipPath, { force: true })

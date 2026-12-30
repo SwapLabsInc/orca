@@ -19,6 +19,7 @@ type EphemeralVmRecipeOptionsArgs = {
   repoExecutionHostId: ExecutionHostId | null
   projectGroupTarget: boolean
   initialRecipeId?: string
+  isRestoredTarget: boolean
   /** Only for the first project, and never over the user's pick; otherwise any project listing it gets it. */
   restoresInitialRecipeOnce: boolean
 }
@@ -38,10 +39,6 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
   const [listed, setListed] = useState(false)
   const [settled, setSettled] = useState(false)
-  const [initialRepoId, setInitialRepoId] = useState<string | null>(() => args.repoId)
-  if (initialRepoId === null && args.repoId !== null) {
-    setInitialRepoId(args.repoId)
-  }
   const [userChangedSelection, setUserChangedSelection] = useState(false)
   const userChangedSelectionRef = useRef(false)
   const localLuxor = useRef<string | null>(null)
@@ -108,7 +105,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
             if (resetSelection) {
               return args.initialRecipeId &&
                 (!args.restoresInitialRecipeOnce ||
-                  (args.repoId === initialRepoId && !userChangedSelectionRef.current)) &&
+                  (args.isRestoredTarget && !userChangedSelectionRef.current)) &&
                 nextRecipes.some((recipe) => recipe.id === args.initialRecipeId)
                 ? args.initialRecipeId
                 : null
@@ -151,8 +148,8 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
       args.initialRecipeId,
       args.repoId,
       args.restoresInitialRecipeOnce,
-      canLoad,
-      initialRepoId
+      args.isRestoredTarget,
+      canLoad
     ]
   )
 
@@ -177,7 +174,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   useUiLanguageRevision(canLoad && errors.length > 0)
   const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
   const unlistedRecipeId =
-    local && !listed && canLoad && args.repoId === initialRepoId && !userChangedSelection
+    local && !listed && canLoad && args.isRestoredTarget && !userChangedSelection
       ? (args.initialRecipeId ?? null)
       : null
   return {

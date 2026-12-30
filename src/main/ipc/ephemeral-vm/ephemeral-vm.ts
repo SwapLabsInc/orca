@@ -1,6 +1,6 @@
-import { app, ipcMain } from 'electron'
-import { isFullTrustUIRendererMainFrame } from '../ui'
+import { isTrustedNodiaSender } from '../../ephemeral-vm/nodia-sender-trust'
 import { runNodiaSetup } from '../../ephemeral-vm/nodia-setup'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
 import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 // Import the Node-only doctor directly so browser consumers of the barrel do not bundle fs/path.
@@ -15,7 +15,7 @@ import {
 import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handlers'
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import {
   cancelEphemeralVmProvision,
   handleEphemeralVmProvision,
@@ -25,33 +25,21 @@ import {
 
 export function registerEphemeralVmHandlers(
   store: Store,
+  ipc: IpcHandleRegistrar,
   pluginService?:
     | PluginService
     | (() => PluginService | undefined | Promise<PluginService | undefined>),
-  ipc: IpcHandleRegistrar = ipcMain,
   options?: { skipStartupReconcile?: boolean }
 ): void {
   const resolvePluginService = async (): Promise<PluginService | undefined> =>
     typeof pluginService === 'function' ? await pluginService() : pluginService
-  if (ipc === ipcMain) {
-    for (const ch of [
-      'listRecipes',
-      'listRecipeCatalog',
-      'nodiaSetup',
-      'doctor',
-      'provision',
-      'cancelProvision'
-    ]) {
-      ipcMain.removeHandler(`ephemeralVm:${ch}`)
-    }
-  }
   registerEphemeralVmRuntimeHandlers(store, ipc)
   if (!options?.skipStartupReconcile) {
-    reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
+    reconcileInterruptedEphemeralVmProvisionsOnStartup(getAppEnvironment().getPath('userData'))
   }
 
-  ipc.handle('ephemeralVm:nodiaSetup', (event, input: unknown) => {
-    if (!isFullTrustUIRendererMainFrame(event)) {
+  ipc.handle('ephemeralVm:nodiaSetup', async (event, input: unknown) => {
+    if (!(await isTrustedNodiaSender(event))) {
       return { error: 'failed' }
     }
     return runNodiaSetup(input)
