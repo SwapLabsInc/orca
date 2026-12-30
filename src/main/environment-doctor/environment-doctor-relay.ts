@@ -94,5 +94,10 @@ export async function applyNodiaChecks(
   ])
   agents.splice(0, agents.length, ...logins)
   const ids = new Set(told.map((entry) => entry.id))
+  // The relay refuses Orca's dry-run push whatever the access, so that row never stands beside
+  // Nodia's word on the fetch. A report that tells nothing leaves Orca's own rows in.
+  if (ids.has('git.fetch')) {
+    ids.add('git.push')
+  }
   git.splice(0, git.length, ...git.filter((entry) => !ids.has(entry.id)), ...told)
 }
