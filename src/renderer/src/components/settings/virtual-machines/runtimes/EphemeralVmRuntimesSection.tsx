@@ -16,9 +16,7 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGr
 import { EphemeralVmCleanupStopDialog } from './EphemeralVmCleanupStopDialog'
 import { EphemeralVmRuntimeRow } from './EphemeralVmRuntimeRow'
 import { CloudVmSetupGuide } from './CloudVmSetupGuide'
-import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
-import { NodiaMachines } from './NodiaMachines'
-import { NodiaPhoneAccess } from './NodiaPhoneAccess'
+import { inRecipeVmList } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 
 function hasCleanupFailed(runtime: EphemeralVmRuntimeRecord): boolean {
   return (
@@ -42,15 +40,9 @@ function hasCleanupStopped(runtime: EphemeralVmRuntimeRecord): boolean {
 export function getVisibleEphemeralVmRuntimes(
   runtimes: readonly EphemeralVmRuntimeRecord[]
 ): EphemeralVmRuntimeRecord[] {
-  // Luxor VMs have their own list. A failed create and a cleanup keep their only controls here.
-  const listed = (vm: EphemeralVmRuntimeRecord): boolean =>
-    !isNodiaRecipeId(vm.recipeId) ||
-    vm.status === 'failed' ||
-    isCleanupRunning(vm) ||
-    hasCleanupFailed(vm)
   return runtimes
     .filter((runtime) => runtime.status !== 'cleaned' || runtime.sshTargetId !== undefined)
-    .filter(listed)
+    .filter((vm) => inRecipeVmList(vm, isCleanupRunning(vm) || hasCleanupFailed(vm)))
     .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
 }
 
@@ -285,17 +277,11 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
     }
   }
 
-  const controls = (
-    <>
-      <NodiaMachines onChanged={() => void refresh(false)} />
-      <NodiaPhoneAccess />
-    </>
-  )
   const hasRuntimes = runtimes.length > 0
   if (!hasRuntimes) {
-    return controls
+    return null
   }
-  const runtimesSection = (
+  return (
     <section
       className="scroll-mt-8 rounded-lg border border-border bg-card"
       data-settings-section="temporary-vm-runtimes"
@@ -370,11 +356,5 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
         }}
       />
     </section>
-  )
-  return (
-    <>
-      {controls}
-      {runtimesSection}
-    </>
   )
 }

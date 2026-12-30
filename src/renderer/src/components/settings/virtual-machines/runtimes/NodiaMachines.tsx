@@ -7,6 +7,7 @@ import type {
   NodiaPolicy
 } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { agentNames, ReconnectLogin } from './NodiaWorkspace'
+import { NodiaPhoneAccess } from './NodiaPhoneAccess'
 import { NodiaSettingRow, useNodiaSettings } from './NodiaSettings'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
@@ -40,7 +41,17 @@ import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/Set
 type Request = { method: Exclude<NodiaFleetMethod, 'fleet.tick'>; id?: string; limitAt?: number }
 type Run = (request: Request) => void
 
-export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
+/** Everything Luxor adds to the Cloud VM settings. Each part hides itself until Nodia answers. */
+export function NodiaControls() {
+  return (
+    <>
+      <NodiaMachines />
+      <NodiaPhoneAccess />
+    </>
+  )
+}
+
+function NodiaMachines() {
   const t = useTranslate()
   const mounted = useMountedRef()
   const inFlight = useRef(false)
@@ -81,9 +92,6 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
         setAsOf(Date.now())
         setMachines(result.machines)
       }
-    }
-    if (request.method !== 'workspace.list') {
-      onChanged()
     }
   })
   const refresh = !confirm && !login && !failed && refreshMs !== null
