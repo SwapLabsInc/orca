@@ -75,7 +75,7 @@ function Stage({ width }: { width: number }) {
     <div ref={setBox} className="relative h-[36rem] translate-x-0 bg-background" style={{ width }}>
       {box && (
         <PortalContainerContext.Provider value={box}>
-          <NodiaPhonePairingDialog onClose={none} />
+          <NodiaPhonePairingDialog onClose={none} onPaired={none} />
         </PortalContainerContext.Provider>
       )}
     </div>

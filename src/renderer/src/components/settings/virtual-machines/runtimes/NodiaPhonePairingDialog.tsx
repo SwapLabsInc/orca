@@ -28,12 +28,19 @@ const ask: NodiaPhoneAccessApi = (request) =>
   window.api.ephemeralVm.nodiaPhoneAccess(request).catch(() => ({ ok: false }))
 const cancel = (invitation: string) => void ask({ action: 'cancel', invitation })
 
-export function NodiaPhonePairingDialog({ onClose }: { onClose: () => void }) {
+export function NodiaPhonePairingDialog({
+  onClose,
+  onPaired
+}: {
+  onClose: () => void
+  /** A phone was approved, or may have been. This can come after the dialog was closed. */
+  onPaired: () => void
+}) {
   const t = useTranslate()
   const locale = useIntlLocale()
   const s = (key: SwapLabsStringKey) => swapLabsString(t, key)
   const [step, setStep] = useState<Step>({ name: 'waiting', for: 'nodiaPhoneStarting' })
-  // The invitation to withdraw if this dialog goes away before a phone was approved.
+  // The invitation to withdraw if this dialog goes away before Approve was pressed.
   const active = useRef<string | undefined>(undefined)
   const { invitation, expiresAt } = step.name === 'code' ? step.started : {}
 
@@ -90,10 +97,10 @@ export function NodiaPhonePairingDialog({ onClose }: { onClose: () => void }) {
   const approve = async (invitation: string, verification: string) => {
     // Leaving the comparison stops the polling and takes both buttons away.
     setStep({ name: 'waiting', for: 'nodiaPhonePairing' })
+    // From here closing must not cancel: the approval may already have given the phone access.
+    active.current = undefined
     const reply = await ask({ action: 'approve', invitation, verification })
-    if (reply.ok) {
-      active.current = undefined
-    }
+    onPaired()
     setStep(reply.ok ? { name: 'done', ...reply } : { name: 'failed', ...reply })
   }
 

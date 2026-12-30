@@ -166,6 +166,7 @@ export function NodiaPhoneAccess() {
       />
       {pairing ? (
         <NodiaPhonePairingDialog
+          onPaired={reload}
           onClose={() => {
             setPairing(false)
             reload()
