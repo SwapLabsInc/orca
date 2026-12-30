@@ -17,7 +17,8 @@ export function AwaySetting() {
   const locale = useIntlLocale()
   const id = useId()
   const [power, setPower] = useState<Extract<NodiaWorkspaceReply, { ok: true }>['power']>()
-  const [saving, setSaving] = useState(false)
+  // The time being saved. Disabling the select meanwhile would drop keyboard focus.
+  const [saving, setSaving] = useState<number>()
   const [problem, setProblem] = useState<string>()
   useEffect(() => {
     let stale = false
@@ -38,11 +39,14 @@ export function AwaySetting() {
     return null
   }
   const save = async (awayMs: number) => {
-    setSaving(true)
+    if (saving !== undefined) {
+      return
+    }
+    setSaving(awayMs)
     const reply = await window.api.ephemeralVm
       .nodiaWorkspace({ method: 'power.set', awayMs })
       .catch((): NodiaWorkspaceReply => ({ ok: false }))
-    setSaving(false)
+    setSaving(undefined)
     // A failed save leaves the value Nodia last confirmed.
     if (reply.ok && reply.power) {
       setPower(reply.power)
@@ -63,12 +67,11 @@ export function AwaySetting() {
       }
       control={
         <Select
-          value={String(power.awayMs)}
-          disabled={saving}
+          value={String(saving ?? power.awayMs)}
           onValueChange={(value) => void save(Number(value))}
         >
           <SelectTrigger id={id} size="sm">
-            <SelectValue>{awayTime(locale, power.awayMs)}</SelectValue>
+            <SelectValue>{awayTime(locale, saving ?? power.awayMs)}</SelectValue>
           </SelectTrigger>
           <SelectContent position="popper" align="end">
             {power.choices.map((ms) => (
