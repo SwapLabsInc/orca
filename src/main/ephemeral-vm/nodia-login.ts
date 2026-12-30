@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { NodiaAgent } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
+import type { NodiaAgent } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import type { Store } from '../persistence/loading-store/store'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isClaudeFolderLoginForAccount } from '../claude-accounts/selection/observed-claude-managed-login'

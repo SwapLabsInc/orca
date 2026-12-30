@@ -1,9 +1,6 @@
 import { LaunchSummary, NodiaSizePicker } from './NodiaLaunchSummary'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import type {
-  NodiaResult,
-  NodiaStatus
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
+import type { NodiaFailure, NodiaStatus } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -24,16 +21,16 @@ import type { useNodiaSetup } from './use-nodia-setup'
 type SetupProps = { setup: ReturnType<typeof useNodiaSetup> }
 
 // Nodia words its own failures. Orca only names what kept Nodia from answering.
-function failureText(t: Translate, failure: Extract<NodiaResult, { error: string }>) {
+function failureText(t: Translate, { code, remediation }: Partial<NodiaFailure['error']>) {
   return (
-    failure.remediation ??
+    remediation ??
     swapLabsString(
       t,
-      failure.error === 'missing'
+      code === 'missing'
         ? 'luxorMissing'
-        : failure.error === 'platform'
+        : code === 'platform'
           ? 'luxorPlatform'
-          : failure.error === 'busy'
+          : code === 'busy'
             ? 'luxorBusy'
             : 'luxorNoAnswer'
     )
@@ -67,21 +64,19 @@ export default function NodiaSetup({ setup: nodia }: SetupProps): React.JSX.Elem
 export function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
   const t = useTranslate()
   const [signingOut, setSigningOut] = useState(false)
-  const { result, pending, plan, run } = setup
+  const { status, failure, pending, plan, run } = setup
   const busy = Boolean(pending)
-  const status = result && 'status' in result ? result.status : undefined
-  const failure = result && 'error' in result ? result : undefined
   const onSubmit = (): void => {
     if (busy) {
       return
     }
     if (signingOut) {
       setSigningOut(false)
-      void run({ action: 'logout' })
+      void run({ method: 'auth.logout', disconnect: true })
     } else if (plan) {
       setup.setOpen(false)
     } else {
-      void run({ action: 'status' })
+      void run({ method: 'setup.status' })
     }
   }
   const label = swapLabsString(
@@ -113,16 +108,17 @@ export function NodiaSetupDialog({ setup }: SetupProps): React.JSX.Element {
             ) : (
               (failure || status) && (
                 <p role="alert" className="text-sm text-destructive">
-                  {failure
-                    ? failureText(t, failure)
-                    : (status?.remediation ?? swapLabsString(t, 'luxorNotReady'))}
+                  {failureText(t, failure ?? { remediation: status?.remediation })}
                 </p>
               )
             )}
             {pending && (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-                {swapLabsString(t, pending === 'logout' ? 'luxorSigningOut' : 'luxorCheckingSetup')}
+                {swapLabsString(
+                  t,
+                  pending === 'auth.logout' ? 'luxorSigningOut' : 'luxorCheckingSetup'
+                )}
               </p>
             )}
             <DialogFooter
@@ -187,7 +183,12 @@ function LuxorLogin({ setup, status }: SetupProps & { status: NodiaStatus }) {
         if (input.current) {
           input.current.value = ''
         }
-        void setup.run({ action: 'login', id: createNonSecureContextUuid(), token, disconnect })
+        void setup.run({
+          method: 'auth.login',
+          id: createNonSecureContextUuid(),
+          login: token ? { token } : { browser: true },
+          disconnect
+        })
       }}
     >
       {status.reauthRequired && <p className="text-sm">{swapLabsString(t, 'luxorExpired')}</p>}

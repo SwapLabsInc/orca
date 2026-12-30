@@ -1,12 +1,35 @@
 import { app } from 'electron'
+import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import { runProcess } from '@orca/process-host'
-import { nodiaPaths } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-process'
+import { nodiaCliPath } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe-env'
+import {
+  luxorRecipe,
+  luxorRecipeId
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 
-export function appNodiaPaths() {
-  return nodiaPaths(process.resourcesPath, app.isPackaged ? undefined : app.getAppPath())
+// Luxor's ID is reserved: a repository's recipe of that name never stands in for the bundled one.
+export { luxorRecipeId }
+
+const cli = () => nodiaCliPath(process.resourcesPath, app.isPackaged ? undefined : app.getAppPath())
+
+/** Why Nodia cannot be asked anything on this computer, if it cannot. */
+export async function nodiaUnavailable(): Promise<'platform' | 'missing' | undefined> {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') {
+    return 'platform'
+  }
+  return access(cli()).then(
+    () => undefined,
+    () => 'missing' as const
+  )
+}
+
+export async function bundledLuxor() {
+  return (await nodiaUnavailable())
+    ? null
+    : { recipe: luxorRecipe, source: 'builtin' as const, repoHooks: null }
 }
 
 const response = lazyZodSchema(() =>
@@ -30,7 +53,7 @@ export async function callNodia(
   delete env.NODE_PATH
   const result = await runProcess({
     program: 'node',
-    args: [appNodiaPaths().ORCA_NODIA_CLI, 'rpc'],
+    args: [cli(), 'rpc'],
     cwd: homedir(),
     env,
     input: JSON.stringify({ ...request, version: 1 }),

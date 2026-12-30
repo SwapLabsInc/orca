@@ -20,7 +20,7 @@ import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { repoIsRemote } from '../../../../../shared/agent-launch/startup/agent-launch-remote'
 import { getRuntimeEnvironmentIdForRepo } from '@/lib/workspace/ownership/repo-runtime-owner'
-import { useEphemeralVmRecipeOptions } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
+import { luxorOffered, useEphemeralVmRecipeOptions } from './luxor-recipes'
 import { selectProjectFirstReason } from './runtime-target-selection-copy'
 import type { ComposerGroups } from '../composer-groups'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -242,9 +242,8 @@ export function useComposerRuntimeTargetSelection(
 
   const selectedRecipeRepoConnectionId = selectedRepo?.connectionId ?? null
 
-  const customRecipesEnabled = settings?.experimentalEphemeralVms === true
-  const ephemeralVmsEnabled =
-    customRecipesEnabled || typeof window.api.ephemeralVm?.nodiaSetup === 'function'
+  // Only probe enabled experiments or hidden features can raise setup errors.
+  const ephemeralVmsEnabled = settings?.experimentalEphemeralVms === true || luxorOffered()
 
   const {
     recipes: ephemeralVmRecipes,
@@ -257,7 +256,6 @@ export function useComposerRuntimeTargetSelection(
   } = useEphemeralVmRecipeOptions({
     // Placement must not gate this: turning it off drops the user's pick.
     enabled: ephemeralVmsEnabled,
-    bundledOnly: !customRecipesEnabled,
     repoId: selectedRecipeRepoId,
     repoIsGit: selectedRepoIsGit,
     repoConnectionId: selectedRecipeRepoConnectionId,

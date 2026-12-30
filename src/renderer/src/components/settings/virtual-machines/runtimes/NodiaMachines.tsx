@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
-import type { NodiaAgent } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
 import type {
-  NodiaFleetRequest,
+  NodiaAgent,
+  NodiaFleetMethod,
   NodiaMachine,
   NodiaPolicy
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { agentNames, ReconnectLogin } from './NodiaWorkspace'
-import { AwaySetting } from './NodiaAway'
+import { NodiaSettingRow, useNodiaSettings } from './NodiaSettings'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
@@ -37,20 +37,8 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
 
-type Request = Exclude<NodiaFleetRequest, { action: 'tick' }>
+type Request = { method: Exclude<NodiaFleetMethod, 'fleet.tick'>; id?: string; limitAt?: number }
 type Run = (request: Request) => void
-
-function mergeMachines(previous: NodiaMachine[], current: NodiaMachine[]) {
-  // Keep recovery commands selectable between successful refreshes.
-  const commands = new Map(previous.map(({ id, sshCommand }) => [id, sshCommand]))
-  return current.map((machine) => {
-    const command = commands.get(machine.id)
-    if (command && machine.state === 'RUNNING' && machine.orphan && !machine.sshCommand) {
-      return { ...machine, sshCommand: command }
-    }
-    return machine
-  })
-}
 
 export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
   const t = useTranslate()
@@ -59,30 +47,30 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
   const [machines, setMachines] = useState<NodiaMachine[]>([])
   const [refreshMs, setRefreshMs] = useState<number | null>(30_000)
   const [policy, setPolicy] = useState<NodiaPolicy>()
-  const [pending, setPending] = useState<Request['action']>()
+  const [pending, setPending] = useState<Request['method']>()
   const [message, setMessage] = useState<string>()
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState<NodiaMachine>()
   const [login, setLogin] = useState<{ machine: NodiaMachine; agent: NodiaAgent }>()
   const [asOf, setAsOf] = useState(0)
+  const { listed, setListed } = useNodiaSettings()
   const run = useLatestHandler(async (request: Request) => {
     const api = window.api.ephemeralVm
-    if (!api?.nodiaFleet || inFlight.current) {
+    if (!api?.nodia || inFlight.current) {
       return
     }
     inFlight.current = true
-    setPending(request.action)
-    const result = await api.nodiaFleet(request).catch(() => null)
+    setPending(request.method)
+    const reply = await api.nodia(request).catch(() => null)
     inFlight.current = false
     if (!mounted.current) {
       return
     }
     setPending(undefined)
-    setMessage(result?.message)
-    if (!result) {
-      setFailed(true)
-    } else {
-      setFailed(Boolean(result.error))
+    const result = reply?.ok ? reply.result : undefined
+    setMessage(reply?.ok ? reply.result.message : reply?.error.remediation)
+    setFailed(!result || Boolean(result.error))
+    if (result) {
       if (result.policy) {
         setPolicy(result.policy)
       }
@@ -91,10 +79,10 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       }
       if (!result.error || result.machines.length) {
         setAsOf(Date.now())
-        setMachines((previous) => mergeMachines(previous, result.machines))
+        setMachines(result.machines)
       }
     }
-    if (request.action !== 'list') {
+    if (request.method !== 'workspace.list') {
       onChanged()
     }
   })
@@ -102,7 +90,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
   useEffect(() => {
     if (refresh) {
       return installWindowVisibilityInterval({
-        run: () => void run({ action: 'list' }),
+        run: () => void run({ method: 'workspace.list' }),
         intervalMs: refreshMs
       })
     }
@@ -112,7 +100,8 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
     machines.map((vm) => ({ id: vm.id, label: vm.name, machine: vm }))
   )
 
-  if (!machines.length && !failed) {
+  // The settings show whenever Nodia answers, so also before the first VM.
+  if (!machines.length && !failed && !listed?.settings.length && !listed?.problem) {
     return null
   }
   const title = swapLabsString(t, 'luxorVmsTitle')
@@ -136,7 +125,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
             variant="ghost"
             size="xs"
             disabled={busy}
-            onClick={() => void run({ action: 'list' })}
+            onClick={() => void run({ method: 'workspace.list' })}
           >
             {swapLabsString(t, 'luxorRefresh')}
           </Button>
@@ -146,7 +135,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
               variant="outline"
               size="xs"
               disabled={busy || failed}
-              onClick={() => void run({ action: 'pauseAll' })}
+              onClick={() => void run({ method: 'fleet.pauseAll' })}
             >
               {swapLabsString(t, 'luxorPauseAll')}
             </Button>
@@ -158,7 +147,10 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
       {pending && (
         <DelayedLoadingStatus
           className="empty:hidden my-2"
-          label={swapLabsString(t, pending === 'list' ? 'luxorVmsChecking' : 'luxorVmsUpdating')}
+          label={swapLabsString(
+            t,
+            pending === 'workspace.list' ? 'luxorVmsChecking' : 'luxorVmsUpdating'
+          )}
         />
       )}
       {failed && (
@@ -166,7 +158,14 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
           {message || swapLabsString(t, 'luxorVmsFailed')}
         </p>
       )}
-      <AwaySetting />
+      {listed?.problem && (
+        <p role="alert" className="py-3 text-xs text-destructive">
+          {listed.problem}
+        </p>
+      )}
+      {listed?.settings.map((setting) => (
+        <NodiaSettingRow key={setting.id} setting={setting} onListed={setListed} />
+      ))}
       {rows.searchable && <HostListSearchField value={rows.query} onChange={rows.setQuery} />}
       <SettingsGroupScrollRows rowCount={rows.shown.length} label={title}>
         {rows.shown.map(({ machine }) => (
@@ -177,11 +176,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
             disabled={busy || failed}
             run={run}
             destroy={() => setConfirm(machine)}
-            reconnectLogin={
-              typeof window.api.ephemeralVm?.nodiaWorkspace === 'function'
-                ? (agent) => setLogin({ machine, agent })
-                : undefined
-            }
+            reconnectLogin={(agent) => setLogin({ machine, agent })}
           />
         ))}
       </SettingsGroupScrollRows>
@@ -212,7 +207,7 @@ export function NodiaMachines({ onChanged }: { onChanged: () => void }) {
               disabled={busy || failed}
               onClick={() => {
                 if (confirm) {
-                  void run({ action: 'destroy', id: confirm.id })
+                  void run({ method: 'fleet.destroy', id: confirm.id })
                   setConfirm(undefined)
                 }
               }}
@@ -244,29 +239,23 @@ export function MachineRow({
   const t = useTranslate()
   const locale = useIntlLocale()
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' })
-  const { id, state, orphan, canRecover, canDestroy, sshCommand, totalUsd, limitAt } = machine
+  const { id, state, orphan, sshCommand, totalUsd, limitAt, deadline } = machine
   const running = state === 'RUNNING'
-  const pauseAt = Math.min(machine.deadline ?? Infinity, limitAt ?? Infinity)
   const extend = running && machine.canExtend && limitAt != null
   const logins = running && machine.current && !orphan ? reconnectLogin : undefined
-  const reconnect = orphan && canRecover && !sshCommand
-  const remove = orphan && canDestroy
+  // Only a VM that no workspace holds and this computer manages is recovered or destroyed here.
+  const loose = orphan && machine.canPause
+  const reconnect = loose && !sshCommand
   return (
     <div data-settings-row="" className="flex flex-wrap items-center justify-between gap-2 py-3">
       <div className="min-w-0 flex-1 basis-72 space-y-0.5">
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="truncate text-sm font-medium">{machine.name}</span>
-          <span className="text-xs text-muted-foreground">
-            {running
-              ? swapLabsString(t, 'luxorRunning')
-              : state === 'PAUSED'
-                ? swapLabsString(t, 'luxorPaused')
-                : state}
-          </span>
-          {running && Number.isFinite(pauseAt) && (
+          <span className="text-xs text-muted-foreground">{machine.stateLabel}</span>
+          {running && deadline != null && (
             <span className="text-xs">
               {swapLabsString(t, 'luxorPausesIn', {
-                minutes: Math.max(0, Math.ceil((pauseAt - asOf) / 60000))
+                minutes: Math.max(0, Math.ceil((deadline - asOf) / 60000))
               })}
             </span>
           )}
@@ -284,10 +273,10 @@ export function MachineRow({
               ` · ${swapLabsString(t, 'luxorCostSoFar', { cost: money.format(totalUsd) })}`}
           </p>
         )}
-        {orphan && canRecover && state === 'PAUSED' && (
+        {loose && state === 'PAUSED' && (
           <p className="text-xs text-muted-foreground">{swapLabsString(t, 'luxorResumeBilling')}</p>
         )}
-        {orphan && !canRecover && !canDestroy && (
+        {orphan && !loose && (
           <p className="text-xs text-muted-foreground">{swapLabsString(t, 'luxorDashboardHint')}</p>
         )}
       </div>
@@ -298,12 +287,12 @@ export function MachineRow({
             variant="outline"
             size="xs"
             disabled={disabled}
-            onClick={() => run({ action: 'pause', id })}
+            onClick={() => run({ method: 'fleet.pause', id })}
           >
             {swapLabsString(t, 'luxorPause')}
           </Button>
         )}
-        {(extend || logins || reconnect || remove) && (
+        {(extend || logins || loose) && (
           <DropdownMenu>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -326,7 +315,7 @@ export function MachineRow({
               {extend && (
                 <DropdownMenuItem
                   disabled={disabled}
-                  onSelect={() => run({ action: 'extend', id, limitAt })}
+                  onSelect={() => run({ method: 'fleet.extend', id, limitAt })}
                 >
                   {swapLabsString(t, 'luxorExtend', { hours: machine.windowMs / 3600000 })}
                 </DropdownMenuItem>
@@ -340,12 +329,12 @@ export function MachineRow({
               {reconnect && (
                 <DropdownMenuItem
                   disabled={disabled}
-                  onSelect={() => run({ action: 'reconnect', id })}
+                  onSelect={() => run({ method: 'fleet.reconnect', id })}
                 >
                   {swapLabsString(t, 'luxorReconnectSsh')}
                 </DropdownMenuItem>
               )}
-              {remove && (
+              {loose && (
                 <DropdownMenuItem variant="destructive" disabled={disabled} onSelect={destroy}>
                   {swapLabsString(t, 'luxorDestroy')}
                 </DropdownMenuItem>

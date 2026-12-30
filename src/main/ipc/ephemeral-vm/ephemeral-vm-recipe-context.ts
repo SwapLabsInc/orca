@@ -1,5 +1,4 @@
-import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
-import { bundledLuxorRecipe } from '../../ephemeral-vm/nodia-setup'
+import { bundledLuxor, luxorRecipeId } from '../../ephemeral-vm/nodia-client'
 import type { Store } from '../../persistence/loading-store/store'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
@@ -45,15 +44,9 @@ const RECIPE_CATALOG_READ_CONCURRENCY = 8
 
 export async function listRecipes(
   store: Store,
-  repoId: string | null,
-  pluginRecipes: readonly OrcaVmRecipe[] = [],
-  bundledOnly = false
+  repoId: string,
+  pluginRecipes: readonly OrcaVmRecipe[] = []
 ): Promise<EphemeralVmRecipeListResult> {
-  // Remote catalog IDs may collide with local ones. Discovery must never load a checkout's hooks.
-  if (repoId === null) {
-    const builtin = bundledOnly ? await bundledLuxorRecipe() : null
-    return { status: 'ok', repoPath: null, recipes: builtin ? [builtin] : [], diagnostics: [] }
-  }
   const repo = store.getRepo(repoId)
   if (!repo || isFolderRepo(repo)) {
     return failedRecipeList(null, ephemeralVmFailure('repoNotFound', { repoId }))
@@ -61,16 +54,11 @@ export async function listRecipes(
   if (repo.connectionId) {
     return failedRecipeList(repo.path, ephemeralVmFailure('remoteRepoUnsupported'))
   }
-  const builtin = await bundledLuxorRecipe()
-  const hooks = bundledOnly ? null : await loadHooksAsync(repo.path)
-  const custom = combineEphemeralVmRecipes(hooks?.environmentRecipes ?? [], pluginRecipes)
+  const hooks = await loadHooksAsync(repo.path)
   return {
     status: 'ok',
     repoPath: repo.path,
-    recipes: [
-      ...(builtin ? [builtin] : []),
-      ...custom.filter((recipe) => recipe.id !== luxorRecipeId)
-    ],
+    recipes: combineEphemeralVmRecipes(hooks?.environmentRecipes ?? [], pluginRecipes),
     diagnostics: hooks?.environmentRecipeDiagnostics ?? []
   }
 }
@@ -183,8 +171,7 @@ export async function resolveRecipeWithSourceForRepo(
   pluginRecipes: readonly OrcaVmRecipe[] = []
 ): Promise<ResolvedRepoRecipe | null> {
   if (recipeId === luxorRecipeId) {
-    const recipe = await bundledLuxorRecipe()
-    return recipe ? { recipe, source: 'builtin', repoHooks: null } : null
+    return bundledLuxor()
   }
   const repoHooks = await loadHooksAsync(repoPath)
   const repoRecipe = (repoHooks?.environmentRecipes ?? []).find((recipe) => recipe.id === recipeId)

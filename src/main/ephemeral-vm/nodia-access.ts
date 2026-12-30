@@ -2,10 +2,9 @@ import { app } from 'electron'
 import { createHash } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  nodiaAccess,
-  type NodiaAgent
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
+import type { NodiaAgent, NodiaReply } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
+import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
+import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import { canUseRepoWideTrust } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { getCommittedStoreTrustedOrcaHooks } from '../runtime/client/mutate-trusted-orca-hooks'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
@@ -57,7 +56,7 @@ const remembered = lazyZodSchema(() =>
   z.object({ revision: z.string(), claude: z.literal(true), codex: z.literal(true) })
 )
 
-export async function preferences(store: Store, repoId: string, provider: string) {
+async function preferences(store: Store, repoId: string, provider: string) {
   const { file, revision, canRemember } = await scope(store, repoId, provider)
   let share = false
   if (canRemember) {
@@ -70,7 +69,7 @@ export async function preferences(store: Store, repoId: string, provider: string
   return { access: { share, revision } }
 }
 
-export async function connectLogin(
+async function connectLogin(
   store: Store,
   target: { workspaceId: string },
   expected: string,
@@ -109,7 +108,7 @@ export async function provisionLogins(
   data: unknown,
   signal?: AbortSignal
 ) {
-  const access = nodiaAccess.parse(input)
+  const access = z.object({ share: z.boolean(), revision: z.string() }).parse(input)
   if (!isPlainRecord(data)) {
     throw new Error('Missing VM identity')
   }
@@ -142,4 +141,59 @@ export async function provisionLogins(
     }
   }
   return failed
+}
+
+const requests = lazyZodSchema(() =>
+  z.discriminatedUnion('method', [
+    z.object({
+      method: z.literal('credentials.preferences'),
+      repoId: z.string().min(1),
+      provider: z.string().regex(/^[a-f0-9]{64}$/)
+    }),
+    z.object({
+      method: z.literal('credentials.reconnect'),
+      target: z.strictObject({ workspaceId: z.string() }),
+      expected: z.string(),
+      agent: z.enum(['claude', 'codex']),
+      acceptCredentialAccess: z.literal(true)
+    })
+  ])
+)
+
+/** The two things asked about logins. Both are Orca's own: Nodia never sees which account is selected. */
+export async function runNodiaCredentials(
+  input: unknown,
+  store: Store
+): Promise<NodiaReply<'credentials.preferences' | 'credentials.reconnect'>> {
+  const failed = (remediation?: string) => ({
+    ok: false as const,
+    error: { code: 'failed', remediation }
+  })
+  const request = requests.safeParse(input)
+  if (!request.success) {
+    return failed()
+  }
+  const command = request.data
+  if (command.method === 'credentials.preferences') {
+    return { ok: true, result: await preferences(store, command.repoId, command.provider) }
+  }
+  const current = async () =>
+    (await listEphemeralVmRuntimesAsync(app.getPath('userData'))).some(
+      (vm) =>
+        vm.recipeId === luxorRecipeId &&
+        vm.status === 'running' &&
+        vm.recipeResult?.userData?.id === command.expected &&
+        vm.recipeResult.userData.workspaceId === command.target.workspaceId
+    )
+  if (!(await current())) {
+    return failed('Refresh the running VM list and try again.')
+  }
+  try {
+    if (!(await connectLogin(store, command.target, command.expected, command.agent, current))) {
+      return failed('Sign in to the selected account in Orca, then reconnect.')
+    }
+    return { ok: true, result: null }
+  } catch {
+    return failed('Could not verify the selected account. Check your Orca login and reconnect.')
+  }
 }

@@ -13,10 +13,7 @@ const EPHEMERAL_VM_STORE_FILES = [
 export const EPHEMERAL_VM_IPC_CHANNELS = [
   'ephemeralVm:listRecipes',
   'ephemeralVm:listRecipeCatalog',
-  'ephemeralVm:nodiaSetup',
-  'ephemeralVm:nodiaWorkspace',
-  'ephemeralVm:nodiaFleet',
-  'ephemeralVm:nodiaPhoneAccess',
+  'ephemeralVm:nodia',
   'ephemeralVm:doctor',
   'ephemeralVm:provision',
   'ephemeralVm:cancelProvision',
@@ -61,6 +58,7 @@ export function registerLazyEphemeralVmHandlers(
   }
 
   registerLazyIpcHandleGroup(EPHEMERAL_VM_IPC_CHANNELS, async (ipc) => {
+    await import('./nodia-ipc').then((nodia) => nodia.registerNodiaHandler(store, ipc))
     const { registerEphemeralVmHandlers } = await import('./ephemeral-vm')
     registerEphemeralVmHandlers(store, pluginService, ipc, {
       skipStartupReconcile: startupReconciled

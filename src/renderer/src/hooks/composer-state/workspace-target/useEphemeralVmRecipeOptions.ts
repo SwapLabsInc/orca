@@ -1,4 +1,3 @@
-import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -12,7 +11,6 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 type EphemeralVmRecipeOptionsArgs = {
   enabled: boolean
-  bundledOnly: boolean
   repoId: string | null
   repoIsGit: boolean
   repoConnectionId: string | null
@@ -27,7 +25,6 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   recipes: OrcaVmRecipe[]
   selectedRecipeId: string | null
   setSelectedRecipeId: (recipeId: string | null) => void
-  selectLocalLuxor: (repoId: string) => void
   /** Asked for, but the list to pick it from has not been read. */
   unlistedRecipeId: string | null
   /** A draft's recipe is still being looked up; creating now would run without it. */
@@ -44,40 +41,28 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   }
   const [userChangedSelection, setUserChangedSelection] = useState(false)
   const userChangedSelectionRef = useRef(false)
-  const localLuxor = useRef<string | null>(null)
   const handleSelectRecipeId = useCallback((recipeId: string | null): void => {
-    localLuxor.current = null
     userChangedSelectionRef.current = true
     setUserChangedSelection(true)
     setSelectedRecipeId(recipeId)
   }, [])
-  const selectLocalLuxor = useCallback(
-    (repoId: string) => {
-      handleSelectRecipeId(luxorRecipeId)
-      localLuxor.current = repoId
-    },
-    [handleSelectRecipeId]
-  )
   // Failures stay coded until render so a language switch relocalizes them.
   const [errors, setErrors] = useState<EphemeralVmFailure[]>([])
   const requestGeneration = useRef(0)
-  const local = !args.repoConnectionId && args.repoExecutionHostId === LOCAL_EXECUTION_HOST_ID
   const canLoad =
     args.enabled &&
-    Boolean(args.repoId && args.repoExecutionHostId) &&
+    Boolean(args.repoId) &&
     args.repoIsGit &&
+    !args.repoConnectionId &&
+    args.repoExecutionHostId === LOCAL_EXECUTION_HOST_ID &&
     !args.projectGroupTarget
-  const bundledOnly = !local || args.bundledOnly
 
   const load = useCallback(
     (resetSelection: boolean): void => {
       const generation = ++requestGeneration.current
       if (resetSelection) {
-        if (!local || !canLoad || localLuxor.current !== args.repoId) {
-          localLuxor.current = null
-          setSelectedRecipeId(null)
-        }
         setRecipes([])
+        setSelectedRecipeId(null)
         setListed(false)
         setSettled(false)
         setErrors([])
@@ -86,9 +71,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
         return
       }
       void window.api.ephemeralVm
-        .listRecipes(
-          local ? { repoId: args.repoId, bundledOnly } : { repoId: null, bundledOnly: true }
-        )
+        .listRecipes({ repoId: args.repoId })
         .then((result) => {
           if (generation !== requestGeneration.current) {
             return
@@ -97,14 +80,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setRecipes(nextRecipes)
           setListed(result.status !== 'error')
           setSettled(true)
-          const keepLuxor = local && localLuxor.current === args.repoId
           setSelectedRecipeId((current) => {
-            if (!local) {
-              return null
-            }
-            if (keepLuxor) {
-              return luxorRecipeId
-            }
             if (resetSelection) {
               return args.initialRecipeId &&
                 (!args.restoresInitialRecipeOnce ||
@@ -138,22 +114,12 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
             return
           }
           setRecipes([])
-          if (!localLuxor.current) {
-            setSelectedRecipeId(null)
-          }
+          setSelectedRecipeId(null)
           setErrors([{ error: errorMessage(cause) }])
           setSettled(true)
         })
     },
-    [
-      bundledOnly,
-      local,
-      args.initialRecipeId,
-      args.repoId,
-      args.restoresInitialRecipeOnce,
-      canLoad,
-      initialRepoId
-    ]
+    [args.initialRecipeId, args.repoId, args.restoresInitialRecipeOnce, canLoad, initialRepoId]
   )
 
   useEffect(() => {
@@ -164,7 +130,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   }, [load])
 
   useEffect(() => {
-    if (!canLoad || bundledOnly || !window.api.plugins?.onChanged) {
+    if (!canLoad || !window.api.plugins?.onChanged) {
       return
     }
     return window.api.plugins.onChanged((event) => {
@@ -172,18 +138,17 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
         load(false)
       }
     })
-  }, [bundledOnly, canLoad, load])
+  }, [canLoad, load])
 
   useUiLanguageRevision(canLoad && errors.length > 0)
   const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
   const unlistedRecipeId =
-    local && !listed && canLoad && args.repoId === initialRepoId && !userChangedSelection
+    !listed && canLoad && args.repoId === initialRepoId && !userChangedSelection
       ? (args.initialRecipeId ?? null)
       : null
   return {
     recipes,
-    selectedRecipeId: local ? selectedRecipeId : null,
-    selectLocalLuxor,
+    selectedRecipeId,
     setSelectedRecipeId: handleSelectRecipeId,
     unlistedRecipeId,
     restoringRecipe: args.restoresInitialRecipeOnce && unlistedRecipeId !== null && !settled,

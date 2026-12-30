@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
-import type {
-  NodiaPhoneDevice,
-  NodiaPhoneReplies
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-phone-access'
+import type { NodiaResults } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { NodiaPhonePairingDialog } from './NodiaPhonePairingDialog'
+
+type NodiaPhoneDevice = NodiaResults['access.devices.list'][number]
 
 function NodiaPhoneList({
   devices,
@@ -122,22 +121,23 @@ export function NodiaPhonePanel({
 
 export function NodiaPhoneAccess() {
   const mounted = useMountedRef()
-  const [status, setStatus] = useState<Extract<NodiaPhoneReplies['status'], { ok: true }>>()
+  const [status, setStatus] = useState<{ pairing: string; devices: NodiaPhoneDevice[] }>()
   const [pairing, setPairing] = useState(false)
   const [busy, setBusy] = useState<string>()
   const [turn, setTurn] = useState(0)
   const reload = () => setTurn((n) => n + 1)
   useEffect(() => {
     let stale = false
-    void window.api.ephemeralVm.nodiaPhoneAccess({ action: 'status' }).then(
-      (reply) => {
-        // Only a valid answer shows this at all: older Nodia versions and remote hosts give none.
-        if (!stale && reply?.ok && Array.isArray(reply.devices)) {
-          setStatus(reply)
-        }
-      },
-      () => {}
-    )
+    const ask = window.api.ephemeralVm?.nodia
+    const read = async () => {
+      // Only two valid answers show this at all: older hosts and the web client give none.
+      const known = await ask?.({ method: 'access.capabilities' })
+      const listed = known?.ok ? await ask?.({ method: 'access.devices.list' }) : undefined
+      if (!stale && known?.ok && listed?.ok) {
+        setStatus({ pairing: known.result.pairing, devices: listed.result })
+      }
+    }
+    void read().catch(() => {})
     return () => {
       stale = true
     }
@@ -150,7 +150,7 @@ export function NodiaPhoneAccess() {
   }
   const revoke = async (device: string) => {
     setBusy(device)
-    await window.api.ephemeralVm.nodiaPhoneAccess({ action: 'revoke', device }).catch(() => {})
+    await window.api.ephemeralVm.nodia({ method: 'access.devices.revoke', device }).catch(() => {})
     if (mounted.current) {
       setBusy(undefined)
       reload()

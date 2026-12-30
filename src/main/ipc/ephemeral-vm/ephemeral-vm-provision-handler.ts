@@ -1,12 +1,5 @@
-import {
-  isNodiaRecipeId,
-  luxorRecipeId
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
-import { isNodiaSize, type NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
-import { isFullTrustUIRendererMainFrame } from '../ui'
-import { provisionLogins } from '../../ephemeral-vm/nodia-access'
-import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
 import { app, type IpcMainInvokeEvent } from 'electron'
+import { nodiaLaunch } from './nodia-launch'
 import type { Store } from '../../persistence/loading-store/store'
 import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import {
@@ -77,9 +70,7 @@ export type EphemeralVmProvisionIpcResult =
     } & EphemeralVmFailure)
 
 export type EphemeralVmProvisionIpcArgs = {
-  nodiaSize?: NodiaSize
-  nodiaApproval?: string
-  nodiaAccess?: NodiaAccess
+  nodia?: unknown
   repoId: string
   recipeId: string
   workspaceName?: string
@@ -101,10 +92,6 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
   controller.abort()
   activeProvisionControllers.delete(provisionId)
   return { cancelled: true }
-}
-
-function canShareNodiaLogin(event: IpcMainInvokeEvent, source: string, recipeId: string) {
-  return source === 'builtin' && recipeId === luxorRecipeId && isFullTrustUIRendererMainFrame(event)
 }
 
 export async function handleEphemeralVmProvision(
@@ -136,11 +123,7 @@ export async function handleEphemeralVmProvision(
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
   try {
     const resolvedPluginService =
-      args.recipeId === luxorRecipeId
-        ? undefined
-        : typeof pluginService === 'function'
-          ? await pluginService()
-          : pluginService
+      typeof pluginService === 'function' ? await pluginService() : pluginService
     if (controller?.signal.aborted) {
       return provisionFailure(ephemeralVmFailure('provisionCancelled'))
     }
@@ -194,39 +177,22 @@ export async function handleEphemeralVmProvision(
       recipeRepoUrl = source.remoteUrl ?? recipeRepoUrl
     }
     const repoUrl = getProvisionedRootRecipeRepoUrl(recipe.checkoutMode, recipeRepoUrl)
-    // Built-in provisioning uses desktop credentials and needs no project secrets.
-    const projectCtx =
-      resolved.source === 'builtin'
-        ? null
-        : await resolveProjectRuntimeContext({
-            store,
-            repoId: repo.repo.id,
-            projectId: args.projectId,
-            principal: { kind: 'user-terminal' },
-            stage: 'build',
-            timeoutMs: 5_000
-          })
-    const extraEnv = recipeEnvironment(
-      recipe.id,
-      projectCtx?.env ?? {},
-      args,
-      resolved.source === 'builtin',
-      resolved.source === 'builtin' &&
-        canUseRepoWideTrust(
-          getCommittedStoreTrustedOrcaHooks(store),
-          store.getRepos(),
-          repo.repo.id
-        )
-    )
-    if (!extraEnv) {
-      return provisionFailure({ error: 'Invalid Luxor VM size or setup approval.' })
-    }
+    const nodia = nodiaLaunch(event, args, store, resolved.source, repo.repo.id)
+    const projectCtx = await resolveProjectRuntimeContext({
+      store: nodia ? undefined : store,
+      repoId: repo.repo.id,
+      projectId: args.projectId,
+      principal: { kind: 'user-terminal' },
+      stage: 'build',
+      timeoutMs: 5_000
+    })
     const result = await provisionEphemeralVmRuntime({
       userDataPath: app.getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
-      ...(Object.keys(extraEnv).length > 0 ? { extraEnv } : {}),
+      ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
+      ...nodia?.create,
       projectId: args.projectId,
       workspaceId: args.workspaceId,
       workspaceName: args.workspaceName,
@@ -250,22 +216,7 @@ export async function handleEphemeralVmProvision(
     const connection = getEphemeralVmRecipeResultConnection(result.start.result)
     if (connection.type === 'ssh') {
       try {
-        const warnings = getEphemeralVmRecipeResultWarnings(result.start.result)
-        if (args.nodiaAccess && canShareNodiaLogin(event, resolved.source, recipe.id)) {
-          const failed = await provisionLogins(
-            store,
-            repo.repo.id,
-            args.nodiaAccess,
-            result.start.result.userData,
-            controller?.signal
-          ).catch(() => ['Account sharing'])
-          if (failed.length) {
-            warnings.push({
-              id: 'nodia-login',
-              message: `${failed.join(', ')} could not be verified. Reconnect the login from the VM’s menu under Luxor VMs in Settings.`
-            })
-          }
-        }
+        const shared = (await nodia?.shareLogins(result.start.result, controller?.signal)) ?? []
         const ssh = await connectRuntimeOwnedSshTarget({
           runtimeId: result.runtime.id,
           connection
@@ -284,7 +235,7 @@ export async function handleEphemeralVmProvision(
           environmentId: ssh.environmentId,
           ...(expectedRefHead ? { expectedRefHead } : {}),
           stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
-          warnings
+          warnings: getEphemeralVmRecipeResultWarnings(result.start.result).concat(shared)
         }
       } catch (error) {
         await cleanupEphemeralVmRuntime({
@@ -340,34 +291,6 @@ export async function handleEphemeralVmProvision(
     if (args.provisionId) {
       activeProvisionControllers.delete(args.provisionId)
     }
-  }
-}
-
-function recipeEnvironment(
-  recipeId: string,
-  env: Record<string, string>,
-  { nodiaSize: size, nodiaApproval: approval }: EphemeralVmProvisionIpcArgs,
-  builtin: boolean,
-  trustedRepository: boolean
-) {
-  if (!isNodiaRecipeId(recipeId)) {
-    return env
-  }
-  if (size !== undefined && !isNodiaSize(size)) {
-    return null
-  }
-  if (
-    builtin &&
-    approval !== undefined &&
-    (typeof approval !== 'string' || !/^[0-9a-f]{64}$/.test(approval))
-  ) {
-    return null
-  }
-  return {
-    ...env,
-    ORCA_NODIA_SIZE: size ?? (recipeId === 'nodia-tenki' ? 'medium' : ''),
-    ORCA_NODIA_TRUSTED: trustedRepository ? '1' : '',
-    ...(builtin ? { ORCA_NODIA_APPROVAL: approval ?? '' } : {})
   }
 }
 

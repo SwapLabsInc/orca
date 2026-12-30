@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
-import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
+import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { reportNodiaWork, trackNodiaActivity } from './nodia-activity'
 
 function warn(vm: NodiaMachine, remaining: number) {
@@ -24,15 +24,16 @@ function warn(vm: NodiaMachine, remaining: number) {
               onClick: () => {
                 const failed = () => toast.error(swapLabsString(translate, 'luxorKeepFailed'))
                 void window.api.ephemeralVm
-                  .nodiaFleet(
+                  .nodia(
                     hard
-                      ? { action: 'extend', id: vm.id, limitAt: vm.limitAt! }
-                      : { action: 'tick', active: [vm.workspaceId!] }
+                      ? { method: 'fleet.extend', id: vm.id, limitAt: vm.limitAt }
+                      : { method: 'fleet.tick', active: [vm.workspaceId] }
                   )
-                  .then((result) => {
+                  .then((reply) => {
                     if (
-                      result.error ||
-                      !result.machines.some(
+                      !reply.ok ||
+                      reply.result.error ||
+                      !reply.result.machines.some(
                         (item) =>
                           item.id === vm.id &&
                           item.state === 'RUNNING' &&
@@ -83,10 +84,14 @@ export function startNodiaMonitor() {
     let again = false
     try {
       reportNodiaWork(batch)
-      const result = await api.nodiaFleet({ action: 'tick', active: [...batch] })
-      if (stopped || result.unavailable) {
+      const reply = await api.nodia({ method: 'fleet.tick', active: [...batch] })
+      if (stopped || (reply.ok && reply.result.unavailable)) {
         return
       }
+      if (!reply.ok) {
+        throw new Error(reply.error.code)
+      }
+      const result = reply.result
       if (result.nextTickMs != null) {
         intervalMs = result.nextTickMs
         again = true

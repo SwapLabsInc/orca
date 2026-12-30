@@ -116,11 +116,9 @@ export function collectPackagedAppProblems({ appUpdate, packageJson, expectedVer
 }
 
 function readPackagedApp(resourcesDir) {
-  for (const file of ['nodia.cjs', 'nodia-recipe.mjs']) {
-    const path = join(resourcesDir, 'nodia', file)
-    if (!statSync(path, { throwIfNoEntry: false })?.size) {
-      fail([`Missing or empty Nodia resource: ${path}`])
-    }
+  const nodia = join(resourcesDir, 'nodia', 'nodia.cjs')
+  if (!statSync(nodia, { throwIfNoEntry: false })?.size) {
+    fail([`Missing or empty Nodia resource: ${nodia}`])
   }
   const require = createRequire(import.meta.url)
   const { extractFile } = require('@electron/asar')

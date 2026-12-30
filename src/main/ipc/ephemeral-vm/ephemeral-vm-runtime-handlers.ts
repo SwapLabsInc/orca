@@ -1,20 +1,16 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
-import { isFullTrustUIRendererMainFrame } from '../ui'
-import { runNodiaWorkspace } from '../../ephemeral-vm/nodia-workspace'
-import { runNodiaPhoneAccess, scheduleNodiaPhoneNames } from '../../ephemeral-vm/nodia-phone-access'
-import { runNodiaFleet } from '../../ephemeral-vm/nodia-fleet'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { listCredentialLikeEnvNames } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
-import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import {
+  listEphemeralVmRuntimes,
+  updateEphemeralVmRuntimeStatus
+} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL,
   onEphemeralVmRuntimesChanged
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import {
-  listEphemeralVmRuntimesAsync,
-  listEphemeralVmRuntimesCachedAsync
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { listEphemeralVmRuntimesAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord,
@@ -127,9 +123,6 @@ export function registerEphemeralVmRuntimeHandlers(
 ): void {
   registerPendingVmCheckoutHandlers(ipc)
   if (ipc === ipcMain) {
-    ipcMain.removeHandler('ephemeralVm:nodiaWorkspace')
-    ipcMain.removeHandler('ephemeralVm:nodiaFleet')
-    ipcMain.removeHandler('ephemeralVm:nodiaPhoneAccess')
     ipcMain.removeHandler('ephemeralVm:attachWorkspace')
     ipcMain.removeHandler('ephemeralVm:listRuntimes')
     ipcMain.removeHandler('ephemeralVm:cleanup')
@@ -139,40 +132,10 @@ export function registerEphemeralVmRuntimeHandlers(
     ipcMain.removeHandler('ephemeralVm:listCredentialEnvNames')
   }
   stopRuntimesChangedBroadcast?.()
-  stopRuntimesChangedBroadcast = onEphemeralVmRuntimesChanged(() => {
-    broadcastEphemeralVmRuntimesChanged()
-    scheduleNodiaPhoneNames()
-  })
+  stopRuntimesChangedBroadcast = onEphemeralVmRuntimesChanged(broadcastEphemeralVmRuntimesChanged)
 
   // Names only: the recipe list warns which credentials scripts inherit, never their values.
   ipc.handle('ephemeralVm:listCredentialEnvNames', () => listCredentialLikeEnvNames(process.env))
-
-  ipc.handle('ephemeralVm:nodiaWorkspace', (event, input: unknown) => {
-    if (!isFullTrustUIRendererMainFrame(event)) {
-      return { ok: false }
-    }
-    return runNodiaWorkspace(input, store)
-  })
-
-  ipc.handle('ephemeralVm:nodiaPhoneAccess', (event, input: unknown) => {
-    if (!isFullTrustUIRendererMainFrame(event)) {
-      return { ok: false }
-    }
-    return runNodiaPhoneAccess(input)
-  })
-
-  ipc.handle('ephemeralVm:nodiaFleet', (event, input: unknown) => {
-    if (!isFullTrustUIRendererMainFrame(event)) {
-      return { machines: [], error: true }
-    }
-    return runNodiaFleet(input, (id, recipeResult) => {
-      updateEphemeralVmRuntimeStatus(app.getPath('userData'), id, {
-        status: 'suspended',
-        ...(recipeResult ? { recipeResult } : {}),
-        lifecycleLastError: null
-      })
-    })
-  })
 
   ipc.handle('ephemeralVm:listRuntimes', (_event, workspaceId?: string) =>
     listEphemeralVmRuntimesAsync(app.getPath('userData'), workspaceId)
@@ -239,13 +202,9 @@ export function registerEphemeralVmRuntimeHandlers(
         return (await stopping).runtime
       }
 
-      const records = await listEphemeralVmRuntimesCachedAsync(userDataPath)
-      // Cleanup may have started while the store was loading.
-      const started = stopEphemeralVmRuntimeCleanup({ userDataPath, runtimeId: args.runtimeId })
-      if (started) {
-        return (await started).runtime
-      }
-      const runtime = records.find((entry) => entry.id === args.runtimeId)
+      const runtime = listEphemeralVmRuntimes(userDataPath).find(
+        (entry) => entry.id === args.runtimeId
+      )
       if (!runtime) {
         throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
       }

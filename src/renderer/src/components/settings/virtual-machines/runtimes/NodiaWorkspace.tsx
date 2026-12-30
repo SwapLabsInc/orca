@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import type { NodiaAgent } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-access'
-import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
+import type { NodiaAgent, NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -32,7 +31,7 @@ export function ReconnectLogin({
   const reconnect = async () => {
     setPending(true)
     const response = await window.api.ephemeralVm
-      .nodiaWorkspace({
+      .nodia({
         method: 'credentials.reconnect',
         target: { workspaceId: machine.nodiaWorkspaceId },
         expected: machine.id,
@@ -46,7 +45,7 @@ export function ReconnectLogin({
         swapLabsString(t, 'luxorReconnected', { agent: agentNames[agent], name: machine.name })
       )
     } else {
-      toast.error(response?.message || swapLabsString(t, 'luxorReconnectFailed'))
+      toast.error(response?.error.remediation || swapLabsString(t, 'luxorReconnectFailed'))
     }
     if (mounted.current) {
       onClose()

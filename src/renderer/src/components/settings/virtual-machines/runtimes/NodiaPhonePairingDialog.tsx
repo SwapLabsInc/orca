@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type {
-  NodiaPhoneAccessApi,
-  NodiaPhonePolled,
-  NodiaPhoneStarted
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-phone-access'
+  NodiaApi,
+  NodiaFailure,
+  NodiaResults
+} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import {
@@ -20,13 +20,24 @@ import { swapLabsString, type SwapLabsStringKey } from '@/swaplabs/swaplabs-stri
 const pollMs = 1500
 type Step =
   | { name: 'waiting'; for: 'nodiaPhoneStarting' | 'nodiaPhonePairing' }
-  | { name: 'code'; started: NodiaPhoneStarted; polled?: NodiaPhonePolled }
+  | {
+      name: 'code'
+      started: NodiaResults['access.pair.start']
+      polled?: NodiaResults['access.pair.status']
+    }
   | { name: 'failed'; code?: string; message?: string }
   | { name: 'done'; independentCopy: boolean }
 // A call that threw is a failure without a sentence from Nodia.
-const ask: NodiaPhoneAccessApi = (request) =>
-  window.api.ephemeralVm.nodiaPhoneAccess(request).catch(() => ({ ok: false }))
-const cancel = (invitation: string) => void ask({ action: 'cancel', invitation })
+const ask: NodiaApi = (request) =>
+  window.api.ephemeralVm
+    .nodia(request)
+    .catch((): NodiaFailure => ({ ok: false, error: { code: 'failed' } }))
+const cancel = (invitation: string) => void ask({ method: 'access.pair.cancel', invitation })
+const failed = ({ error }: NodiaFailure): Step => ({
+  name: 'failed',
+  code: error.code,
+  message: error.remediation
+})
 
 export function NodiaPhonePairingDialog({
   onClose,
@@ -46,13 +57,14 @@ export function NodiaPhonePairingDialog({
 
   useEffect(() => {
     let closed = false
-    void ask({ action: 'start' }).then((reply) => {
+    // The main process leaves the secret link out: the code to scan already carries it.
+    void ask({ method: 'access.pair.start', include: 'all' }).then((reply) => {
       if (closed) {
         // Closed while it was starting: only now is there an invitation to withdraw.
-        return reply.ok ? cancel(reply.invitation) : undefined
+        return reply.ok ? cancel(reply.result.invitation) : undefined
       }
-      active.current = reply.ok ? reply.invitation : undefined
-      setStep(reply.ok ? { name: 'code', started: reply } : { name: 'failed', ...reply })
+      active.current = reply.ok ? reply.result.invitation : undefined
+      setStep(reply.ok ? { name: 'code', started: reply.result } : failed(reply))
     })
     return () => {
       closed = true
@@ -68,25 +80,27 @@ export function NodiaPhonePairingDialog({
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
-      const reply = await ask({ action: 'poll', invitation })
+      const reply = await ask({ method: 'access.pair.status', invitation })
       if (stopped) {
         return
       }
       // Nodia's pairing process can be gone, and then it never reports the expiry itself.
-      const gone = !reply.ok && reply.code === 'invitation'
-      const over = reply.ok && ['expired', 'cancelled', 'failed'].includes(reply.state)
+      const gone = !reply.ok && reply.error.code === 'invitation'
+      const over = reply.ok && ['expired', 'cancelled', 'failed'].includes(reply.result.state)
       if (gone || over || Date.now() >= expiresAt) {
         // Past the expiry Nodia may still hold it open: its timer stands still while this computer sleeps.
         if (!gone && !over) {
           cancel(invitation)
         }
         active.current = undefined
-        const message = (gone && reply.message) || swapLabsString(t, 'nodiaPhoneEnded')
+        const message = (gone && reply.error.remediation) || swapLabsString(t, 'nodiaPhoneEnded')
         setStep({ name: 'failed', message })
         return
       }
       if (reply.ok) {
-        setStep((current) => (current.name === 'code' ? { ...current, polled: reply } : current))
+        setStep((current) =>
+          current.name === 'code' ? { ...current, polled: reply.result } : current
+        )
       }
       // Any other failed poll is tried again until the invitation expires.
       timer = setTimeout(() => void poll(), pollMs)
@@ -103,9 +117,16 @@ export function NodiaPhonePairingDialog({
     setStep({ name: 'waiting', for: 'nodiaPhonePairing' })
     // From here closing must not cancel: the approval may already have given the phone access.
     active.current = undefined
-    const reply = await ask({ action: 'approve', invitation, verification })
+    // The warning beside Approve is what `acceptShellAccess` accepts.
+    const reply = await ask({
+      method: 'access.pair.approve',
+      invitation,
+      verification,
+      scopes: ['inventory', 'attach'],
+      acceptShellAccess: true
+    })
     onPaired()
-    setStep(reply.ok ? { name: 'done', ...reply } : { name: 'failed', ...reply })
+    setStep(reply.ok ? { name: 'done', ...reply.result.replication } : failed(reply))
   }
 
   const candidate = step.name === 'code' ? step.polled?.candidate : undefined
@@ -125,9 +146,7 @@ export function NodiaPhonePairingDialog({
           <DelayedLoadingStatus label={s(step.for)} />
         ) : step.name === 'failed' ? (
           <p role="alert" className={needsWorkspace ? 'text-sm' : 'text-sm text-destructive'}>
-            {needsWorkspace
-              ? s('nodiaPhoneNeedsWorkspace')
-              : (step.message ?? s('nodiaPhoneFailed'))}
+            {step.message ?? s('nodiaPhoneFailed')}
           </p>
         ) : step.name === 'done' ? (
           <div className="space-y-4">

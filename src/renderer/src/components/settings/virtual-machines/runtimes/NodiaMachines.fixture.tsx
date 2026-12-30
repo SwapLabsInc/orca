@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
+import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { PortalContainerContext } from '@/components/ui/portal-container-context'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
@@ -20,6 +20,7 @@ const runningVm: NodiaMachine = {
   current: true,
   orphan: false,
   state: 'RUNNING',
+  stateLabel: 'Running',
   cpu: 4,
   memoryGb: 8,
   diskGb: 80,
@@ -29,20 +30,18 @@ const runningVm: NodiaMachine = {
   limitAt: now + 95 * 60_000,
   windowMs: 4 * 3_600_000,
   canExtend: true,
-  canPause: true,
-  canRecover: false,
-  canDestroy: false
+  canPause: true
 }
 const pausedVm: NodiaMachine = {
   ...runningVm,
   id: 'box-5e6f.sbx-7a8b',
   name: 'billing-export',
   state: 'PAUSED',
+  stateLabel: 'Paused',
   totalUsd: 6.08,
   deadline: undefined,
   limitAt: undefined,
-  canExtend: false,
-  canPause: false
+  canExtend: false
 }
 const unattachedVm: NodiaMachine = {
   ...pausedVm,
@@ -50,9 +49,16 @@ const unattachedVm: NodiaMachine = {
   name: 'orca-4f1c9a2e7b',
   workspaceId: undefined,
   orphan: true,
-  totalUsd: 0.37,
-  canRecover: true,
-  canDestroy: true
+  totalUsd: 0.37
+}
+// Reached at once: Nodia gives the command with every running VM that this computer manages.
+const reachableVm: NodiaMachine = {
+  ...runningVm,
+  id: 'box-3a4b.sbx-5c6d',
+  name: 'orca-91be07c2d4',
+  workspaceId: undefined,
+  orphan: true,
+  sshCommand: 'node nodia.cjs attach orca-91be07c2d4 --expect box-3a4b.sbx-5c6d'
 }
 
 function row(width: number, machine: NodiaMachine, openMenu = false) {
@@ -114,5 +120,7 @@ export const unattachedNarrow = row(NARROW, unattachedVm)
 export const menu = row(SETTINGS, runningVm, true)
 export const menuNarrow = row(NARROW, runningVm, true)
 export const menuUnattached = row(SETTINGS, unattachedVm, true)
+export const reachable = row(SETTINGS, reachableVm)
+export const reachableNarrow = row(NARROW, reachableVm)
 export const reconnectLogin = reconnect(SETTINGS)
 export const reconnectLoginNarrow = reconnect(NARROW)

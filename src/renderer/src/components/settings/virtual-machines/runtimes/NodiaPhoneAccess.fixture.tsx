@@ -1,16 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import type {
-  NodiaPhoneReplies,
-  NodiaPhoneRequest
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-phone-access'
-import type {
-  NodiaWorkspaceReply,
-  NodiaWorkspaceRequest
-} from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-workspace'
+import type { NodiaFailure, NodiaResults } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { PortalContainerContext } from '@/components/ui/portal-container-context'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { AwaySetting } from './NodiaAway'
 import { NodiaPhonePanel } from './NodiaPhoneAccess'
 import { NodiaPhonePairingDialog } from './NodiaPhonePairingDialog'
 
@@ -37,8 +28,7 @@ const picture = Array.from({ length: 37 }, (_, y) =>
     (x * 7 + y * 5 + x * y) % 3 ? '' : `M${x * 2} ${y}h1v1h-1z`
   ).join('')
 ).join('')
-const started: NodiaPhoneReplies['start'] = {
-  ok: true,
+const started: NodiaResults['access.pair.start'] = {
   invitation: 'iv-0',
   expiresAt: Date.now() + 9.5 * 60_000,
   qr: { size: 37, path: picture },
@@ -61,13 +51,6 @@ async function shows(text: string) {
     await new Promise((done) => setTimeout(done, 100))
   }
 }
-const open = (frame: HTMLElement) =>
-  frame
-    .querySelector('[role="combobox"]')
-    ?.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
-    )
-
 // Dialogs are fixed to the window, so a transformed box stands in for one of this width.
 function Stage({ width }: { width: number }) {
   const [box, setBox] = useState<HTMLElement | null>(null)
@@ -82,13 +65,22 @@ function Stage({ width }: { width: number }) {
   )
 }
 /** The real dialog against a stand-in for Nodia, captured once `text` is on screen. */
-const dialog = (width: number, text: string, replies: Partial<NodiaPhoneReplies>) =>
+const dialog = (
+  width: number,
+  text: string,
+  replies: { [M in keyof NodiaResults]?: NodiaResults[M] | NodiaFailure['error'] }
+) =>
   defineFixture({
     // The frame's own p-4 padding sits around the content.
     width: width + 32,
     setup: () =>
       answers({
-        nodiaPhoneAccess: async ({ action }: NodiaPhoneRequest) => replies[action] ?? { ok: false }
+        nodia: async ({ method }: { method: keyof NodiaResults }) => {
+          const reply = replies[method]
+          return reply && 'code' in reply
+            ? { ok: false, error: reply }
+            : { ok: reply !== undefined, result: reply, error: { code: 'failed' } }
+        }
       }),
     render: () => <Stage width={width} />,
     interact: () => shows(text)
@@ -105,49 +97,21 @@ const panel = (width: number, devices: typeof phones, revoke = false) =>
   section(width, <NodiaPhonePanel devices={devices} onPair={none} onRevoke={none} />, (frame) =>
     revoke ? frame.querySelector<HTMLElement>('li button')?.click() : undefined
   )
-const hours = (n: number) => n * 3_600_000
-const power = { awayMs: hours(4), choices: [hours(0.25), hours(1), hours(2), hours(4), hours(8)] }
-/** The running time setting; `pick` chooses another time, which this stand-in refuses to save. */
-const away = (width: number, pick?: string) =>
-  defineFixture({
-    ...section(
-      width,
-      <SettingsGroup title="Luxor VMs">
-        <AwaySetting />
-        {/* Room for the open list, which would otherwise hang below the frame. */}
-        {pick === '' && <div className="h-40" />}
-      </SettingsGroup>
-    ),
-    setup: () =>
-      answers({
-        nodiaWorkspace: async ({ method }: NodiaWorkspaceRequest): Promise<NodiaWorkspaceReply> =>
-          method === 'power.get'
-            ? { ok: true, power }
-            : { ok: false, message: 'Check setup status and workspace inventory before retrying.' }
-      }),
-    interact: async (frame) => {
-      await shows('4 hours')
-      if (pick !== undefined) {
-        open(frame)
-        await shows('8 hours')
-      }
-      if (pick) {
-        Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
-          .find((option) => option.textContent === pick)
-          ?.click()
-        await shows('Check setup')
-      }
-    }
-  })
-
-const scanning = { start: started, poll: { ok: true, state: 'waiting' } } as const
-const comparing = { start: started, poll: { ok: true, state: 'verify', candidate } } as const
+const scanning = { 'access.pair.start': started, 'access.pair.status': { state: 'waiting' } }
+const comparing = {
+  'access.pair.start': started,
+  'access.pair.status': { state: 'verify', candidate }
+}
+// Both sentences are Nodia's.
 const needsWorkspace = {
-  start: { ok: false, code: 'needs_workspace', message: 'Start a workspace first.' }
-} as const
+  'access.pair.start': {
+    code: 'needs_workspace',
+    remediation: 'Start a workspace that your phone can reach first. Pairing goes through it.'
+  }
+}
 const noAnswer = {
-  start: { ok: false, code: 'failed', message: 'Check setup status first.' }
-} as const
+  'access.pair.start': { code: 'failed', remediation: 'Check setup status first.' }
+}
 
 export const empty = panel(SETTINGS, [])
 export const emptyNarrow = panel(NARROW, [])
@@ -159,11 +123,6 @@ export const code = dialog(SETTINGS, 'Not included', scanning)
 export const codeNarrow = dialog(NARROW, 'Not included', scanning)
 export const comparison = dialog(SETTINGS, 'Approve', comparing)
 export const comparisonNarrow = dialog(NARROW, 'Approve', comparing)
-export const startWorkspaceFirst = dialog(SETTINGS, 'will do', needsWorkspace)
-export const startWorkspaceFirstNarrow = dialog(NARROW, 'will do', needsWorkspace)
+export const startWorkspaceFirst = dialog(SETTINGS, 'goes through it', needsWorkspace)
+export const startWorkspaceFirstNarrow = dialog(NARROW, 'goes through it', needsWorkspace)
 export const failure = dialog(SETTINGS, 'Check setup', noAnswer)
-export const runningTime = away(SETTINGS)
-export const runningTimeNarrow = away(NARROW)
-export const runningTimeChoices = away(SETTINGS, '')
-export const runningTimeNotSaved = away(SETTINGS, '8 hours')
-export const runningTimeNotSavedNarrow = away(NARROW, '8 hours')

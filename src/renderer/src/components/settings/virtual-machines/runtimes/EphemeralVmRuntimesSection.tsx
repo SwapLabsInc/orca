@@ -17,7 +17,6 @@ import { EphemeralVmCleanupStopDialog } from './EphemeralVmCleanupStopDialog'
 import { EphemeralVmRuntimeRow } from './EphemeralVmRuntimeRow'
 import { CloudVmSetupGuide } from './CloudVmSetupGuide'
 import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
-import { AccelerationSettings } from '@/components/new-workspace/setup/NodiaAcceleration'
 import { NodiaMachines } from './NodiaMachines'
 import { NodiaPhoneAccess } from './NodiaPhoneAccess'
 
@@ -288,7 +287,6 @@ export function EphemeralVmRuntimesSection(): React.JSX.Element | null {
 
   const controls = (
     <>
-      <AccelerationSettings />
       <NodiaMachines onChanged={() => void refresh(false)} />
       <NodiaPhoneAccess />
     </>

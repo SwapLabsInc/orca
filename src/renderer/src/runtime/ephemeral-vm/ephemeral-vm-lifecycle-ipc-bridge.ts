@@ -22,7 +22,7 @@ export function registerEphemeralVmLifecycleIpcBridge(unsubs: (() => void)[]): v
     unsubs.push(api.onRuntimesChanged(refresh))
   }
   const initial = refresh()
-  if (typeof api.nodiaFleet === 'function') {
+  if (typeof api.nodia === 'function') {
     unsubs.push(() => {
       disposed = true
       monitor?.stop()

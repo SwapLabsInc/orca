@@ -1,6 +1,6 @@
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import type { useNodiaSetup } from './use-nodia-setup'
 import {
@@ -11,98 +11,54 @@ import {
   SelectValue
 } from '@/components/ui/select'
 
-const hour = 3_600_000
-/** "15 minutes" or "4 hours", in the person's language. */
-export function awayTime(locale: string, ms: number): string {
-  const unit = ms % hour ? 'minute' : 'hour'
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(
-    ms / (unit === 'hour' ? hour : 60_000)
-  )
-}
-
 type SetupProps = { setup: ReturnType<typeof useNodiaSetup> }
 
+/** What Nodia says about the VM that Create would start. The sentences are Nodia's own. */
 export function LaunchSummary({ setup }: SetupProps) {
-  const t = useTranslate()
-  const locale = useIntlLocale()
   const { plan } = setup
   if (!plan) {
     return null
   }
-  if (plan.relayUpdate) {
+  if (plan.blocked) {
+    const { text, label, method } = plan.blocked
+    // Restarting fixes it from here. A fresh look only helps once something else has changed.
+    const fixable = method === 'setup.updateRelay'
     return (
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <p>{swapLabsString(t, 'luxorRelayUpdate')}</p>
+      <div
+        className={`flex items-center gap-2 text-xs ${fixable ? 'text-muted-foreground' : 'text-destructive'}`}
+        role={fixable ? undefined : 'alert'}
+      >
+        <p>{text}</p>
         <Button
           type="button"
           size="xs"
           variant="outline"
           disabled={!!setup.pending}
           onClick={() =>
-            void setup.run({
-              action: 'updateRelay',
-              approval: plan.approval,
-              acceptDisconnect: true
-            })
+            void setup.run(
+              fixable ? { method, approval: plan.approval, acceptDisconnect: true } : { method }
+            )
           }
         >
-          {swapLabsString(
-            t,
-            setup.pending === 'updateRelay' ? 'luxorRelayRestarting' : 'luxorRelayRestart'
-          )}
-        </Button>
-      </div>
-    )
-  }
-  if (plan.issue) {
-    return (
-      <div className="flex items-center gap-2 text-xs text-destructive" role="alert">
-        {swapLabsString(t, plan.issue === 'quota' ? 'luxorQuotaBlocked' : 'luxorBaseBlocked')}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={!!setup.pending}
-          onClick={() => void setup.run({ action: 'status' })}
-        >
-          {swapLabsString(t, 'luxorRefreshCapacity')}
+          {label}
         </Button>
       </div>
     )
   }
   return (
     <div className="w-full space-y-1 text-xs text-muted-foreground">
-      <p>
-        {swapLabsString(t, 'luxorLaunchInfo')}{' '}
-        {setup.awayMs &&
-          `${swapLabsString(t, 'luxorLaunchAway', { time: awayTime(locale, setup.awayMs) })} `}
-        {plan.image.kind === 'prebuilt' && swapLabsString(t, 'luxorPrebuilt')}
-      </p>
-      {plan.network !== 'observed' && (
-        <p>
-          {swapLabsString(
-            t,
-            plan.network === 'restricted' ? 'luxorRestricted' : 'luxorUnknownNetwork'
-          )}
-        </p>
-      )}
+      {plan.notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
       {plan.accessScope && !setup.pending && <LoginSharing setup={setup} />}
-      {setup.needsConsent && (
+      {plan.consent && (
         <label className="flex items-start gap-2 text-foreground">
           <Checkbox
             checked={setup.approved}
             disabled={!!setup.pending}
             onCheckedChange={(v) => setup.approve(v === true)}
           />
-          <span>
-            {plan.install && swapLabsString(t, 'luxorAllowSetup')}{' '}
-            {plan.image.kind === 'build' && swapLabsString(t, 'luxorAllowBake')}
-            {plan.image.kind === 'recover' &&
-              swapLabsString(t, 'luxorAllowReuse', {
-                id: plan.image.id,
-                date: new Date(plan.image.createdAt).toLocaleString(locale)
-              })}
-          </span>
+          <span>{plan.consent}</span>
         </label>
       )}
     </div>
@@ -120,7 +76,7 @@ function LoginSharing({ setup }: SetupProps) {
           type="button"
           size="xs"
           variant="outline"
-          onClick={() => void setup.run({ action: 'status' })}
+          onClick={() => void setup.run({ method: 'setup.status' })}
         >
           {swapLabsString(t, 'luxorCheckAgain')}
         </Button>
@@ -143,45 +99,28 @@ function LoginSharing({ setup }: SetupProps) {
 
 export function NodiaSizePicker({ setup }: SetupProps) {
   const t = useTranslate()
-  const money = new Intl.NumberFormat(useIntlLocale(), { style: 'currency', currency: 'USD' })
-  const options = (setup.sizes ?? []).map((size) => ({
-    id: size.id,
-    label:
-      size.id === 'small'
-        ? swapLabsString(t, 'luxorSmall')
-        : size.id === 'medium'
-          ? swapLabsString(t, 'luxorMedium')
-          : size.id === 'large'
-            ? swapLabsString(t, 'luxorLarge')
-            : size.id,
-    cpu: size.cpu,
-    ram: size.memoryGb,
-    disk: size.diskGb,
-    rate: money.format(size.hourlyUsd)
-  }))
-  const selected = options.find((option) => option.id === setup.size)
+  const sizes = setup.sizes ?? []
+  const selected = sizes.find((size) => size.id === setup.size)
   if (!selected) {
     return null
   }
   return (
     <Select
-      value={setup.size}
+      value={selected.id}
       disabled={!!setup.pending}
       onValueChange={(value) => {
-        if (options.some((option) => option.id === value)) {
+        if (sizes.some((size) => size.id === value)) {
           setup.setSize(value)
         }
       }}
     >
       <SelectTrigger size="sm" density="compact" aria-label={swapLabsString(t, 'luxorSize')}>
-        <SelectValue>
-          {swapLabsString(t, 'luxorSizeEstimate', { label: selected.label, rate: selected.rate })}
-        </SelectValue>
+        <SelectValue>{selected.label}</SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="start">
-        {options.map((size) => (
+        {sizes.map((size) => (
           <SelectItem key={size.id} value={size.id}>
-            {swapLabsString(t, 'luxorSizeOption', size)}
+            {size.summary}
           </SelectItem>
         ))}
       </SelectContent>
