@@ -141,7 +141,7 @@
     "nodiaPhoneStarting": "Preparing the code…",
     "nodiaPhoneNeedsWorkspace": "Start a workspace first. Any workspace your phone can reach will do.",
     "nodiaPhonePairing": "Pairing…",
-    "nodiaPhoneScanDetailShort": "On your phone, open the Nodia app from your Home Screen, then scan.",
+    "nodiaPhoneScanDetailShort": "Scan this with your phone's camera. If Nodia is already on your Home Screen, open it and scan there instead.",
     "nodiaPhoneQrLabel": "Pairing code for your phone",
     "nodiaPhoneExpires": "Expires at {{time}}",
     "nodiaPhoneExcluded": "Not included",
