@@ -16,6 +16,7 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGr
 import { EphemeralVmCleanupStopDialog } from './EphemeralVmCleanupStopDialog'
 import { EphemeralVmRuntimeRow } from './EphemeralVmRuntimeRow'
 import { CloudVmSetupGuide } from './CloudVmSetupGuide'
+import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import { AccelerationSettings } from '@/components/new-workspace/setup/NodiaAcceleration'
 import { NodiaMachines } from './NodiaMachines'
 import { NodiaPhoneAccess } from './NodiaPhoneAccess'
@@ -42,8 +43,12 @@ function hasCleanupStopped(runtime: EphemeralVmRuntimeRecord): boolean {
 export function getVisibleEphemeralVmRuntimes(
   runtimes: readonly EphemeralVmRuntimeRecord[]
 ): EphemeralVmRuntimeRecord[] {
+  // Luxor VMs have their own list. Only their cleanup retry and copy-command controls live here.
+  const listed = (vm: EphemeralVmRuntimeRecord): boolean =>
+    !isNodiaRecipeId(vm.recipeId) || isCleanupRunning(vm) || hasCleanupFailed(vm)
   return runtimes
     .filter((runtime) => runtime.status !== 'cleaned' || runtime.sshTargetId !== undefined)
+    .filter(listed)
     .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
 }
 
