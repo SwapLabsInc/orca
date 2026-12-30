@@ -2,7 +2,6 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
-import { useAppStore } from '@/store'
 import { reportNodiaWork, trackNodiaActivity } from './nodia-activity'
 
 function warn(vm: NodiaMachine, remaining: number) {
@@ -158,15 +157,10 @@ export function startNodiaMonitor(): () => void {
       }
     }
   }
-  // Work is counted from the store, so each look waits until the store has the changed runtimes.
-  const look = () =>
-    void useAppStore
-      .getState()
-      .refreshEphemeralVmRuntimes()
-      .catch(() => {})
-      .then(tick)
-  const unsubscribe = api.onRuntimesChanged?.(look)
-  look()
+  // The bridge reads the changed runtimes into the store, and is not asked for them a second time.
+  // Work is counted from the store, so in a VM that is new to it the work counts a heartbeat later.
+  const unsubscribe = api.onRuntimesChanged?.(() => void tick())
+  void tick()
   return () => {
     stopped = true
     unsubscribe?.()
