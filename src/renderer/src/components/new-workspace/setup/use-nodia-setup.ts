@@ -19,24 +19,30 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     open: boolean
   } | null>(null)
   const [consent, setConsent] = useState<string>()
-  const [awayMs, setAwayMs] = useState<number>()
-  // The start page stays mounted behind Settings, where this time is changed.
+  const [away, setAway] = useState<{ ms?: number; reading?: boolean }>({})
+  const awayRead = useRef(0)
+  // Settings, another window or the CLI can change this time. Create waits for the read.
+  const readAway = useCallback(async () => {
+    const current = ++awayRead.current
+    setAway(({ ms }) => ({ ms, reading: true }))
+    const reply = await window.api.ephemeralVm
+      .nodiaWorkspace?.({ method: 'power.get' })
+      .catch(() => null)
+    if (current === awayRead.current) {
+      setAway({ ms: reply?.ok ? reply.power?.awayMs : undefined })
+    }
+  }, [])
+  // The start page stays mounted behind Settings, so it reads again when it is shown again.
   const shown = useAppStateViewActive()
   useEffect(() => {
     if (!repoId || !shown) {
       return
     }
-    let stale = false
-    const read = window.api.ephemeralVm.nodiaWorkspace?.({ method: 'power.get' })
-    void read?.then(
-      (reply) => !stale && setAwayMs(reply?.ok ? reply.power?.awayMs : undefined),
-      () => {}
-    )
-    return () => {
-      stale = true
-      setAwayMs(undefined)
-    }
-  }, [repoId, shown])
+    const read = () => void readAway()
+    read()
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
+  }, [repoId, shown, readAway])
   const generation = useRef(0)
   const loginId = useRef<string | null>(null)
   const cancelLogin = useCallback(() => {
@@ -58,6 +64,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
         return
       }
       setConsent(undefined)
+      void readAway()
       const current = ++generation.current
       const { action } = request
       if (request.action === 'login') {
@@ -108,7 +115,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
       const show = (action === 'status' || action === 'updateRelay') && front()
       setState((previous) => ({ repoId, result, open: show || Boolean(previous?.open) }))
     },
-    [repoId, front]
+    [repoId, front, readAway]
   )
 
   useEffect(() => {
@@ -132,7 +139,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   return {
     plan,
     access: active?.access,
-    awayMs,
+    awayMs: away.ms,
     setShare: (share: boolean) => {
       setState((previous) =>
         previous?.access &&
@@ -160,7 +167,8 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
         !sizes?.length ||
         (needsConsent && !approved) ||
         Boolean(active?.pending) ||
-        Boolean(active?.open)),
+        Boolean(active?.open) ||
+        Boolean(away.reading)),
     pending: active?.pending,
     result: active?.result,
     loginError: active?.loginError,
