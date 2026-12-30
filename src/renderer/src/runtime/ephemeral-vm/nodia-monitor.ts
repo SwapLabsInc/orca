@@ -1,6 +1,6 @@
-// @protected-copy
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import type { NodiaMachine } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-fleet'
 import { reportNodiaWork, trackNodiaActivity } from './nodia-activity'
 
@@ -8,37 +8,21 @@ function warn(vm: NodiaMachine, remaining: number) {
   const hard = vm.warning === 'limit' && vm.canExtend && vm.limitAt !== undefined
   const id = `nodia-warning-${vm.id}`
   toast.warning(
-    hard
-      ? translate('nodia.fleet.limitWarning', '{{name}} is approaching its runtime limit.', {
-          name: vm.name
-        })
-      : translate('nodia.fleet.idleWarning', '{{name}} will pause soon due to inactivity.', {
-          name: vm.name
-        }),
+    swapLabsString(translate, hard ? 'luxorLimitWarning' : 'luxorIdleWarning', { name: vm.name }),
     {
       id,
       duration: remaining,
-      description: translate(
-        'nodia.fleet.warningTime',
-        'Scheduled to pause in {{minutes}} min. SSH connections will close.',
-        { minutes: Math.ceil(remaining / 60000) }
-      ),
+      description: swapLabsString(translate, 'luxorWarningTime', {
+        minutes: Math.ceil(remaining / 60000)
+      }),
       action:
         hard || vm.workspaceId
           ? {
               label: hard
-                ? translate('nodia.fleet.extend', 'Extend {{hours}}h', {
-                    hours: vm.windowMs / 3600000
-                  })
-                : translate('nodia.fleet.keep', 'Keep running'),
+                ? swapLabsString(translate, 'luxorExtend', { hours: vm.windowMs / 3600000 })
+                : swapLabsString(translate, 'luxorKeepRunning'),
               onClick: () => {
-                const failed = () =>
-                  toast.error(
-                    translate(
-                      'nodia.fleet.keepFailed',
-                      'Couldn’t extend the deadline. Check Nodia VMs in Settings.'
-                    )
-                  )
+                const failed = () => toast.error(swapLabsString(translate, 'luxorKeepFailed'))
                 void window.api.ephemeralVm
                   .nodiaFleet(
                     hard
@@ -81,12 +65,7 @@ export function startNodiaMonitor() {
   const warnFailure = () => {
     if (!stopped && !warnedError) {
       warnedError = true
-      toast.warning(
-        translate(
-          'nodia.fleet.monitorError',
-          'Unable to check Nodia VM deadlines. Check your connection and Tenki setup.'
-        )
-      )
+      toast.warning(swapLabsString(translate, 'luxorMonitorError'))
     }
   }
   const tick = async () => {
@@ -122,13 +101,7 @@ export function startNodiaMonitor() {
       for (const vm of result.machines) {
         if (vm.orphan && !orphans.has(vm.id) && (vm.state === 'RUNNING' || vm.state === 'PAUSED')) {
           orphans.add(vm.id)
-          toast.warning(
-            translate(
-              'nodia.fleet.orphanWarning',
-              'Unattached Nodia VM found. Review it in Settings under Runtime Environments.'
-            ),
-            { id: 'nodia-orphan' }
-          )
+          toast.warning(swapLabsString(translate, 'luxorOrphanWarning'), { id: 'nodia-orphan' })
         }
         if (!vm.warning || !vm.deadline || !vm.canPause) {
           continue

@@ -48,7 +48,6 @@ export const nodiaInventory = lazyZodSchema(() =>
         diskGb: z.number().nonnegative(),
         hourly: z.number().nonnegative(),
         totalUsd: z.number().nonnegative().optional(),
-        runningSeconds: z.number().nonnegative().optional(),
         deadline: z.number().int().positive().optional(),
         limitAt: z.number().int().positive().optional(),
         canPause: z.boolean(),

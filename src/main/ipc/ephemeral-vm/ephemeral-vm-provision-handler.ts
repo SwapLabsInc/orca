@@ -262,7 +262,7 @@ export async function handleEphemeralVmProvision(
           if (failed.length) {
             warnings.push({
               id: 'nodia-login',
-              message: `${failed.join(', ')} could not be verified. Reconnect the selected account under Virtual machines → Work & checkpoints.`
+              message: `${failed.join(', ')} could not be verified. Reconnect the login from the VM’s menu under Luxor VMs in Settings.`
             })
           }
         }
