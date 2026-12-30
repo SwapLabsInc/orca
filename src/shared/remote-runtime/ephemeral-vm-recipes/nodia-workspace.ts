@@ -69,4 +69,4 @@ export type NodiaWorkspaceRequest = z.infer<typeof nodiaWorkspaceRequest>
 export type NodiaReview = z.infer<typeof nodiaReview>
 export type NodiaWorkspaceReply =
   | { ok: false; message?: string }
-  | { ok: true; review?: NodiaReview; access?: NodiaAccess; canRemember?: boolean }
+  | { ok: true; review?: NodiaReview; access?: NodiaAccess }

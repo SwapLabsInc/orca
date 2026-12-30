@@ -13,6 +13,8 @@ import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-ma
 import { stageCredentialFile } from '../credentials/credential-file-io'
 import { requireRepoLocalGitRoute } from '../workspaces/execution-host/repo-execution-host'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { z } from 'zod'
 import { readRemoteUrl } from '../git/remotes/remote-url-read-cache'
 import type { Store } from '../persistence/loading-store/store'
 import { callNodia } from './nodia-client'
@@ -50,20 +52,22 @@ async function scope(store: Store, repoId: string, provider: string) {
   }
 }
 
+// Older builds stored a choice per agent. One agent alone must never be read as both.
+const remembered = lazyZodSchema(() =>
+  z.object({ revision: z.string(), claude: z.literal(true), codex: z.literal(true) })
+)
+
 export async function preferences(store: Store, repoId: string, provider: string) {
   const { file, revision, canRemember } = await scope(store, repoId, provider)
-  const empty = { claude: false, codex: false, remember: false, revision }
+  let share = false
   if (canRemember) {
     try {
-      const saved = nodiaAccess.parse(JSON.parse(await readFile(file, 'utf8')))
-      if (saved.remember && saved.revision === revision) {
-        return { access: saved, canRemember }
-      }
+      share = remembered.parse(JSON.parse(await readFile(file, 'utf8'))).revision === revision
     } catch {
       // Missing or invalid preferences never authorize a login.
     }
   }
-  return { access: empty, canRemember }
+  return { access: { share, revision } }
 }
 
 export async function connectLogin(
@@ -113,21 +117,15 @@ export async function provisionLogins(
     throw new Error('Missing VM identity')
   }
   const grant = await scope(store, repoId, accessScope)
-  if (
-    signal?.aborted ||
-    grant.revision !== access.revision ||
-    (access.remember && !grant.canRemember)
-  ) {
+  if (signal?.aborted || grant.revision !== access.revision) {
     throw new Error('Approval changed')
   }
-  await (access.remember && (access.claude || access.codex)
-    ? stageCredentialFile(grant.file, JSON.stringify(access))
+  const { revision } = grant
+  await (access.share && grant.canRemember
+    ? stageCredentialFile(grant.file, JSON.stringify({ revision, claude: true, codex: true }))
     : rm(grant.file, { force: true }))
   const failed: string[] = []
-  for (const agent of ['claude', 'codex'] as const) {
-    if (!access[agent]) {
-      continue
-    }
+  for (const agent of access.share ? (['claude', 'codex'] as const) : []) {
     try {
       await connectLogin(store, { workspaceId }, id, agent, async () => {
         const latest = await scope(store, repoId, accessScope)

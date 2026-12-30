@@ -21,15 +21,12 @@ export const nodiaRequest = lazyZodSchema(() =>
       disconnect: z.boolean()
     }),
     z.object({ action: z.literal('cancelLogin'), id: z.string().uuid() }),
-    z.object({ action: z.literal('setup'), token: z.string().trim().min(1).max(520).optional() }),
-    z.object({ action: z.literal('prepare') }),
     z.object({ action: z.literal('logout') })
   ])
 )
 
 export const nodiaStatus = lazyZodSchema(() =>
   z.object({
-    ready: z.boolean(),
     launch: z
       .object({
         acceleration: z
@@ -55,14 +52,11 @@ export const nodiaStatus = lazyZodSchema(() =>
         issue: z.enum(['quota', 'base']).optional()
       })
       .optional(),
-    nextAction: z.enum(['login', 'setup', 'prepare', 'retry', 'ready']),
-    hubUsable: z.boolean(),
+    nextAction: z.string(),
     canLogout: z.boolean(),
     disconnectRequired: z.boolean(),
     capabilities: z
       .object({
-        provider: z.string(),
-        name: z.string(),
         browserLogin: z.boolean(),
         defaultSize: z.string(),
         sizes: z
@@ -78,14 +72,7 @@ export const nodiaStatus = lazyZodSchema(() =>
           .min(1)
       })
       .refine((catalog) => catalog.sizes.some((size) => size.id === catalog.defaultSize)),
-    tenki: z.enum(['missing', 'verified', 'unverified']),
-    reauthRequired: z.boolean().optional(),
-    source: z.enum(['none', 'environment', 'agentbox', 'keychain']),
-    hub: z.enum(['managed', 'external', 'stopped', 'unavailable']),
-    image: z.enum(['ready', 'missing', 'unchecked', 'unavailable']),
-    github: z.boolean(),
-    claude: z.boolean(),
-    codex: z.boolean()
+    reauthRequired: z.boolean().optional()
   })
 )
 
@@ -93,19 +80,5 @@ export type NodiaRequest = z.infer<typeof nodiaRequest>
 export type NodiaStatus = z.infer<typeof nodiaStatus>
 export type NodiaResult =
   | { status: NodiaStatus }
-  | {
-      error:
-        | 'missing'
-        | 'platform'
-        | 'busy'
-        | 'browser'
-        | 'cancelled'
-        | 'key'
-        | 'vault'
-        | 'node_version'
-        | 'provider'
-        | 'install'
-        | 'hub'
-        | 'image'
-        | 'failed'
-    }
+  // Nodia's own sentence when it answered. Without one, the code names what stopped the request.
+  | { error: 'missing' | 'platform' | 'busy' | 'cancelled' | 'failed'; remediation?: string }

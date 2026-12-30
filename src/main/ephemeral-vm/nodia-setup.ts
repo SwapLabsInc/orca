@@ -58,13 +58,9 @@ export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
               login: data.token ? { token: data.token } : { browser: true },
               disconnect: data.disconnect
             }
-          : data.action === 'setup'
-            ? { method: 'setup.install', acceptPlugin: true, token: data.token }
-            : data.action === 'prepare'
-              ? { method: 'setup.prepare', acceptPlugin: true, acceptCharges: true }
-              : data.action === 'logout'
-                ? { method: 'auth.logout', disconnect: true }
-                : { method: 'setup.status' }
+          : data.action === 'logout'
+            ? { method: 'auth.logout', disconnect: true }
+            : { method: 'setup.status' }
   const write = action !== 'status'
   if (write) {
     configuring = true
@@ -79,31 +75,12 @@ export async function runNodiaSetup(input: unknown): Promise<NodiaResult> {
       return { error: 'missing' }
     }
     const signal = action === 'login' ? login?.controller.signal : undefined
-    const result = await callNodia(
-      command,
-      action === 'prepare' ? 35 * 60_000 : write ? 9 * 60_000 : 45_000,
-      signal
-    )
+    const result = await callNodia(command, write ? 9 * 60_000 : 45_000, signal)
     if (signal?.aborted) {
       return { error: 'cancelled' }
     }
     if (!result.ok) {
-      const { code } = result.error
-      switch (code) {
-        case 'key':
-        case 'browser':
-        case 'hub':
-        case 'vault':
-        case 'node_version':
-        case 'provider':
-        case 'install':
-        case 'image':
-        case 'platform':
-        case 'busy':
-          return { error: code }
-        default:
-          return { error: 'failed' }
-      }
+      return { error: 'failed', remediation: result.error.remediation }
     }
     return { status: nodiaStatus.parse(result.result) }
   } catch {

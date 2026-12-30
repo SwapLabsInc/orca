@@ -13,9 +13,8 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     repoId: string
     result?: NodiaResult
     access?: NodiaAccess
-    canRemember?: boolean
     pending?: NodiaRequest['action']
-    loginError?: Extract<NodiaResult, { error: string }>['error']
+    loginError?: Extract<NodiaResult, { error: string }>
     open: boolean
   } | null>(null)
   const [consent, setConsent] = useState<string>()
@@ -63,13 +62,13 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
       if (action === 'login') {
         loginId.current = null
         if ('error' in result) {
-          const loginError = result.error === 'cancelled' ? undefined : result.error
+          const loginError = result.error === 'cancelled' ? undefined : result
           setState((previous) => previous && { ...previous, pending: undefined, loginError })
           return
         }
       }
       if ('status' in result && result.status.launch) {
-        const { acceleration, accessScope: provider } = result.status.launch
+        const provider = result.status.launch.accessScope
         const preferences =
           provider && window.api.ephemeralVm.nodiaWorkspace
             ? await window.api.ephemeralVm
@@ -82,16 +81,12 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
         setState({
           repoId,
           result,
-          open: acceleration?.enabled === null && front(),
-          access: preferences?.ok ? preferences.access : undefined,
-          canRemember: preferences?.ok && preferences.canRemember
+          open: false,
+          access: preferences?.ok ? preferences.access : undefined
         })
         return
       }
-      const show =
-        ('error' in result || !result.status.ready) &&
-        (action === 'status' || action === 'updateRelay') &&
-        front()
+      const show = (action === 'status' || action === 'updateRelay') && front()
       setState((previous) => ({ repoId, result, open: show || Boolean(previous?.open) }))
     },
     [repoId, front]
@@ -108,8 +103,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   const active = repoId && state?.repoId === repoId ? state : null
   const status = active?.result && 'status' in active.result ? active.result.status : undefined
   const plan = status?.launch
-  const chooseAcceleration = plan?.acceleration?.enabled === null
-  const ready = plan ? !plan.issue && !plan.relayUpdate : status?.ready === true
+  const ready = Boolean(plan && !plan.issue && !plan.relayUpdate)
   const needsConsent =
     !!plan && (plan.install || plan.image.kind === 'build' || plan.image.kind === 'recover')
   const approved = Boolean(plan && consent === `${repoId}:${plan.approval}`)
@@ -119,22 +113,14 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   return {
     plan,
     access: active?.access,
-    canRemember: active?.canRemember,
-    setAccess: (key: 'claude' | 'codex' | 'remember', checked: boolean) => {
-      setState((previous) => {
-        if (
-          !previous?.access ||
-          previous.repoId !== repoId ||
-          previous.access.revision !== active?.access?.revision
-        ) {
-          return previous
-        }
-        const access = { ...previous.access, [key]: checked }
-        access.remember = Boolean(
-          previous.canRemember && access.remember && (access.claude || access.codex)
-        )
-        return { ...previous, access }
-      })
+    setShare: (share: boolean) => {
+      setState((previous) =>
+        previous?.access &&
+        previous.repoId === repoId &&
+        previous.access.revision === active?.access?.revision
+          ? { ...previous, access: { ...previous.access, share } }
+          : previous
+      )
     },
     needsConsent,
     approved,
@@ -150,8 +136,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     open: active?.open ?? false,
     blocked:
       Boolean(repoId) &&
-      (chooseAcceleration ||
-        !ready ||
+      (!ready ||
         !sizes?.length ||
         (needsConsent && !approved) ||
         Boolean(active?.pending) ||

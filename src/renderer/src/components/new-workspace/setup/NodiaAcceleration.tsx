@@ -1,36 +1,12 @@
-// @protected-copy
 import { useEffect, useId, useRef, useState } from 'react'
 import type { NodiaStatus } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-setup'
 import { useTranslate } from '@/i18n/use-translate'
+import { swapLabsString } from '@/swaplabs/swaplabs-strings'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 
 type Choice = NonNullable<NonNullable<NodiaStatus['launch']>['acceleration']>
-
-export function AccelerationNotice({ control }: { control?: React.ReactNode }) {
-  const t = useTranslate()
-  return (
-    <div className="flex max-w-3xl items-start justify-between gap-4">
-      <div className="min-w-0 space-y-1">
-        <Label>{t('nodia.acceleration', 'Accelerated Luxor workspaces')}</Label>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'nodia.proxyConsent',
-            'For GitHub projects on this computer, Luxor can proxy HTTPS during the session. Nodia shares your Git credential with Luxor for cloning and revokes the grant after checkout.'
-          )}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'nodia.cacheConsent',
-            'After two launches, Nodia can store private code and trusted project dependencies in your Luxor workspace. Members with access can read this data. Builder and storage charges apply. Snapshots expire after seven days without use.'
-          )}
-        </p>
-      </div>
-      {control}
-    </div>
-  )
-}
 
 export function AccelerationSettings() {
   const t = useTranslate()
@@ -82,26 +58,28 @@ export function AccelerationSettings() {
   }
   return (
     <div className="space-y-2">
-      <div id={description}>
-        <AccelerationNotice
-          control={
-            <Switch
-              aria-label={t('nodia.acceleration', 'Accelerated Luxor workspaces')}
-              aria-describedby={description}
-              checked={choice.enabled === true}
-              pending={saving ? 'saving' : undefined}
-              disabled={saving || failed}
-              onCheckedChange={(value) => void update(value)}
-            />
-          }
+      <div className="flex max-w-3xl items-start justify-between gap-4">
+        <div id={description} className="min-w-0 space-y-1">
+          <Label>{swapLabsString(t, 'luxorAcceleration')}</Label>
+          <p className="text-xs text-muted-foreground">
+            {swapLabsString(t, 'luxorAccelerationProxy')}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {swapLabsString(t, 'luxorAccelerationCache')}
+          </p>
+        </div>
+        <Switch
+          aria-label={swapLabsString(t, 'luxorAcceleration')}
+          aria-describedby={description}
+          checked={choice.enabled === true}
+          pending={saving ? 'saving' : undefined}
+          disabled={saving || failed}
+          onCheckedChange={(value) => void update(value)}
         />
       </div>
       {failed && (
         <div className="flex items-center gap-2 text-xs text-destructive" role="alert">
-          {t(
-            'nodia.accelerationFailed',
-            'Could not confirm the acceleration setting. Refresh before trying again.'
-          )}
+          {swapLabsString(t, 'luxorAccelerationFailed')}
           <Button
             type="button"
             variant="outline"
@@ -109,7 +87,7 @@ export function AccelerationSettings() {
             disabled={saving}
             onClick={() => void update()}
           >
-            {t('nodia.retry', 'Check again')}
+            {swapLabsString(t, 'luxorCheckAgain')}
           </Button>
         </div>
       )}

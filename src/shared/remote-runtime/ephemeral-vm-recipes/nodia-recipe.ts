@@ -11,7 +11,7 @@ const command = 'node "$ORCA_NODIA_RECIPE"'
 export const luxorRecipe: OrcaVmRecipe = {
   id: luxorRecipeId,
   name: 'Luxor',
-  description: 'Tenki Cloud via Nodia',
+  description: 'Cloud VM',
   create: command,
   suspend: command,
   resume: command,
