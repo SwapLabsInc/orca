@@ -2,6 +2,7 @@ import type { NodiaAccess } from '#shared/remote-runtime/ephemeral-vm-recipes/no
 import type { NodiaSize } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-size'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import type {
   NodiaRequest,
   NodiaResult
@@ -13,12 +14,29 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
     repoId: string
     result?: NodiaResult
     access?: NodiaAccess
-    awayMs?: number
     pending?: NodiaRequest['action']
     loginError?: Extract<NodiaResult, { error: string }>
     open: boolean
   } | null>(null)
   const [consent, setConsent] = useState<string>()
+  const [awayMs, setAwayMs] = useState<number>()
+  // The start page stays mounted behind Settings, where this time is changed.
+  const shown = useAppStateViewActive()
+  useEffect(() => {
+    if (!repoId || !shown) {
+      return
+    }
+    let stale = false
+    const read = window.api.ephemeralVm.nodiaWorkspace?.({ method: 'power.get' })
+    void read?.then(
+      (reply) => !stale && setAwayMs(reply?.ok ? reply.power?.awayMs : undefined),
+      () => {}
+    )
+    return () => {
+      stale = true
+      setAwayMs(undefined)
+    }
+  }, [repoId, shown])
   const generation = useRef(0)
   const loginId = useRef<string | null>(null)
   const cancelLogin = useCallback(() => {
@@ -70,15 +88,12 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
       }
       if ('status' in result && result.status.launch) {
         const provider = result.status.launch.accessScope
-        const api = window.api.ephemeralVm
-        const [preferences, power] = await Promise.all([
-          provider && api.nodiaWorkspace
-            ? api
+        const preferences =
+          provider && window.api.ephemeralVm.nodiaWorkspace
+            ? await window.api.ephemeralVm
                 .nodiaWorkspace({ method: 'credentials.preferences', repoId, provider })
                 .catch(() => null)
-            : null,
-          api.nodiaWorkspace?.({ method: 'power.get' }).catch(() => null)
-        ])
+            : null
         if (current !== generation.current) {
           return
         }
@@ -86,8 +101,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
           repoId,
           result,
           open: false,
-          access: preferences?.ok ? preferences.access : undefined,
-          awayMs: power?.ok ? power.power?.awayMs : undefined
+          access: preferences?.ok ? preferences.access : undefined
         })
         return
       }
@@ -118,7 +132,7 @@ export function useNodiaSetup(repoId: string | null, isInFront?: () => boolean) 
   return {
     plan,
     access: active?.access,
-    awayMs: active?.awayMs,
+    awayMs,
     setShare: (share: boolean) => {
       setState((previous) =>
         previous?.access &&
