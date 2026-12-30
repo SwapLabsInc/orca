@@ -1,6 +1,7 @@
 import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery,
@@ -71,7 +72,7 @@ export function getRecipeDetail(recipe: EphemeralVmRecipeOption, t?: Translate):
 }
 
 function matches(haystack: string, query: ComposedSearchQuery): boolean {
-  return includesComposedSearchText(haystack.toLowerCase(), query)
+  return includesComposedSearchText(foldSearchText(haystack), query)
 }
 
 /** Show ready hosts first; bound and rank unready hosts, which may include every configured SSH host. */
@@ -162,7 +163,7 @@ export function buildRunTargetRows(
   /** Hosts the row limit left out; typing narrows them in. */
   hiddenHostCount: number
 } {
-  const trimmed = query.trim().toLowerCase()
+  const trimmed = foldSearchText(query.trim())
   const matches = matchRecipes(recipes, trimmed, t)
   const luxor = matches.find((recipe) => recipe.id === luxorRecipeId)
   const matchedRecipes = matches.filter((recipe) => recipe.id !== luxorRecipeId)

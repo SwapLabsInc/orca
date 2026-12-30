@@ -55,7 +55,8 @@ export function RuntimeServerRowDetails({
   const runtimeStatus = details?.runtimeStatus ?? null
   const hostModelSummary = getHostModelCapabilitySummary(runtimeStatus, t)
   const updateError = remoteUpdate?.phase === 'failed' ? remoteUpdate.error : null
-  const rawError = [problem, updateError].filter(Boolean).join('\n')
+  const blocked = details?.compatibility?.kind === 'blocked'
+  const rawError = [blocked ? null : problem, updateError].filter(Boolean).join('\n')
   const kind = unreachable ? endpointKind(endpoint) : null
   const lead = unreachable
     ? t('auto.components.settings.serverList.unreachableLead', 'Orca couldn’t reach this server.')
@@ -91,8 +92,8 @@ export function RuntimeServerRowDetails({
           ])}
         </p>
       ) : null}
-      {help ? <p className="text-muted-foreground">{help}</p> : null}
-      {remoteUpdate?.phase === 'manual' ? (
+      {blocked || help ? <p className="text-muted-foreground">{blocked ? problem : help}</p> : null}
+      {remoteUpdate?.phase === 'manual' && !blocked ? (
         <p className="text-muted-foreground">
           {getRemoteServerManualUpdateHelp(remoteUpdate, t)}
           <RemoteServerManualUpdateHelpLink entry={remoteUpdate} />

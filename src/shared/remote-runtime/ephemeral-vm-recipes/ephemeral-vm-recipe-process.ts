@@ -2,6 +2,7 @@ import { isNodiaRecipeId } from './nodia-recipe'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../app-lifecycle/app-environment'
 import { quoteCmdDoubleQuoted, quotePosixShell } from '../../shell/launch/shell-argument-quoting'
+import { overlayEnvironmentKeepingNames } from '../../shell/launch/environment-overlay'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { endSubprocessStdin } from '../../process-streams/subprocess-stdin-write'
@@ -283,8 +284,7 @@ function buildRecipeEnv(
 ): NodeJS.ProcessEnv {
   return {
     // Why: without passEnv recipes keep inheriting everything; provider CLIs and git auth rely on it.
-    ...buildRecipeInheritedEnv(process.env, passEnv),
-    ...env,
+    ...overlayEnvironmentKeepingNames(buildRecipeInheritedEnv(process.env, passEnv), env),
     ...(isNodiaRecipeId(context.recipeId) ? desktopNodiaEnv() : {}),
     ORCA_VM_MODE: mode,
     ORCA_VM_INSTANCE_ID: context.instanceId ?? '',

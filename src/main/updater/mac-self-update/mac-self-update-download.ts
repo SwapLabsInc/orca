@@ -28,6 +28,8 @@ export type ReleaseAssetFetch = (
 const SMALL_ASSET_TIMEOUT_MS = 10_000
 /** A stalled transfer is abandoned after this long without a byte; a slow one is not. */
 const DOWNLOAD_IDLE_TIMEOUT_MS = 60_000
+/** Well inside the updater's five-minute stall limit, which a slow percent would otherwise pass. */
+const PROGRESS_REPORT_INTERVAL_MS = 30_000
 
 /** Drops a body nothing will read, so the connection is not held open behind it. */
 async function discardBody(response: ReleaseAssetResponse): Promise<void> {
@@ -148,6 +150,7 @@ export async function downloadVerifiedReleaseZip(options: VerifiedDownloadOption
     const hash = createHash('sha512')
     let transferred = 0
     let lastPercent = -1
+    let lastReportAt = 0
     const verify = new Transform({
       transform(chunk: Buffer, _encoding, callback) {
         armIdleTimer()
@@ -164,8 +167,10 @@ export async function downloadVerifiedReleaseZip(options: VerifiedDownloadOption
         }
         hash.update(chunk)
         const percent = Math.floor((transferred / size) * 100)
-        if (percent !== lastPercent) {
+        const now = Date.now()
+        if (percent !== lastPercent || now - lastReportAt >= PROGRESS_REPORT_INTERVAL_MS) {
           lastPercent = percent
+          lastReportAt = now
           onProgress?.({ percent, transferred, total: size })
         }
         callback(null, chunk)

@@ -7,6 +7,7 @@ import type {
 import { getManualUpdateHelpUrl } from '#shared/remote-runtime/host-catalog/remote-server-update-help-url'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { Badge } from '@/components/ui/badge'
+import { describeServerTooOld } from '@/runtime/hosts/display/runtime-host-copy'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { swapLabsString } from '@/swaplabs/swaplabs-strings'
@@ -178,6 +179,9 @@ export function getRemoteServerManualUpdateHelp(
       'auto.components.settings.RemoteServerUpdateStatus.devBuildHelp',
       'This server runs a development build. Update it from its source checkout.'
     )
+  }
+  if (entry.serverTooOld) {
+    return describeServerTooOld(entry.name, t)
   }
   return t(
     'auto.components.settings.RemoteServerUpdateStatus.legacyHelp',

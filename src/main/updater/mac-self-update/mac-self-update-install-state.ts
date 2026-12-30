@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 import type { MacSelfUpdateHelperOutcome } from './mac-self-update-helper'
 import type { MacSelfUpdatePaths } from './mac-self-update-paths'
 
@@ -161,10 +162,10 @@ export function clearMacSelfUpdateInstallRecords(
 /** Removes leftover downloads and a staged bundle that never got installed. Never touches the rollback. */
 export function pruneMacSelfUpdateWorkDirs(paths: MacSelfUpdatePaths): void {
   for (const dir of [paths.downloadsDir, paths.stagingDir]) {
-    rmSync(dir, { recursive: true, force: true })
+    removeTreeKeepingLinkTargetsSync(dir)
   }
 }
 
 export function pruneMacSelfUpdateRollback(paths: MacSelfUpdatePaths): void {
-  rmSync(dirname(paths.rollbackAppPath), { recursive: true, force: true })
+  removeTreeKeepingLinkTargetsSync(dirname(paths.rollbackAppPath))
 }

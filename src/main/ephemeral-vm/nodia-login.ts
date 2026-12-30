@@ -78,7 +78,7 @@ async function claudeLogin(id: string | null) {
   ) {
     return unavailable()
   }
-  const options = resolveClaudeOAuthCredentialReadOptions(route)
+  const options = resolveClaudeOAuthCredentialReadOptions(route, () => router.userConfigDir())
   const auth = await readClaudeOAuthCredentials(options)
   const latest = await readClaudeFolderLoginAsync(state)
   if (
