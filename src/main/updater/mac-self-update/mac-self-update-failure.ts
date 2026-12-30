@@ -65,3 +65,29 @@ export function readUpdateErrorPresentation(error: unknown): UpdateErrorPresenta
 export function isSupersededOfferFailure(error: unknown): boolean {
   return isMacSelfUpdateError(error) && error.reason === 'offer-superseded'
 }
+
+/** A failed download as the card shows it. */
+export function downloadFailure(
+  message: string,
+  error: unknown
+): { message: string } & UpdateErrorPresentation {
+  return { message, ...readUpdateErrorPresentation(error) }
+}
+
+/**
+ * Answers a superseded download with a fresh check; returns whether it did. Why a check: the one that
+ * replaced the offer may have cleared the version Retry needs (its 'available' is dropped while a
+ * download is under way), so nothing else can put the newer build back on the card.
+ */
+export function rechecksSuperseded(
+  error: unknown,
+  downloads: { invalidateActiveAttempt: () => void },
+  updater: { recheck: () => void }
+): boolean {
+  if (!isSupersededOfferFailure(error)) {
+    return false
+  }
+  downloads.invalidateActiveAttempt()
+  updater.recheck()
+  return true
+}

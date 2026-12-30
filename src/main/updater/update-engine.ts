@@ -46,6 +46,6 @@ export type UpdateEngine = {
   readonly installerReadinessSource?: 'staged-bundle'
   setFeedURL(options: UpdateEngineFeed): void
   checkForUpdates(): Promise<unknown>
-  downloadUpdate(): Promise<unknown>
+  downloadUpdate(token?: Parameters<ElectronAutoUpdater['downloadUpdate']>[0]): Promise<unknown>
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void
 }

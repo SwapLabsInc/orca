@@ -1,15 +1,14 @@
-import type { IpcMainInvokeEvent } from 'electron'
 import type { EphemeralVmRecipeResultWarning } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { canUseRepoWideTrust } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { provisionLogins } from '../../ephemeral-vm/nodia-access'
+import { isTrustedNodiaSender } from '../../ephemeral-vm/nodia-sender-trust'
 import type { Store } from '../../persistence/loading-store/store'
 import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
-import { isFullTrustUIRendererMainFrame } from '../ui'
 
 /** What creating a Luxor VM adds to a recipe's create. Nothing for any other recipe. */
 export function nodiaLaunch(
-  event: IpcMainInvokeEvent,
+  event: object,
   args: { nodia?: unknown },
   store: Store,
   source: string,
@@ -33,7 +32,7 @@ export function nodiaLaunch(
       created: { userData?: unknown },
       signal?: AbortSignal
     ): Promise<EphemeralVmRecipeResultWarning[]> {
-      if (!access || !isFullTrustUIRendererMainFrame(event)) {
+      if (!access || !(await isTrustedNodiaSender(event))) {
         return []
       }
       const failed = await provisionLogins(store, repoId, access, created.userData, signal).catch(

@@ -103,7 +103,7 @@ async function claudeLogin(id: string | null) {
   if (account && !isClaudeFolderLoginForAccount(router.savedAccounts(), account, login)) {
     return unavailable()
   }
-  const options = resolveClaudeOAuthCredentialReadOptions(route)
+  const options = resolveClaudeOAuthCredentialReadOptions(route, () => router.userConfigDir())
   const auth = await readClaudeOAuthCredentials(options)
   const latest = await readClaudeFolderLoginAsync(state)
   if (

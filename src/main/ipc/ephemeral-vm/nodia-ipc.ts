@@ -9,9 +9,9 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 import { runNodiaCredentials } from '../../ephemeral-vm/nodia-access'
 import { callNodia, nodiaUnavailable } from '../../ephemeral-vm/nodia-client'
 import { runNodiaFleet } from '../../ephemeral-vm/nodia-fleet'
+import { isTrustedNodiaSender } from '../../ephemeral-vm/nodia-sender-trust'
 import type { Store } from '../../persistence/loading-store/store'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { isFullTrustUIRendererMainFrame } from '../ui'
 
 type Request = { method: string; [field: string]: unknown }
 const failure = (code: string): NodiaFailure => ({ ok: false, error: { code } })
@@ -115,7 +115,7 @@ export async function runNodia(input: unknown, store: Store): Promise<NodiaReply
 const channel = 'ephemeralVm:nodia'
 /** The one channel between the renderer and Nodia. Only an app window's own page may use it. */
 export function registerNodiaHandler(store: Store, ipc: IpcHandleRegistrar<typeof channel>): void {
-  ipc.handle(channel, (event, input: unknown) =>
-    isFullTrustUIRendererMainFrame(event) ? runNodia(input, store) : failure('failed')
+  ipc.handle(channel, async (event, input: unknown) =>
+    (await isTrustedNodiaSender(event)) ? runNodia(input, store) : failure('failed')
   )
 }

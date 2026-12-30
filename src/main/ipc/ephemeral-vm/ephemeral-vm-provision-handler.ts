@@ -1,5 +1,5 @@
-import { app, type IpcMainInvokeEvent } from 'electron'
 import { nodiaLaunch } from './nodia-launch'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
 import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import {
@@ -95,7 +95,7 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
 }
 
 export async function handleEphemeralVmProvision(
-  event: IpcMainInvokeEvent,
+  event: { sender: { send(channel: string, ...args: unknown[]): void } },
   args: EphemeralVmProvisionIpcArgs,
   store: Store,
   pluginService?:
@@ -187,7 +187,7 @@ export async function handleEphemeralVmProvision(
       timeoutMs: 5_000
     })
     const result = await provisionEphemeralVmRuntime({
-      userDataPath: app.getPath('userData'),
+      userDataPath: getAppEnvironment().getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
@@ -222,10 +222,14 @@ export async function handleEphemeralVmProvision(
           connection
         })
         const runtime = requireEphemeralVmRecipeResult(
-          updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
-            sshTargetId: ssh.targetId,
-            runtimeEnvironmentId: ssh.environmentId
-          })
+          updateEphemeralVmRuntimeStatus(
+            getAppEnvironment().getPath('userData'),
+            result.runtime.id,
+            {
+              sshTargetId: ssh.targetId,
+              runtimeEnvironmentId: ssh.environmentId
+            }
+          )
         )
         return {
           ok: true,
@@ -239,7 +243,7 @@ export async function handleEphemeralVmProvision(
         }
       } catch (error) {
         await cleanupEphemeralVmRuntime({
-          userDataPath: app.getPath('userData'),
+          userDataPath: getAppEnvironment().getPath('userData'),
           repoPath: repo.repo.path,
           recipe,
           runtimeId: result.runtime.id
@@ -262,7 +266,7 @@ export async function handleEphemeralVmProvision(
       })
     } catch (error) {
       await cleanupEphemeralVmRuntime({
-        userDataPath: app.getPath('userData'),
+        userDataPath: getAppEnvironment().getPath('userData'),
         repoPath: repo.repo.path,
         recipe,
         runtimeId: result.runtime.id
@@ -275,7 +279,7 @@ export async function handleEphemeralVmProvision(
       }
     }
     const runtime = requireEphemeralVmRecipeResult(
-      updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
+      updateEphemeralVmRuntimeStatus(getAppEnvironment().getPath('userData'), result.runtime.id, {
         runtimeEnvironmentId: environment.id
       })
     )

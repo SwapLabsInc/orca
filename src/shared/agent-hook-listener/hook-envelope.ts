@@ -58,6 +58,7 @@ export function buildProcessExitSessionEndEvent(args: {
   hookPayload: Record<string, unknown>
   paneKey: string
   source: AgentHookSource
+  agentType?: string
   launchToken?: string
   tabId?: string
   worktreeId?: string
@@ -67,7 +68,11 @@ export function buildProcessExitSessionEndEvent(args: {
 }): AgentHookEventPayload | null {
   const payload =
     args.previousPayload ??
-    normalizeAgentStatusPayload({ state: 'done', prompt: '', agentType: args.source })
+    normalizeAgentStatusPayload({
+      state: 'done',
+      prompt: '',
+      agentType: args.agentType ?? args.source
+    })
   if (!payload) {
     return null
   }
@@ -216,7 +221,8 @@ export function parseHookEnvelope(
   source: AgentHookSource,
   body: unknown,
   expectedEnv: string,
-  isReplay = false
+  isReplay = false,
+  agentTypeOverride?: string
 ): ParsedHookEnvelope | null {
   if (typeof body !== 'object' || body === null) {
     return null
@@ -247,6 +253,7 @@ export function parseHookEnvelope(
   // own turns; Orca's OpenCode plugin already reports those. Claude session ids are UUIDs (#26189).
   if (
     source === 'claude' &&
+    !agentTypeOverride &&
     'session_id' in hookPayload &&
     typeof hookPayload.session_id === 'string' &&
     hookPayload.session_id.startsWith('ses_')
