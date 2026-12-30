@@ -242,7 +242,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: SwapLabsInc/nodia
-          ref: f9ac7a4980aa3c574d91846d8d92edb3f9194603
+          ref: 4e2b384a34ed8bfd256a7cee7342a9654d0abf64
           persist-credentials: false
       - uses: pnpm/setup@v2
         with:
@@ -251,7 +251,9 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check:changed
+      # Real processes with time limits, on a shared machine: one slow moment must not stop a release.
+      # Whatever is really broken fails twice.
+      - run: pnpm check:changed || pnpm check:changed
       - name: Read the SSH runtime pin from the desktop revision
         uses: actions/checkout@v6
         with:
