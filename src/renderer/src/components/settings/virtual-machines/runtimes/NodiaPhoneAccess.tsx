@@ -145,7 +145,7 @@ export function NodiaPhoneAccess() {
 
   // Nobody can set the app's address from here, so without it only paired phones are worth showing.
   const pairable = status?.pairing !== 'needs_app'
-  if (!status || !(pairable || status.devices.length)) {
+  if (!status || !(pairable || status.devices.some((device) => !device.revocation))) {
     return null
   }
   const revoke = async (device: string) => {
