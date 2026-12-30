@@ -113,9 +113,9 @@ export function useNodiaSetup(
       const show = (method === 'setup.status' || method === 'setup.updateRelay') && front()
       setState((previous) => {
         const same = previous?.repoId === repoId ? previous : undefined
-        const { open, dismissed } = same ?? {}
-        // Once the person has closed the dialog, only they open it again.
-        return { repoId, result, dismissed, open: Boolean(open) || (show && !dismissed) }
+        const { open, dismissed, access } = same ?? {}
+        // Once the person has closed the dialog, only they open it again. What they ticked waits too.
+        return { repoId, result, access, dismissed, open: Boolean(open) || (show && !dismissed) }
       })
     },
     [repoId, draftKey, front]
