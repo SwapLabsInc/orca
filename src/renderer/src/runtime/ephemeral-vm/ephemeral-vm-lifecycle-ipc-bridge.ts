@@ -1,6 +1,9 @@
 import { useAppStore } from '../../store'
 import { startNodiaMonitor } from './nodia-monitor'
-import { attachHiddenVmCheckoutsToMain } from './vm-create-hidden-checkouts'
+import {
+  attachHiddenVmCheckoutsToMain,
+  restoreHiddenVmCheckouts
+} from './vm-create-hidden-checkouts'
 
 /** Mirror VM lifecycle status (suspend, resume, cleanup) so host health reads it live. */
 export function registerEphemeralVmLifecycleIpcBridge(unsubs: (() => void)[]): void {
@@ -17,6 +20,13 @@ export function registerEphemeralVmLifecycleIpcBridge(unsubs: (() => void)[]): v
   }
   if (api.onRuntimesChanged) {
     unsubs.push(api.onRuntimesChanged(refresh))
+  }
+  const stop = window.api.agentStatus?.onBackendReady?.(() => {
+    restoreHiddenVmCheckouts()
+    refresh()
+  })
+  if (stop) {
+    unsubs.push(stop)
   }
   refresh()
   unsubs.push(startNodiaMonitor())

@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { dirname } from 'node:path'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { MacSelfUpdateHelperOutcome } from './mac-self-update-helper'
 import type { MacSelfUpdatePaths } from './mac-self-update-paths'
 
@@ -26,13 +27,9 @@ export type MacSelfUpdateLaunchOutcome =
       message: string
     }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function parseMacSelfUpdateInstallState(value: unknown): MacSelfUpdateInstallState | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.schemaVersion !== 1 ||
     value.phase !== 'install-requested' ||
     typeof value.fromVersion !== 'string' ||

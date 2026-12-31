@@ -13,7 +13,7 @@ import {
   type EphemeralVmFailure
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
-export type EphemeralVmRecipeListResult = {
+type EphemeralVmRecipeListResult = {
   status: 'ok' | 'error'
   repoPath: string | null
   recipes: OrcaVmRecipe[]
@@ -31,7 +31,7 @@ export type EphemeralVmRecipeCatalogEntry = {
   diagnostics: OrcaHooks['environmentRecipeDiagnostics']
 }
 
-export type RecipeRepoResult =
+type RecipeRepoResult =
   | { ok: true; repo: Exclude<ReturnType<Store['getRepo']>, null | undefined> }
   | {
       ok: false
@@ -159,7 +159,7 @@ export async function getRuntimeRecipeContext(
   return { runtime, repoPath: repo.repo.path, recipe }
 }
 
-export type ResolvedRepoRecipe = {
+type ResolvedRepoRecipe = {
   recipe: OrcaVmRecipe
   source: 'repo' | 'plugin' | 'builtin'
   repoHooks: OrcaHooks | null
@@ -184,7 +184,7 @@ export async function resolveRecipeWithSourceForRepo(
 
 /** Project-owned recipes are authoritative for their repository and shadow
  * same-id global plugin recipes without disabling the rest of the pack. */
-export function combineEphemeralVmRecipes(
+function combineEphemeralVmRecipes(
   repoRecipes: readonly OrcaVmRecipe[],
   pluginRecipes: readonly OrcaVmRecipe[]
 ): OrcaVmRecipe[] {

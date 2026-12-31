@@ -56,7 +56,7 @@ type FederatedWorkerMutationArgs = {
   requestId: string
 }
 
-export async function resolveExecutionHostCapability(
+async function resolveExecutionHostCapability(
   args: FederatedWorkerMutationArgs,
   capability: string
 ): Promise<{ supported: boolean; runtimeEpoch: string }> {
@@ -208,7 +208,7 @@ export async function releaseFederatedWorker(
   }
 }
 
-export function parseRemoteReleaseReceipt(
+function parseRemoteReleaseReceipt(
   value: unknown,
   expectedDispatchId: string
 ): RemoteReleaseReceipt {

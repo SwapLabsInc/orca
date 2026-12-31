@@ -2,6 +2,7 @@ import type {
   TeamClaudeLeaderboardEntry,
   TeamClaudeLeaderboardSnapshot
 } from '#shared/teamclaude-leaderboard/teamclaude-leaderboard-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { TeamClaudeLeaderboardError } from './teamclaude-leaderboard-error'
 
 /** One client's `usageWindows.clients[name].windows['1d']` counters from the status payload. */
@@ -22,10 +23,6 @@ export type TeamClaudeRankedBoard = Pick<
 const MINIDEV_CLIENT = /^minidev-([a-z]+?)\d+$/i
 const AUTOMATION_CLIENT = /^sixthman-/i
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function malformed(): TeamClaudeLeaderboardError {
   return new TeamClaudeLeaderboardError('TeamClaude status payload is malformed')
 }
@@ -40,15 +37,15 @@ function counter(window: Record<string, unknown>, key: string): number {
 
 /** Rejects the whole payload on any malformed client: a skipped client would silently undercount a person. */
 export function readTeamClaudeDayUsage(payload: unknown): TeamClaudeClientDayUsage[] {
-  const usageWindows = isRecord(payload) ? payload.usageWindows : undefined
-  const clients = isRecord(usageWindows) ? usageWindows.clients : undefined
-  if (!isRecord(clients)) {
+  const usageWindows = isPlainRecord(payload) ? payload.usageWindows : undefined
+  const clients = isPlainRecord(usageWindows) ? usageWindows.clients : undefined
+  if (!isPlainRecord(clients)) {
     throw malformed()
   }
   return Object.entries(clients).map(([client, entry]) => {
-    const windows = isRecord(entry) ? entry.windows : undefined
-    const day = isRecord(windows) ? windows['1d'] : undefined
-    if (!client || !isRecord(day)) {
+    const windows = isPlainRecord(entry) ? entry.windows : undefined
+    const day = isPlainRecord(windows) ? windows['1d'] : undefined
+    if (!client || !isPlainRecord(day)) {
       throw malformed()
     }
     return {

@@ -1,13 +1,15 @@
-import type { isFullTrustUIRendererMainFrame } from '../ipc/ui'
+type WindowEvent = Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>
 
-type WindowEvent = Parameters<typeof isFullTrustUIRendererMainFrame>[0]
+let isOwnPage: ((event: WindowEvent) => boolean) | undefined
 
-// A host without windows passes an event without a frame, which is no window's own page.
+/** The desktop sets this at startup. A host without windows never does, so it trusts no sender. */
+export function setNodiaSenderCheck(check: (event: WindowEvent) => boolean): void {
+  isOwnPage = check
+}
+
 const fromWindow = (event: object): event is WindowEvent =>
   'sender' in event && 'senderFrame' in event
 
-/** Loaded on use: `ipc/ui` takes over window broadcasts when it loads, which upstream keeps out of the VM handlers. */
-export async function isTrustedNodiaSender(event: object): Promise<boolean> {
-  const ui = await import('../ipc/ui')
-  return fromWindow(event) && ui.isFullTrustUIRendererMainFrame(event)
+export function isTrustedNodiaSender(event: object): boolean {
+  return fromWindow(event) && isOwnPage?.(event) === true
 }

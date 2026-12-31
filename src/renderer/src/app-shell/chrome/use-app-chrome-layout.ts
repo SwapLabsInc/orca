@@ -18,7 +18,7 @@ import {
 import { useAppStore } from '../../store/index'
 import { measureTitlebarLeftMinWidth } from './titlebar-left-min-width'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
 import {
   selectAppRailVisible,

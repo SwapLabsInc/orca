@@ -1,7 +1,7 @@
-import { app } from 'electron'
 import { createHash } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { NodiaAgent, NodiaReply } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia'
 import { luxorRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
 import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
@@ -45,7 +45,7 @@ async function scope(store: Store, repoId: string, provider: string) {
     !!origin &&
     canUseRepoWideTrust(getCommittedStoreTrustedOrcaHooks(store), store.getRepos(), repoId)
   return {
-    file: join(app.getPath('userData'), `nodia-access-${key}.json`),
+    file: join(getAppEnvironment().getPath('userData'), `nodia-access-${key}.json`),
     revision: digest([key, ids, identities, canRemember]),
     canRemember
   }
@@ -178,7 +178,7 @@ export async function runNodiaCredentials(
     return { ok: true, result: await preferences(store, command.repoId, command.provider) }
   }
   const current = async () =>
-    (await listEphemeralVmRuntimesAsync(app.getPath('userData'))).some(
+    (await listEphemeralVmRuntimesAsync(getAppEnvironment().getPath('userData'))).some(
       (vm) =>
         vm.recipeId === luxorRecipeId &&
         vm.status === 'running' &&

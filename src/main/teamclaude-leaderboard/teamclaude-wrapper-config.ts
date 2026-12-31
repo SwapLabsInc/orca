@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { TeamClaudeLeaderboardError } from './teamclaude-leaderboard-error'
 
 export type TeamClaudeWrapperConfig = {
@@ -12,10 +13,6 @@ export type TeamClaudeWrapperConfig = {
 const CONFIG_MAX_BYTES = 64 * 1024
 const KEY_FILE_MAX_BYTES = 4096
 const PRINTABLE_KEY = /^[\x21-\x7e]{1,1024}$/
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /** The path `teamclaude wrappers` itself reads: an empty XDG_CONFIG_HOME counts as unset. */
 export function teamClaudeWrapperConfigPath(env: NodeJS.ProcessEnv, home: string): string {
@@ -52,7 +49,7 @@ export async function readTeamClaudeWrapperConfig(
   } catch {
     throw invalid
   }
-  if (!isRecord(config)) {
+  if (!isPlainRecord(config)) {
     throw invalid
   }
   if (config.installed === false) {
