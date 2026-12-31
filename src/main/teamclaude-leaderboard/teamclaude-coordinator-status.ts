@@ -1,6 +1,7 @@
 import { request } from 'node:http'
 import { BlockList, isIP } from 'node:net'
 import { runProcess } from '@orca/process-host'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { TeamClaudeLeaderboardError } from './teamclaude-leaderboard-error'
 
 export type TeamClaudeCoordinatorAddress = {
@@ -19,10 +20,6 @@ const TAILNET_RANGES = new BlockList()
 TAILNET_RANGES.addSubnet('100.64.0.0', 10, 'ipv4')
 TAILNET_RANGES.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6')
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Only an `http` Tailscale MagicDNS name, without credentials, path, query or fragment. */
 function parseTeamClaudeServer(server: string): { hostname: string; port: number } {
   const match = SERVER_PATTERN.exec(server.trim())
@@ -36,13 +33,13 @@ function parseTeamClaudeServer(server: string): { hostname: string; port: number
 
 /** The tailnet address of the single online peer the authenticated netmap binds to `hostname`. */
 function findTeamClaudePeerAddress(netmap: unknown, hostname: string): string {
-  if (!isRecord(netmap) || netmap.BackendState !== 'Running') {
+  if (!isPlainRecord(netmap) || netmap.BackendState !== 'Running') {
     throw new TeamClaudeLeaderboardError('Tailscale is not running on this host')
   }
-  const peers = isRecord(netmap.Peer) ? Object.values(netmap.Peer) : []
+  const peers = isPlainRecord(netmap.Peer) ? Object.values(netmap.Peer) : []
   const matches = peers.filter(
     (peer): peer is Record<string, unknown> =>
-      isRecord(peer) &&
+      isPlainRecord(peer) &&
       typeof peer.DNSName === 'string' &&
       peer.DNSName.replace(/\.$/, '').toLowerCase() === hostname
   )

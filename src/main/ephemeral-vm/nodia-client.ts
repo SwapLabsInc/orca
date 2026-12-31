@@ -1,6 +1,6 @@
-import { app } from 'electron'
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import { runProcess } from '@orca/process-host'
@@ -13,12 +13,19 @@ import {
 // Luxor's ID is reserved: a repository's recipe of that name never stands in for the bundled one.
 export { luxorRecipeId }
 
-const cli = () => nodiaCliPath(process.resourcesPath, app.isPackaged ? undefined : app.getAppPath())
+function cli(): string {
+  const app = getAppEnvironment()
+  return nodiaCliPath(process.resourcesPath, app.isPackaged() ? undefined : app.getAppPath())
+}
 
 /** Why Nodia cannot be asked anything on this computer, if it cannot. */
 export async function nodiaUnavailable(): Promise<'platform' | 'missing' | undefined> {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
     return 'platform'
+  }
+  // Only Electron's process has a resources folder, and Nodia is in it.
+  if (!process.resourcesPath) {
+    return 'missing'
   }
   return access(cli()).then(
     () => undefined,

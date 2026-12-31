@@ -19,7 +19,7 @@ import {
   type PlatformManifestStatus
 } from './updater-release-readiness'
 
-export type ResolveDefaultReleaseFeedParams = {
+type ResolveDefaultReleaseFeedParams = {
   currentVersion: string
   team: TeamUpdatePolicy | undefined
   variant?: UpdateCheckVariant

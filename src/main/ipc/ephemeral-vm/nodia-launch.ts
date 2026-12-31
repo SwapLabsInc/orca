@@ -32,7 +32,7 @@ export function nodiaLaunch(
       created: { userData?: unknown },
       signal?: AbortSignal
     ): Promise<EphemeralVmRecipeResultWarning[]> {
-      if (!access || !(await isTrustedNodiaSender(event))) {
+      if (!access || !isTrustedNodiaSender(event)) {
         return []
       }
       const failed = await provisionLogins(store, repoId, access, created.userData, signal).catch(

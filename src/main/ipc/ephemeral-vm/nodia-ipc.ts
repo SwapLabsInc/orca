@@ -124,6 +124,6 @@ const channel = 'ephemeralVm:nodia'
 /** The one channel between the renderer and Nodia. Only an app window's own page may use it. */
 export function registerNodiaHandler(store: Store, ipc: IpcHandleRegistrar<typeof channel>): void {
   ipc.handle(channel, async (event, input: unknown) =>
-    (await isTrustedNodiaSender(event)) ? runNodia(input, store) : failure('failed')
+    isTrustedNodiaSender(event) ? runNodia(input, store) : failure('failed')
   )
 }

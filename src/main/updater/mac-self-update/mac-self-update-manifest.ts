@@ -7,6 +7,7 @@ import {
   type MacSelfUpdateArchitecture
 } from '#shared/updater/mac-self-update-assets'
 import { isSwapLabsVersion } from '#shared/updater/swaplabs-release'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { MacSelfUpdateError } from './mac-self-update-failure'
 
 export const MAC_SELF_UPDATE_MANIFEST_SCHEMA = 1
@@ -59,10 +60,6 @@ export function createMacSelfUpdatePublicKey(rawBase64: string): KeyObject {
   })
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function malformed(detail: string): MacSelfUpdateError {
   return new MacSelfUpdateError(
     'manifest-malformed',
@@ -87,7 +84,7 @@ export function parseMacSelfUpdateManifest(bytes: Uint8Array): MacSelfUpdateMani
   } catch {
     throw malformed('not JSON')
   }
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw malformed('not an object')
   }
   const record = parsed

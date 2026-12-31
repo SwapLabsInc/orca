@@ -7,7 +7,7 @@ import {
   sortReleaseBuildsNewestFirst,
   type ReleaseBuild,
   type ReleaseChannel
-} from '../../../shared/updater/release-channel'
+} from '#shared/updater/release-channel'
 import {
   listedReleaseTag,
   releaseDownloadUrl,
@@ -97,7 +97,7 @@ function releaseListError(
   return new UpdaterCodedError('releaseListFailed', { channel, status: res.status })
 }
 
-export function getReleaseDownloadUrlForRepo(repo: string, tag: string): string {
+function getReleaseDownloadUrlForRepo(repo: string, tag: string): string {
   return releaseDownloadUrl(`https://github.com/${repo}/releases/download`, tag)
 }
 
@@ -258,7 +258,7 @@ export async function listMainRepoReleaseBuildsUntil(
   return builds
 }
 
-export type ResolvedTargetBuild = {
+type ResolvedTargetBuild = {
   tag: string
   version: string
   feedUrl: string

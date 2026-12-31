@@ -4,21 +4,21 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 
 const { mainHttpFetchMock } = vi.hoisted(() => ({ mainHttpFetchMock: vi.fn() }))
 
-vi.mock('electron', () => ({
-  app: { isPackaged: true },
-  net: {
-    // Every asset a manifest names answers, so only the minimum decides what is offered.
-    request: () => {
-      const request = Object.assign(new EventEmitter(), {
-        abort: () => {},
-        end: () => queueMicrotask(() => request.emit('response', { statusCode: 200 }))
-      })
-      return request
-    }
-  }
-}))
+vi.mock('electron', () => ({ app: { isPackaged: true } }))
+// Every asset a manifest names answers, so only the minimum decides what is offered.
+const requestHead = () => {
+  const request = Object.assign(new EventEmitter(), {
+    abort: () => {},
+    end: () => queueMicrotask(() => request.emit('response', { statusCode: 200 }))
+  })
+  return request
+}
 vi.mock('../../network/http-client', () => ({
-  getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
+  getMainHttpClient: () => ({
+    fetch: mainHttpFetchMock,
+    request: requestHead,
+    proxySession: () => null
+  })
 }))
 // Why mocked: the real one runs the host's `gh` for a token.
 vi.mock('./updater-release-api-token', () => ({

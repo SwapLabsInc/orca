@@ -1,5 +1,5 @@
 import { isNodiaRecipeId } from '#shared/remote-runtime/ephemeral-vm-recipes/nodia-recipe'
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   nodiaInventory,
   type NodiaFleetMethod,
@@ -20,7 +20,7 @@ type Reply = NodiaReply<NodiaFleetMethod>
 
 async function runtimes() {
   const version = ephemeralVmRuntimesVersion()
-  const records = await listEphemeralVmRuntimesAsync(app.getPath('userData'))
+  const records = await listEphemeralVmRuntimesAsync(getAppEnvironment().getPath('userData'))
   if (version !== ephemeralVmRuntimesVersion()) {
     throw new Error('VM ownership changed during lookup')
   }
@@ -174,7 +174,7 @@ async function execute(request: Request): Promise<Reply> {
   })
   // Their records follow, in the one place that writes the store.
   for (const { owner, recipeResult } of paused) {
-    updateEphemeralVmRuntimeStatus(app.getPath('userData'), owner.id, {
+    updateEphemeralVmRuntimeStatus(getAppEnvironment().getPath('userData'), owner.id, {
       status: 'suspended',
       ...(recipeResult ? { recipeResult } : {}),
       lifecycleLastError: null

@@ -3,9 +3,9 @@ import { AlertCircle, CheckCircle2, Download, Info, Loader2, ServerOff, Wrench }
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
-} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+} from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { getManualUpdateHelpUrl } from '#shared/remote-runtime/host-catalog/remote-server-update-help-url'
-import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import { isRemoteServerCurrentButOlderThanClient } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import { Badge } from '@/components/ui/badge'
 import { describeServerTooOld } from '@/runtime/hosts/display/runtime-host-copy'
 import { translate } from '@/i18n/i18n'

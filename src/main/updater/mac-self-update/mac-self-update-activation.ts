@@ -2,12 +2,7 @@ import { app } from 'electron'
 import { runProcess } from '@orca/process-host'
 import { ORCA_APP_ID } from '#shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { readMacSelfUpdatePublicKey } from '#shared/updater/mac-self-update-public-key'
-import {
-  getMacSelfUpdateManifestName,
-  getMacSelfUpdateSignatureName,
-  getMacSelfUpdateZipName
-} from '#shared/updater/mac-self-update-assets'
-import { isSwapLabsBuild, isSwapLabsVersion } from '#shared/updater/swaplabs-release'
+import { isSwapLabsVersion } from '#shared/updater/swaplabs-release'
 import { getMainHttpClient } from '../../network/http-client'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
@@ -22,6 +17,7 @@ import { MacSelfUpdateEngine, type RunningBundleSignature } from './mac-self-upd
 import { MacSelfUpdateError } from './mac-self-update-failure'
 import { createMacSelfUpdatePublicKey } from './mac-self-update-manifest'
 import { resolveMacSelfUpdatePaths, type MacSelfUpdatePaths } from './mac-self-update-paths'
+import { setMacSelfUpdateInstallerCheck } from './mac-self-update-release-files'
 
 export type MacSelfUpdateSupport =
   | { supported: true; publicKey: string }
@@ -72,28 +68,7 @@ export function getMacSelfUpdateSupport(): MacSelfUpdateSupport {
   return { supported: true, publicKey }
 }
 
-/** The manifest that says whether a release is installable by this engine, or null when electron-updater's decides. */
-export function macSelfUpdateReleaseManifest(): string | null {
-  // Why the version first: a build that is not the fork's never consults this installer.
-  return isSwapLabsBuild() && getMacSelfUpdateSupport().supported
-    ? getMacSelfUpdateManifestName(process.arch)
-    : null
-}
-
-/**
- * The assets a release needs beside that manifest. Why only fixed names: nothing in it is verified
- * yet, so a manifest naming any other zip is a publishing error and makes the release not ready.
- */
-export function macSelfUpdateReleaseAssets(manifest: object | null): string[] | null {
-  const manifestName = macSelfUpdateReleaseManifest()
-  if (manifestName === null) {
-    return null
-  }
-  const zipName = getMacSelfUpdateZipName(process.arch)
-  return manifest && 'file' in manifest && manifest.file === zipName
-    ? [zipName, getMacSelfUpdateSignatureName(manifestName)]
-    : []
-}
+setMacSelfUpdateInstallerCheck(() => getMacSelfUpdateSupport().supported)
 
 export function resolveRunningMacSelfUpdatePaths(): MacSelfUpdatePaths {
   return resolveMacSelfUpdatePaths({
