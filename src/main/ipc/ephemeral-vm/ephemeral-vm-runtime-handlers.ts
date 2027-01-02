@@ -18,7 +18,7 @@ import type {
   EphemeralVmWorkspaceDeletion
 } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
-import { findVmKeptAfterDeletion } from '../../ephemeral-vm/remaining-vm-workspaces'
+import { findVmKeptAfterDeletion } from '../../ephemeral-vm/nodia-kept-vm'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { stopEphemeralVmRuntimeCleanup } from '../../ephemeral-vm/runtime-cleanup-control'

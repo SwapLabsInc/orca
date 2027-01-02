@@ -160,7 +160,11 @@ export function updateEphemeralVmRuntimeStatus(
         )
       : {}),
     ...toLifecycleLastErrorFields(args.lifecycleLastError),
-    ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}),
+    ...(args.workspaceId === null
+      ? { workspaceId: undefined }
+      : args.workspaceId
+        ? { workspaceId: args.workspaceId }
+        : {}),
     ...(args.workspaceName ? { workspaceName: args.workspaceName } : {}),
     // null explicitly clears the field (e.g. terminal cleanup); undefined leaves it unchanged.
     ...(args.connectionMode === null

@@ -128,7 +128,8 @@ export type EphemeralVmRuntimeStatusPatch = {
   cleanupLastError?: string | EphemeralVmFailure | null
   /** Suspend/resume failure; null clears it. */
   lifecycleLastError?: EphemeralVmFailure | null
-  workspaceId?: string
+  /** null clears it. */
+  workspaceId?: string | null
   workspaceName?: string
   connectionMode?: EphemeralVmRuntimeRecord['connectionMode'] | null
   runtimeEnvironmentId?: string

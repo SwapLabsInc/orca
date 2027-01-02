@@ -19,7 +19,8 @@ import {
   type RecipeHostRemovalState
 } from '#shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
-import { findVmKeptAfterDeletion, type CallVmEnvironment } from './remaining-vm-workspaces'
+import { findVmKeptAfterDeletion } from './nodia-kept-vm'
+import type { CallVmEnvironment } from './remaining-vm-workspaces'
 import { trackRelayedRemoval } from './relayed-workspace-removal'
 
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
