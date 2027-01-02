@@ -26,7 +26,7 @@ import { useTitlebarAppName } from './titlebar-app-version'
 import {
   registerTitlebarSidebarToggle,
   unregisterTitlebarSidebarToggle
-} from './titlebar-sidebar-toggle-ref'
+} from '@/components/app-rail/titlebar-sidebar-toggle-ref'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import {
   isSecondaryAppWindow,
