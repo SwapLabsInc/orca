@@ -1,4 +1,3 @@
-import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isDeepStrictEqual } from 'node:util'
 import { goOn, stopSource, stopped, type Held } from './chat-move-stop'
 import {
@@ -13,22 +12,18 @@ import { startMove } from './chat-move-driver'
 import { ChatMoveTransferParams } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import { transferStep } from './chat-move-transfer'
 import { ChatMoveCheckParams } from '#shared/rpc-contract/chat-move/chat-move-check'
-import { chatMoveMailCheck, checkChatMove, moveSourceRepo, sourceRefusal } from './chat-move-check'
+import {
+  chatMoveMailCheck,
+  checkChatMove,
+  movesWithoutProject,
+  moveSourceRepo,
+  sourceRefusal
+} from './chat-move-check'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { randomUUID } from 'node:crypto'
-import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import { callerTabPerson } from '../../../bots/team-share/teammate-rules'
-import { chatAuthorOf } from '../../../bots/team-share/bot-share-chats'
-import {
-  requireInstalledStructuredHost,
-  structuredCallerFor,
-  requireStructuredAgentAudience
-} from './structured-sessions/creation/structured-agent-session-gate'
-import {
-  prepareStructuredAgentSessionCreateForWorktree,
-  commitStructuredAgentSessionCreate
-} from './structured-sessions/creation/structured-agent-session-create'
+import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
+import { copyMovedChat, installChat, keepBotChat } from './chat-move-install'
 import {
   type ChatMoveCreateParams,
   ChatMoveIdentity
@@ -36,9 +31,10 @@ import {
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { defineStreamingMethod, type RpcContext } from '../core'
+import { botMoveFaultOf } from '../../../bots/move/bot-move-fault'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
-async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
+export async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
   if (ctx.plugin || !isPersonCaller(ctx)) {
     throw new Error('chat_move_refused')
   }
@@ -107,7 +103,7 @@ function lock(
   const hasUnreadMail = chatMoveMailCheck(db, createChatOrcaSessionIdResolver()(sessionId))
   const refused = () => ({ reason: hasUnreadMail() ? 'mail' : 'changed' }) as const
   const save = async (): Promise<ChatMoveStepReply> => {
-    const reason = await sourceRefusal(ctx, host, sessionId)
+    const reason = await sourceRefusal(ctx, host, identity)
     if (reason) {
       return { reason }
     }
@@ -160,44 +156,12 @@ function finish(host: Host, identity: ChatMoveIdentity, answer: 'arrived' | 'can
 }
 
 async function create(ctx: RpcContext, host: Host, params: ChatMoveCreateParams) {
-  const { file, label, agent, worktree, options, name, cut } = params
   const identity = ChatMoveIdentity.strip().parse(params)
   const answer = await targetAnswer(host, identity, 'decision')
   if (answer !== 'absent') {
     return answer
   }
-  requireStructuredAgentAudience(ctx, agent)
-  const caller = structuredCallerFor(ctx)
-  const runtime = ctx.runtime
-  const { envelope } = structuredAgentSessionCreateParams({
-    sessionId: identity.targetSessionId,
-    worktree,
-    agent,
-    options,
-    randomUuid: randomUUID
-  })
-  const prepared = await prepareStructuredAgentSessionCreateForWorktree({
-    runtime,
-    ensureHost: async () => host,
-    caller,
-    agent,
-    worktree,
-    options,
-    envelope,
-    atRest: true,
-    userConversationName: name
-  })
-  const { installationId, sessionId } = identity
-  prepared.attachParams.move = { file, movedFrom: { installationId, sessionId, label, cut } }
-  await commitStructuredAgentSessionCreate({
-    runtime,
-    caller,
-    prepared,
-    activate: false,
-    person: callerTabPerson(ctx.callerScope),
-    stampsActsFor: true,
-    author: chatAuthorOf(ctx.callerScope)
-  })
+  await installChat(ctx, host, params)
   const final = await targetAnswer(host, identity, 'decision')
   if (final === 'absent') {
     throw new Error('chat_move_failed')
@@ -205,7 +169,7 @@ async function create(ctx: RpcContext, host: Host, params: ChatMoveCreateParams)
   return final
 }
 
-function streamMove(
+export function streamMove(
   ctx: RpcContext,
   emit: (result: unknown) => void,
   run: (signal: AbortSignal) => Promise<unknown>
@@ -230,12 +194,39 @@ function streamMove(
   })
 }
 
-async function runStep(
+/** What a moving bot's chat answers on the new computer until the bot is there, or null. */
+async function botChatAnswer(
+  ctx: RpcContext,
+  host: Awaited<ReturnType<typeof moveHost>>,
+  step: Extract<ChatMoveStep, { action: 'create' | 'decision' | 'cancel' }>,
+  identity: ChatMoveIdentity
+): Promise<ChatMoveStepReply | null> {
+  const { botMove } = identity
+  if (!botMove) {
+    return null
+  }
+  if (step.action === 'cancel') {
+    // It is installed, or given up, with the whole bot.
+    return { reason: 'unsupported' }
+  }
+  if (step.action === 'create') {
+    const fault = await botMoveFaultOf(keepBotChat(ctx, host, step))
+    return fault ?? { identity, answer: 'absent' }
+  }
+  // Its chat is here only with the bot; until then the old computer keeps it and asks again.
+  const settled = await ctx.runtime.parts.bots.records.arrivals.settled(botMove)
+  return settled ? null : { identity, answer: 'absent' }
+}
+
+export async function runStep(
   ctx: RpcContext,
   step: ChatMoveStep,
   signal: AbortSignal
 ): Promise<ChatMoveStepReply> {
   const { sessionId, action } = step
+  if (step.action === 'copy') {
+    return { copyId: await copyMovedChat(ctx, step, signal) }
+  }
   if (step.action === 'inspect') {
     if (step.installationId !== (await localInstallation())) {
       return { reason: 'wrong-host' }
@@ -253,6 +244,10 @@ async function runStep(
   const identity = ChatMoveIdentity.strip().parse(step)
   if (step.action === 'create' || step.action === 'decision' || step.action === 'cancel') {
     const host = await moveHost(ctx, identity, 'target')
+    const early = await botChatAnswer(ctx, host, step, identity)
+    if (early) {
+      return early
+    }
     const answer =
       step.action === 'create'
         ? await create(ctx, host, step)
@@ -309,7 +304,7 @@ async function runStep(
   }
   const commit = async (): Promise<ChatMoveStepReply> => {
     const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
-    if (isFloatingWorkspaceId(workspaceId) === !!step.commit) {
+    if (movesWithoutProject(workspaceId, step.botMove) === !!step.commit) {
       return { reason: 'changed' }
     }
     if (step.commit) {
@@ -340,9 +335,41 @@ async function runStep(
     if (again.stopped) {
       held.cut = undefined
     }
-    return lock(ctx, host, step, held, signal)
+    const save = () => lock(ctx, host, step, held, signal)
+    const { departures } = ctx.runtime.parts.bots.records
+    return step.botMove
+      ? ((await departures.lockChat(step.botMove, save)) ?? { reason: 'cancelled' })
+      : save()
   }
-  return (held.locking = commit())
+  held.locking = commit()
+  const reply = await held.locking
+  if ('reason' in reply && reply.reason === 'changed') {
+    // A newer copy may ask again while the stop still holds.
+    held.locking = undefined
+  }
+  return reply
+}
+
+/** The bot stays here, and its chats go on, or it went, and they stay as copies that name their new place.
+ *  Every one is tried, and a failure is told at the end. */
+export async function endBotChats(
+  ctx: RpcContext,
+  botMove: string,
+  answer: 'arrived' | 'cancelled'
+): Promise<void> {
+  const { store } = (await requireInstalledStructuredHost(ctx)).deps
+  const { signal } = new AbortController()
+  const ended = await Promise.allSettled(
+    store
+      .chatsLockedForBot(botMove)
+      .map((chat) =>
+        runStep(ctx, { ...ChatMoveIdentity.strip().parse(chat), action: 'finish', answer }, signal)
+      )
+  )
+  const failed = ended.find((each) => each.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
 }
 
 export const CHAT_MOVE_METHODS = [

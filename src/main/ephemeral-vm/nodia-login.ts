@@ -136,18 +136,20 @@ async function codexLogin(store: Store, id: string | null) {
   if (id && (!account || account.signedOutAt || account.managedHomeRuntime === 'wsl')) {
     return unavailable()
   }
-  const home = account
-    ? await new CodexManagedHomePath().readHostOwnership(account.managedHomePath, account.id)
-    : getSystemCodexHomePath()
-  if (!home) {
+  const verdict = account
+    ? await new CodexManagedHomePath().readHostVerdict(account.managedHomePath, account.id)
+    : ({ kind: 'owned', homePath: getSystemCodexHomePath() } as const)
+  if (verdict.kind !== 'owned') {
     return unavailable()
   }
-  const raw = await readFile(join(home, 'auth.json'), 'utf8').catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return null
+  const raw = await readFile(join(verdict.homePath, 'auth.json'), 'utf8').catch(
+    (error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return null
+      }
+      throw error
     }
-    throw error
-  })
+  )
   if (raw === null || !hasStoredCodexSubscription(raw)) {
     return !id && (raw === null || holdsNoCodexLogin(raw)) ? null : unavailable()
   }

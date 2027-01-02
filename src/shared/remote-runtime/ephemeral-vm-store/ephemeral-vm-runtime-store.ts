@@ -147,6 +147,7 @@ export function updateEphemeralVmRuntimeStatus(
   const next = EphemeralVmRuntimeRecordSchema.parse({
     ...existing,
     ...(args.status ? { status: args.status } : {}),
+    ...(args.keepForCommitRecovery ? { keepForCommitRecovery: true } : {}),
     ...(args.cleanupStatus ? { cleanupStatus: args.cleanupStatus } : {}),
     ...(args.cleanupLastAttemptAt !== undefined
       ? { cleanupLastAttemptAt: args.cleanupLastAttemptAt }
@@ -159,7 +160,11 @@ export function updateEphemeralVmRuntimeStatus(
         )
       : {}),
     ...toLifecycleLastErrorFields(args.lifecycleLastError),
-    ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}),
+    ...(args.workspaceId === null
+      ? { workspaceId: undefined }
+      : args.workspaceId
+        ? { workspaceId: args.workspaceId }
+        : {}),
     ...(args.workspaceName ? { workspaceName: args.workspaceName } : {}),
     // null explicitly clears the field (e.g. terminal cleanup); undefined leaves it unchanged.
     ...(args.connectionMode === null
